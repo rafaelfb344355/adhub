@@ -251,6 +251,30 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
         rls_refresh(get_session())
         ds = import_demo(workspace_id=ws_id, user_id=user.id, storage=app.extensions["adhub_storage"])
         click.echo(f"Conta de demonstração {email} criada com {ds.rows_imported} linhas de dados.")
+        _warm_demo_cache(ws_id)
+
+    def _warm_demo_cache(ws_id):
+        """Calcula antes de abrir o servidor o que as primeiras telas pedem (alertas e modelos).
+
+        No plano gratuito (0,1 CPU) esse cálculo leva dezenas de segundos; feito aqui, o primeiro
+        visitante encontra o resultado pronto no cache em vez de esperar com a tela carregando."""
+        import time
+        from services import alert_service, ml_service, recommendation_service
+        from services.filters import FilterSpec
+        steps = (("alertas", lambda: alert_service.refresh(ws_id, force=True)),
+                 ("previsão", lambda: ml_service.forecast(ws_id, FilterSpec())),
+                 ("classificação", lambda: ml_service.classify(ws_id, FilterSpec())),
+                 ("anomalias", lambda: ml_service.anomalies(ws_id, FilterSpec())),
+                 ("recomendações", lambda: recommendation_service.insights(ws_id, FilterSpec())))
+        for name, run in steps:
+            started = time.monotonic()
+            try:
+                run()
+                click.echo(f"Cache pronto: {name} ({time.monotonic() - started:.1f} s)")
+            except Exception as exc:  # o cache é só um atalho: se falhar, a tela calcula na hora
+                from database.connection import get_session
+                get_session().rollback()
+                click.echo(f"Cache não preparado ({name}): {exc}", err=True)
 
     @app.cli.command("reset-db")
     @click.option("--yes", is_flag=True, help="Confirma sem perguntar.")

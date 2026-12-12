@@ -130,3 +130,12 @@ def test_seed_demo_with_short_password_warns_without_failing(app, monkeypatch):
     result = app.test_cli_runner().invoke(args=["seed-demo"])
     assert result.exit_code == 0
     assert "não criada" in result.output
+
+
+def test_seed_demo_warms_alerts_and_model_cache(app, monkeypatch):
+    # O primeiro visitante no plano gratuito não deve esperar o cálculo de alertas e modelos.
+    monkeypatch.setenv("DEMO_EMAIL", "demo-cache@adhub.app")
+    monkeypatch.setenv("DEMO_PASSWORD", "senha-de-teste-123")
+    out = app.test_cli_runner().invoke(args=["seed-demo"]).output
+    for step in ("alertas", "previsão", "classificação", "anomalias", "recomendações"):
+        assert f"Cache pronto: {step}" in out, out
