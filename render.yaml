@@ -10,7 +10,8 @@ services:
     region: oregon
     buildCommand: pip install -r requirements.txt
     startCommand: flask --app app seed-demo; sh startup.sh
-    healthCheckPath: /health
+    # Sem healthCheckPath de propósito: no plano Free (0,1 CPU) uma tela pesada atrasava o /health
+    # além de 5 s e o Render reiniciava o app (502). Sem ele, o Render só confere se a porta está aberta.
     envVars:
       - key: PYTHON_VERSION
         value: "3.13.1"
@@ -33,4 +34,4 @@ services:
       - key: DEMO_PASSWORD
         sync: false                  # o Render pede o valor no painel na criação; mínimo de 10 caracteres
       - key: GUNICORN_THREADS
-        value: "2"
+        value: "8"                    # telas disparam várias chamadas ao mesmo tempo
