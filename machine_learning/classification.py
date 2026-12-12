@@ -1,0 +1,172 @@
+"""Classificação de campanhas em Escalar, Manter, Otimizar e Pausar.
+
+Duas camadas, sempre identificadas separadamente na interface:
+
+1. Regras (decisão oficial). Limiares relativos à própria conta (percentis do
+   recorte), mais um limite absoluto com significado econômico (ROAS < 1 =
+   a receita não cobre o investimento). Transparente e auditável.
+
+2. Modelo supervisionado (Random Forest) treinado com os rótulos das regras.
+   NÃO existe uma base rotulada por especialistas; o modelo aprende a
+   reproduzir as regras a partir das métricas. Serve para medir a consistência
+   das regras (validação cruzada), mostrar a importância de cada métrica
+   (permutation importance) e apontar casos de borda, em que o modelo
+   discorda das regras. Quando houver rótulos reais (correções de usuários),
+   o mesmo pipeline passa a aprender com eles.
+
+Campanhas com pouca evidência (investimento abaixo do percentil 10 ou menos de
+3 conversões) ficam como "Sem dados suficientes" em vez de receberem rótulo.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+# Importadas no carregamento do módulo (não dentro das funções): importar a mesma biblioteca
+# em duas requisições simultâneas causa deadlock de importação no Python.
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.inspection import permutation_importance
+from sklearn.metrics import accuracy_score, f1_score
+from sklearn.model_selection import StratifiedKFold, cross_val_predict
+
+from machine_learning.common import clean, entity_features, pt
+
+CLASSES = ["Escalar", "Manter", "Otimizar", "Pausar"]
+NOT_ENOUGH = "Sem dados suficientes"
+MIN_CONVERSIONS = 3
+MIN_FOR_ML = 40
+MIN_PER_CLASS = 5
+SEED = 42
+ML_FEATURES = {"log_spend": "Investimento", "roas": "ROAS", "log_cpa": "CPA", "ctr": "CTR",
+               "conv_rate": "Taxa de conversão", "log_conversions": "Conversões"}
+
+
+def thresholds(feats: pd.DataFrame) -> dict:
+    q = lambda col, p: float(feats[col].quantile(p))
+    return {
+        "roas_p20": q("roas", .20), "roas_p40": q("roas", .40), "roas_p75": q("roas", .75),
+        "cpa_p50": q("cpa", .50), "cpa_p80": q("cpa", .80),
+        "ctr_p25": q("ctr", .25), "conv_p25": q("conversions", .25),
+    }
+
+
+def rule_label(r: pd.Series, t: dict) -> tuple[str, list[str]]:
+    """Devolve (classe, fatores). Fatores explicam a decisão em linguagem simples."""
+    f = []
+    if r.roas < 1:
+        return "Pausar", [f"ROAS de {pt(r.roas, 2)}x: a receita não cobre o investimento"]
+    if r.roas <= t["roas_p20"] and r.cpa >= t["cpa_p80"]:
+        return "Pausar", [f"ROAS de {pt(r.roas, 2)}x, entre os 20% menores da conta",
+                          f"CPA de {pt(r.cpa, 2)}, entre os 20% maiores"]
+    if r.roas >= t["roas_p75"] and r.cpa <= t["cpa_p50"] and r.conversions >= t["conv_p25"]:
+        return "Escalar", [f"ROAS de {pt(r.roas, 2)}x, entre os 25% maiores da conta",
+                           f"CPA de {pt(r.cpa, 2)}, abaixo da mediana ({pt(t['cpa_p50'], 2)})",
+                           f"{pt(r.conversions, 0)} conversões: volume suficiente para confiar no resultado"]
+    if r.roas <= t["roas_p40"]:
+        f.append(f"ROAS de {pt(r.roas, 2)}x, abaixo do percentil 40 da conta ({pt(t['roas_p40'], 2)}x)")
+    if r.ctr <= t["ctr_p25"]:
+        f.append(f"CTR de {pt(r.ctr, 2)}%, entre os 25% menores: anúncio atrai poucos cliques")
+    if f:
+        return "Otimizar", f
+    return "Manter", [f"ROAS de {pt(r.roas, 2)}x e CPA de {pt(r.cpa, 2)} dentro da faixa normal da conta"]
+
+
+def _ml(feats: pd.DataFrame, labels: pd.Series) -> dict:
+
+    counts = labels.value_counts()
+    if len(labels) < MIN_FOR_ML or counts.min() < MIN_PER_CLASS or len(counts) < 2:
+        return {"status": "insufficient",
+                "message": (f"O modelo supervisionado precisa de pelo menos {MIN_FOR_ML} campanhas classificáveis "
+                            f"e {MIN_PER_CLASS} em cada classe; há {len(labels)} campanhas e "
+                            + ", ".join(f"{k}: {v}" for k, v in counts.items()) + ".")}
+    X = pd.DataFrame({
+        "log_spend": np.log1p(feats["ad_spend"]), "roas": feats["roas"], "log_cpa": np.log1p(feats["cpa"]),
+        "ctr": feats["ctr"], "conv_rate": feats["conv_rate"].fillna(feats["conv_rate"].median()),
+        "log_conversions": np.log1p(feats["conversions"]),
+    })
+    y = labels.values
+    model = RandomForestClassifier(n_estimators=150, min_samples_leaf=2, random_state=SEED, class_weight="balanced")
+    cv = StratifiedKFold(n_splits=min(5, int(counts.min())), shuffle=True, random_state=SEED)
+    oof = cross_val_predict(model, X, y, cv=cv)                     # previsão fora da amostra
+    proba = cross_val_predict(model, X, y, cv=cv, method="predict_proba")
+    model.fit(X, y)
+    imp = permutation_importance(model, X, y, n_repeats=5, random_state=SEED, scoring="f1_macro")
+    importance = sorted(({"feature": ML_FEATURES[c], "importance": clean(m)}
+                         for c, m in zip(X.columns, imp.importances_mean)), key=lambda d: -d["importance"])
+    classes = list(model.classes_)
+    confidence = proba.max(axis=1)
+    return {
+        "status": "ok",
+        "algorithm": "Random Forest (150 árvores)",
+        "trained_on": "rótulos gerados pelas regras",
+        "cv_folds": cv.n_splits,
+        "accuracy": clean(accuracy_score(y, oof)),
+        "f1_macro": clean(f1_score(y, oof, average="macro")),
+        "importance": importance,
+        "predictions": pd.Series(oof, index=feats.index),
+        "confidence": pd.Series(confidence, index=feats.index),
+        "classes": classes,
+    }
+
+
+def classify(df: pd.DataFrame, key: str = "campaign") -> dict:
+    feats = entity_features(df, key)
+    feats = feats[feats["ad_spend"] > 0]
+    complete = feats.dropna(subset=["roas", "cpa", "ctr"])
+    spend_p10 = float(feats["ad_spend"].quantile(.10)) if len(feats) else 0.0
+    enough = complete[(complete["ad_spend"] >= spend_p10) & (complete["conversions"] >= MIN_CONVERSIONS)]
+    insufficient = feats.index.difference(enough.index)
+    if len(enough) < 8:
+        return {"status": "insufficient", "total": int(len(feats)),
+                "message": "Há poucas campanhas com investimento, receita, conversões e cliques suficientes "
+                           "para classificar (mínimo 8)."}
+
+    t = thresholds(enough)
+    decided = enough.apply(lambda r: rule_label(r, t), axis=1)
+    labels = decided.map(lambda x: x[0])
+    factors = decided.map(lambda x: x[1])
+    ml = _ml(enough, labels)
+
+    rows = []
+    for name, r in enough.iterrows():
+        row = {"campaign": str(name), "class": labels[name], "factors": factors[name],
+               "ad_spend": clean(r.ad_spend), "revenue": clean(r.revenue), "roas": clean(r.roas),
+               "cpa": clean(r.cpa), "ctr": clean(r.ctr), "conversions": clean(r.conversions)}
+        if ml["status"] == "ok":
+            row["ml_class"] = ml["predictions"][name]
+            row["ml_confidence"] = clean(ml["confidence"][name])
+            row["agrees"] = row["ml_class"] == row["class"]
+        rows.append(row)
+    rows.sort(key=lambda r: (CLASSES.index(r["class"]), -(r["ad_spend"] or 0)))
+
+    summary = []
+    for c in CLASSES:
+        part = enough[labels == c]
+        summary.append({"class": c, "count": int(len(part)), "ad_spend": clean(part["ad_spend"].sum()),
+                        "revenue": clean(part["revenue"].sum()),
+                        "roas": clean(part["revenue"].sum() / part["ad_spend"].sum()) if len(part) else None})
+
+    ml_public = {k: v for k, v in ml.items() if k not in ("predictions", "confidence")}
+    if ml["status"] == "ok":
+        disagree = [r for r in rows if not r["agrees"]]
+        ml_public["disagreements"] = len(disagree)
+        ml_public["note"] = ("O modelo foi treinado para reproduzir as regras, então a concordância alta mede "
+                             "a consistência delas, não uma validação independente. As divergências são casos de "
+                             "borda que merecem revisão manual.")
+    return {
+        "status": "ok",
+        "method": "Regras com limites relativos à sua conta",
+        "thresholds": {k: clean(v) for k, v in t.items()},
+        "rules": [
+            "Pausar: ROAS abaixo de 1x, ou ROAS entre os 20% menores com CPA entre os 20% maiores.",
+            "Escalar: ROAS entre os 25% maiores, CPA abaixo da mediana e conversões acima do percentil 25.",
+            "Otimizar: ROAS abaixo do percentil 40 ou CTR entre os 25% menores.",
+            "Manter: demais campanhas.",
+        ],
+        "summary": summary,
+        "rows": rows,
+        "classified": int(len(enough)),
+        "not_classified": int(len(insufficient)),
+        "not_classified_reason": (f"Investimento abaixo de {pt(spend_p10, 2)} (percentil 10) ou menos de "
+                                  f"{MIN_CONVERSIONS} conversões, ou sem receita, cliques ou impressões."),
+        "ml": ml_public,
+    }

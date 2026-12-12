@@ -1,0 +1,123 @@
+"""Melhorias feitas a partir da análise da proposta: detector, calendário, base de demonstração e modo núcleo."""
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from app import create_app
+from machine_learning import anomaly_detection
+from services.data_processing import process_file
+from tests.conftest import login
+
+DEMO = Path(__file__).resolve().parent.parent / "sample_data" / "demo_loja_brasil_2025.csv"
+
+
+def _weekly_campaign(conversions_in_broken_week: int) -> pd.DataFrame:
+    """20 semanas de uma campanha estável (35 conversões/semana); na semana 16 o rastreamento quebra."""
+    days = pd.date_range("2025-01-06", periods=20 * 7, freq="D")   # começa numa segunda-feira
+    rng = np.random.default_rng(1)
+    rows = []
+    for i, d in enumerate(days):
+        broken = 15 * 7 <= i < 16 * 7
+        conv = (conversions_in_broken_week // 7) if broken else 5
+        rows.append({"date": d, "platform": "Meta Ads", "ad_spend": 100 * rng.uniform(0.95, 1.05),
+                     "revenue": conv * 200.0, "clicks": 300, "impressions": 20000, "conversions": conv})
+    return pd.DataFrame(rows)
+
+
+def test_conversion_collapse_is_evaluated_and_detected():
+    # Antes: 7 conversões na semana ficavam abaixo do mínimo (20) e a semana nem era avaliada.
+    res = anomaly_detection.detect(_weekly_campaign(7), by=None)
+    hits = [a for a in res["alerts"] if a["metric"] in ("cpa", "roas") and a["is_negative"]]
+    assert hits, "a queda de conversões por rastreamento quebrado deveria gerar alerta de CPA/ROAS"
+    assert all(a["period"]["start"] == "2025-04-21" for a in hits)
+
+
+def test_low_volume_history_is_still_skipped():
+    # Campanha que sempre teve pouco volume continua fora da avaliação de razões (evita falso alarme).
+    df = _weekly_campaign(7)
+    df["conversions"] = (df["conversions"] > 0).astype(int)
+    res = anomaly_detection.detect(df, by=None)
+    assert not [a for a in res["alerts"] if a["metric"] in ("cpa", "roas")]
+
+
+def test_retail_calendar_marks_black_friday():
+    ts = pd.Timestamp
+    assert anomaly_detection.calendar_event(ts("2025-11-24"), ts("2025-11-30")) == "Black Friday"
+    assert anomaly_detection.calendar_event(ts("2025-05-05"), ts("2025-05-11")) == "Dia das Mães"
+    assert anomaly_detection.calendar_event(ts("2025-03-03"), ts("2025-03-09")) is None
+
+
+def test_demo_dataset_imports_whole_in_brl():
+    df, report = process_file(DEMO.read_bytes(), DEMO.name)
+    assert len(df) == 4380 and report.rows_dropped == 0
+    assert report.currency == "BRL" and not report.currency_assumed
+    assert set(df["platform"]) == {"Google Ads", "Meta Ads", "TikTok Ads", "Mercado Ads", "Shopee Ads", "Magalu Ads"}
+    assert df["cogs"].notna().all() and df["new_customers"].notna().all()
+
+
+def test_demo_dataset_planted_pixel_break_is_found():
+    df, _ = process_file(DEMO.read_bytes(), DEMO.name)
+    res = anomaly_detection.detect(df, by="campaign_name")
+    assert any(a["scope"] == "Prospecção - Cozinha" and a["metric"] == "cpa" and a["is_negative"]
+               and a["period"]["start"] == "2025-08-11" for a in res["alerts"])
+
+
+def test_core_mode_hides_secondary_menu_items(tmp_path):
+    for core, visible in ((False, True), (True, False)):
+        app = create_app("testing", {"UPLOAD_FOLDER": str(tmp_path / "u"), "CORE_MODE": core})
+        with app.app_context():
+            from services.auth_service import create_user
+            create_user("ana@orga.com", "Ana", "senha-segura-123", "Empresa A", verified=True)
+        client = app.test_client()
+        login(client)
+        html = client.get("/dashboard").get_data(as_text=True)
+        assert ('title="Previsões"' in html) is visible
+        assert ('title="Comparativo"' in html) is visible
+        assert 'title="Alertas"' in html and 'title="Rentabilidade"' in html
+        from database.connection import get_engine
+        with app.app_context():
+            get_engine().dispose()
+
+
+def test_single_platform_filter_drills_anomalies_down_to_campaigns(client):
+    from tests.conftest import api_token
+    login(client)
+    assert client.post("/api/imports/demo", headers={"X-CSRFToken": api_token(client)}).status_code == 201
+    wide = client.get("/api/ml/anomalies").get_json()
+    assert wide["scope_by"] == "platform"
+    meta = client.get("/api/ml/anomalies?platform=Meta%20Ads").get_json()
+    assert meta["scope_by"] == "campaign"
+    assert any(a["scope"] == "Prospecção - Cozinha (Meta Ads)" and a["metric"] == "cpa"
+               and a["period"]["start"] == "2025-08-11" for a in meta["alerts"])
+
+
+def test_alert_titles_read_naturally_and_flag_seasonality(client):
+    from tests.conftest import api_token
+    login(client)
+    client.post("/api/imports/demo", headers={"X-CSRFToken": api_token(client)})
+    client.post("/api/alerts/refresh", headers={"X-CSRFToken": api_token(client)})
+    alerts = client.get("/api/alerts?per_page=100").get_json()["alerts"]
+    assert alerts and not [a for a in alerts if " em a " in a["title"]]
+    # dezembro comparado com a janela da Black Friday: a queda vem com o aviso de sazonalidade
+    drop = [a for a in alerts if a["title"] == "Queda de receita na conta"]
+    assert drop and "Black Friday" in drop[0]["evidence"]
+
+
+def test_seed_demo_creates_account_with_data_once(app, monkeypatch):
+    monkeypatch.setenv("DEMO_EMAIL", "demo@adhub.app")
+    monkeypatch.setenv("DEMO_PASSWORD", "demonstracao-123")
+    runner = app.test_cli_runner()
+    first = runner.invoke(args=["seed-demo"])
+    assert first.exit_code == 0 and "4380 linhas" in first.output
+    second = runner.invoke(args=["seed-demo"])
+    assert "já existe" in second.output
+    client = app.test_client()
+    assert login(client, email="demo@adhub.app", password="demonstracao-123").status_code == 302
+    assert client.get("/api/dashboard/overview").get_json()["meta"]["is_demo"] is True
+
+
+def test_seed_demo_without_credentials_does_nothing(app, monkeypatch):
+    monkeypatch.delenv("DEMO_EMAIL", raising=False)
+    monkeypatch.delenv("DEMO_PASSWORD", raising=False)
+    assert "nada a fazer" in app.test_cli_runner().invoke(args=["seed-demo"]).output

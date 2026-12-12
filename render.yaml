@@ -1,0 +1,36 @@
+# Deploy gratuito no Render (https://render.com) a partir deste repositório: New > Blueprint.
+# Plano Free: o serviço dorme após 15 min sem acesso (acorda em ~1 min) e o disco é temporário.
+# Por isso o banco é SQLite em /tmp e a conta de demonstração é recriada a cada subida (flask seed-demo).
+# Nenhum dado real deve ser usado nesta hospedagem.
+services:
+  - type: web
+    name: adhub
+    runtime: python
+    plan: free
+    region: oregon
+    buildCommand: pip install -r requirements.txt
+    startCommand: flask --app app seed-demo && sh startup.sh
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.1"
+      - key: APP_ENV
+        value: production
+      - key: SECRET_KEY
+        generateValue: true          # o Render gera um valor aleatório; nunca fica no repositório
+      - key: DATABASE_URL
+        value: sqlite:////tmp/adhub.db
+      - key: UPLOAD_FOLDER
+        value: /tmp/uploads
+      - key: SCHEDULER_LOCK_DIR
+        value: /tmp
+      - key: CORE_MODE
+        value: "true"
+      - key: ALLOW_SIGNUP
+        value: "false"
+      - key: DEMO_EMAIL
+        value: demo@adhub.app
+      - key: DEMO_PASSWORD
+        sync: false                  # o Render pede o valor no painel na criação; escolha uma senha
+      - key: GUNICORN_THREADS
+        value: "2"

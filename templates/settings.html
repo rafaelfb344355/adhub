@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Configurações{% endblock %}
+{% block heading %}Configurações{% endblock %}
+{% block content %}
+<div class="settings">
+  <section class="card">
+    <header class="card-head"><div><h2>Perfil</h2><p class="card-sub">{{ g.user.email }}</p></div></header>
+    <form method="post" action="{{ url_for('settings.update_profile') }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field"><label for="name">Nome</label><input id="name" name="name" value="{{ g.user.name }}" maxlength="120" required></div>
+      <div class="field"><label for="company">Empresa</label><input id="company" name="company" value="{{ g.user.company or '' }}" maxlength="120"></div>
+      <div><button class="btn btn-secondary" type="submit">Salvar perfil</button></div>
+    </form>
+    <dl class="kv">
+      <dt>Workspace atual</dt><dd>{{ access.workspace.name }} ({{ role_labels[access.role] }})</dd>
+      <dt>Último acesso</dt><dd>{{ g.user.last_login_at.strftime('%d/%m/%Y %H:%M') ~ ' UTC' if g.user.last_login_at else '—' }}</dd>
+    </dl>
+  </section>
+  <section class="card">
+    <header class="card-head"><div><h2>Alterar senha</h2><p class="card-sub">Use pelo menos {{ min_len }} caracteres.</p></div></header>
+    <form method="post" action="{{ url_for('settings.change_password') }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field"><label for="current">Senha atual</label><input id="current" name="current" type="password" autocomplete="current-password" required></div>
+      <div class="field"><label for="new">Nova senha</label><input id="new" name="new" type="password" autocomplete="new-password" minlength="{{ min_len }}" required></div>
+      <div class="field"><label for="confirm">Confirmar nova senha</label><input id="confirm" name="confirm" type="password" autocomplete="new-password" required></div>
+      <div><button class="btn btn-primary" type="submit">{{ icon('key-round', 'icon-sm') }} Alterar senha</button></div>
+    </form>
+    <p class="dim small">Ao trocar a senha, as outras sessões abertas desta conta (outros navegadores e aparelhos) são encerradas.</p>
+  </section>
+  <section class="card" id="notificacoes"><div id="notif-settings" class="card-pad muted">Carregando notificações…</div></section>
+  <section class="card danger-card" id="excluir">
+    <header class="card-head"><div><h2>Excluir minha conta</h2>
+      <p class="card-sub">Apaga sua conta, seu workspace pessoal e os workspaces compartilhados em que só você está. Nos workspaces de outras pessoas, as bases que você importou continuam, sem o seu nome, e suas conversas com o agente são apagadas. Não pode ser desfeito.</p></div></header>
+    <form method="post" action="{{ url_for('settings.delete_account') }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field"><label for="del-password">Sua senha</label><input id="del-password" name="password" type="password" autocomplete="current-password" required></div>
+      <div class="field"><label for="del-confirm">Digite EXCLUIR para confirmar</label><input id="del-confirm" name="confirm" autocomplete="off" required></div>
+      <div><button class="btn btn-danger" type="submit">{{ icon('trash-2', 'icon-sm') }} Excluir minha conta</button></div>
+    </form>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/pages/settings.js') }}"></script>{% endblock %}

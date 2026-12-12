@@ -1,0 +1,19 @@
+{% from "_macros.html" import logo %}
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light">
+<title>{{ code }} · AdHub</title>
+<link rel="icon" href="{{ url_for('static', filename='assets/favicon.svg') }}" type="image/svg+xml">
+<script src="{{ url_for('static', filename='js/theme-init.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}"></head>
+<body>
+<main class="auth-form-side error-page">
+  <div class="auth-box">
+    <div class="brand">{{ logo() }}<span class="brand-text"><span class="brand-name">AdHub</span></span></div>
+    <p class="dim">Erro {{ code }}</p>
+    <h1>{{ message }}</h1>
+    <a class="btn btn-primary" href="{{ url_for('dashboard.overview') }}">Voltar ao início</a>
+  </div>
+</main>
+</body>
+</html>

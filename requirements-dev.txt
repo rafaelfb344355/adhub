@@ -1,0 +1,5 @@
+# Só para desenvolvimento e testes (não vai para produção).
+-r requirements.txt
+pytest==9.2.0
+aiosmtpd==1.4.6          # servidor SMTP local usado em tests/test_email_notifications.py
+# Opcional, para o teste de navegador: playwright>=1.45 (depois: playwright install chromium)

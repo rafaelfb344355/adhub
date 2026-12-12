@@ -1,0 +1,49 @@
+# Escopo do AdHub no TCC: núcleo e recursos adicionais
+
+## Problema
+
+Lojas e agências pequenas que anunciam ao mesmo tempo em Meta, Google e marketplaces brasileiros
+(Mercado Ads, Shopee, Magalu) recebem relatórios separados, cada um com sua métrica e sua atribuição.
+Para decidir onde cortar ou aumentar verba, juntam tudo em planilhas, à mão. O AdHub junta esses
+relatórios, calcula os indicadores do mesmo jeito para todos e aponta o que merece atenção, com o motivo.
+
+## Núcleo (o que a banca deve ver funcionando)
+
+| # | Etapa | Tela | Requisito funcional |
+| --- | --- | --- | --- |
+| 1 | Importar a planilha exportada de cada plataforma | Importar dados | RF01: aceitar CSV/XLSX em PT e EN, com relatório do que foi descartado |
+| 2 | Ver o desempenho consolidado | Visão geral, Detalhamento | RF02: KPIs (investimento, receita, ROAS, CPA, ACoS) como razão das somas |
+| 3 | Ver se a mídia dá lucro | Rentabilidade | RF03: resultado sobre mídia, lucro e margem quando há custo do produto |
+| 4 | Ser avisado do que mudou | Alertas | RF04: alertas com motivo, evidência e ação sugerida |
+| 5 | Saber o que fazer com cada campanha | Visão geral (AI Insights) | RF05: classificação Escalar / Manter / Otimizar / Pausar com os fatores |
+| 6 | Perguntar em linguagem natural | Agente AdHub AI | RF06: respostas só com números do contexto, verificados |
+
+Requisitos não funcionais do núcleo: senha com hash e sessão segura (RNF01), dados isolados por
+workspace (RNF02), resposta das telas em até 3 s com a base de demonstração (RNF03, a medir),
+funcionar sem chave de IA paga (RNF04).
+
+## Recursos adicionais (existem, mas não são o foco da defesa)
+
+Previsões diárias, comparativo A × B, metas, relatório imprimível, e-mail e resumos periódicos,
+multimoeda, Row-Level Security no PostgreSQL, publicação em dois App Services. Ficam documentados e
+testados; na apresentação, entram só se a banca perguntar. Com `CORE_MODE=true` eles saem do menu.
+
+## Trabalhos futuros
+
+- Integração por API com Meta Marketing API e Google Ads API (exige aprovação do app e token de desenvolvedor).
+- Fila de tarefas para rodar os modelos fora da requisição; PostgreSQL com Redis para várias instâncias.
+- Rótulos reais de especialistas para treinar a classificação (hoje o Random Forest só mede a consistência das regras).
+
+## Roteiro da demonstração (10 minutos)
+
+1. **(1 min) O problema:** a loja fictícia anuncia em 6 plataformas, cada uma com seu relatório e sua métrica.
+2. **(1 min) Importar:** botão "Carregar dados de demonstração" ou upload do CSV; mostrar o relatório de importação.
+3. **(2 min) Visão geral:** ROAS da conta 5,2; Mercado Ads 8,0 contra TikTok 1,8. Explicar razão das somas.
+4. **(2 min) Problemas detectados:** filtrar a plataforma Meta Ads; o card Anomalias desce para as campanhas e mostra
+   o pixel quebrado da Prospecção - Cozinha (semana de 11 a 17/08). Na tela Alertas, a queda de dezembro
+   vem com o aviso de que a janela anterior inclui a Black Friday.
+5. **(2 min) Classificação:** "Vídeo - Organizadores" em Pausar, com os fatores; "Shopping - Utilidades" em Otimizar.
+6. **(1 min) Agente:** "Como foi o ROAS em agosto em relação a julho?" e mostrar a verificação dos números.
+7. **(1 min) Validação:** resultados das entrevistas e do teste de usabilidade (nota SUS).
+
+Plano B: vídeo gravado do mesmo roteiro e execução local (`flask --app app run`) sem internet.

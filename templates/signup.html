@@ -1,0 +1,74 @@
+{% from "_macros.html" import icon, logo %}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Criar conta · AdHub</title>
+  <link rel="icon" href="{{ url_for('static', filename='assets/favicon.svg') }}" type="image/svg+xml">
+  <script src="{{ url_for('static', filename='js/theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+<div class="auth">
+  <main class="auth-form-side">
+    <div class="auth-box">
+      <div class="brand">{{ logo() }}<span class="brand-text"><span class="brand-name">AdHub</span><span class="brand-sub">Marketing Intelligence</span></span></div>
+      <div>
+        <h1>Criar conta</h1>
+        <p class="lead">Você começa com um workspace pessoal e privado. Depois pode criar workspaces compartilhados e convidar a equipe.</p>
+      </div>
+      <form method="post" novalidate class="auth-fields">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% with msgs = get_flashed_messages(with_categories=true) %}
+          {% for cat, msg in msgs %}<div class="alert alert-error" role="alert">{{ icon('circle-x') }}<div>{{ msg }}</div></div>{% endfor %}
+        {% endwith %}
+        <div class="field"><label for="name">Nome</label><input class="input" id="name" name="name" autocomplete="name" required autofocus value="{{ form.name }}" maxlength="120"></div>
+        <div class="field"><label for="company">Empresa <span class="dim">(opcional)</span></label><input class="input" id="company" name="company" autocomplete="organization" value="{{ form.company }}" maxlength="120"></div>
+        <div class="field"><label for="email">E-mail</label><input class="input" id="email" name="email" type="email" autocomplete="email" required value="{{ form.email }}">
+          <span class="dim field-hint">Enviamos um link para confirmar o e-mail.</span></div>
+        <div class="field"><label for="password">Senha</label><input class="input" id="password" name="password" type="password" autocomplete="new-password" minlength="{{ min_len }}" required>
+          <span class="dim field-hint">Pelo menos {{ min_len }} caracteres.</span></div>
+        <div class="field"><label for="confirm">Confirmar senha</label><input class="input" id="confirm" name="confirm" type="password" autocomplete="new-password" required></div>
+        <button class="btn btn-primary btn-block" type="submit">Criar conta</button>
+      </form>
+      <p class="muted auth-alt">Já tem conta? <a href="{{ url_for('auth.login') }}">Entrar</a></p>
+      
+    </div>
+  </main>
+  <aside class="auth-art" aria-hidden="true">
+    <svg viewBox="0 0 620 460" fill="none">
+      <defs>
+        <linearGradient id="g-line" x1="0" x2="1"><stop offset="0" stop-color="#7C3AED"/><stop offset=".6" stop-color="#A855F7"/><stop offset="1" stop-color="#06B6D4"/></linearGradient>
+        <linearGradient id="g-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8B5CF6" stop-opacity=".28"/><stop offset="1" stop-color="#8B5CF6" stop-opacity="0"/></linearGradient>
+        <linearGradient id="g-card" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1D1D2B"/><stop offset="1" stop-color="#292044"/></linearGradient>
+      </defs>
+      <g stroke="#29293A" stroke-width="1">
+        <path d="M40 120H580M40 200H580M40 280H580M40 360H580"/>
+      </g>
+      <rect x="40" y="40" width="540" height="360" rx="20" stroke="#29293A" fill="#101019" fill-opacity=".6"/>
+      <path d="M70 330 C130 300 160 310 210 270 S300 230 340 240 S420 180 470 170 S540 120 560 110 V370 H70Z" fill="url(#g-area)"/>
+      <path d="M70 330 C130 300 160 310 210 270 S300 230 340 240 S420 180 470 170 S540 120 560 110" stroke="url(#g-line)" stroke-width="3" stroke-linecap="round"/>
+      <path d="M470 170 S540 120 560 110" stroke="#C084FC" stroke-width="3" stroke-dasharray="6 7" stroke-linecap="round" opacity=".8"/>
+      <g fill="#171722" stroke="#A855F7" stroke-width="2"><circle cx="210" cy="270" r="5"/><circle cx="340" cy="240" r="5"/><circle cx="470" cy="170" r="5"/></g>
+      <g opacity=".9">
+        <rect x="360" y="64" width="196" height="76" rx="14" fill="url(#g-card)" stroke="#3a2d63"/>
+        <rect x="376" y="80" width="26" height="26" rx="8" fill="url(#g-line)"/>
+        <path d="M384 93l3-6 3 6 6 3-6 3-3 6-3-6-6-3z" fill="#fff" transform="translate(-1 -3) scale(.85) translate(70 18)"/>
+        <rect x="412" y="82" width="110" height="8" rx="4" fill="#C084FC" opacity=".7"/>
+        <rect x="412" y="98" width="78" height="6" rx="3" fill="#646477"/>
+        <rect x="376" y="118" width="164" height="6" rx="3" fill="#29293A"/>
+      </g>
+      <g>
+        <rect x="64" y="64" width="150" height="62" rx="12" fill="#171722" stroke="#29293A"/>
+        <rect x="80" y="80" width="60" height="6" rx="3" fill="#646477"/>
+        <rect x="80" y="96" width="96" height="12" rx="4" fill="#F8FAFC" opacity=".85"/>
+        <rect x="182" y="96" width="18" height="12" rx="4" fill="#22C55E" opacity=".8"/>
+      </g>
+    </svg>
+    <p class="claim"><strong>Seus números viram decisões.</strong>Previsão, segmentação e alertas calculados sobre os dados que você importa.</p>
+  </aside>
+</div>
+</body>
+</html>

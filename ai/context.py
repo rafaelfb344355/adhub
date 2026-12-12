@@ -1,0 +1,282 @@
+"""Contexto entregue ao agente: os MESMOS números do dashboard e dos modelos.
+
+Tudo sai dos serviços que alimentam as telas (dashboard_service, details,
+ml_service, recommendation_service), com os filtros ativos do usuário e
+sempre do workspace_id da sessão. O agente nunca acessa o banco.
+
+Textos vindos dos arquivos importados (nomes de campanha, países...) são
+sanitizados: são dados, não instruções, e não podem fechar a tag <dados>.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+
+from services import alert_service, dashboard_service, finance_service, goals_service, metrics, ml_service, recommendation_service
+from services.dashboard_service import load_context
+from services.details_service import ranking
+from services.filters import FilterSpec
+from services.variance import monthly_drivers
+
+MAX_TEXT = 120
+PER_CLASS = 5
+MAX_ANOMALIES = 10
+MAX_ALERTS = 12
+_CTRL = re.compile(r"[\x00-\x1f\x7f<>`]")
+
+
+def sanitize(value):
+    """Limpa recursivamente: strings curtas, sem controle nem < > `, números arredondados."""
+    if isinstance(value, str):
+        return re.sub(r"\s+", " ", _CTRL.sub(" ", value)).strip()[:MAX_TEXT]
+    if isinstance(value, float):
+        if math.isnan(value) or math.isinf(value):
+            return None
+        return round(value, 4) if abs(value) < 100 else round(value, 2)
+    if isinstance(value, dict):
+        return {str(k): sanitize(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [sanitize(v) for v in value]
+    return value
+
+
+def _seg(rows, key):
+    return [{key: r[key], "investimento": r["ad_spend"], "participacao_invest_pct": r.get("spend_share"),
+             "receita": r["revenue"], "roas": r["roas"], "cpa": r["cpa"], "ctr_pct": r["ctr"],
+             "conversoes": r["conversions"]} for r in rows]
+
+
+def _forecast(fc: dict) -> dict:
+    if fc.get("status") not in ("ok", "partial"):
+        return {"status": fc.get("status"), "mensagem": fc.get("message")}
+    out = {"status": fc["status"], "meses_de_historico": fc["history_months"], "explicacao": fc.get("explanation"),
+           "observacoes": fc.get("notes")}
+    for key, name in (("revenue", "receita"), ("ad_spend", "investimento"), ("roas", "roas")):
+        s = fc["series"].get(key, {})
+        if s.get("status") != "ok":
+            continue
+        out[name] = {"modelo": s["model"], "tendencia": s["trend"], "faixa_de_confianca_pct": 80,
+                     "total_previsto_no_periodo": sum(p["value"] for p in s["points"]) if key != "roas" else None,
+                     "meses": [{"mes": _mlabel(p["month"]), "previsto": p["value"], "minimo_faixa": p["lo80"],
+                                "maximo_faixa": p["hi80"]} for p in s["points"]],
+                     "erro_backtest_pct": (s.get("backtest") or {}).get("mape")}
+    return out
+
+
+def _mlabel(ym: str) -> str:
+    y, m = ym.split("-")
+    return f"{metrics.MONTHS_PT[int(m) - 1]}/{y[2:]}"
+
+
+def _classification(cls: dict) -> dict:
+    if cls.get("status") != "ok":
+        return {"status": cls.get("status"), "mensagem": cls.get("message")}
+    by_class = {}
+    for r in cls["rows"]:
+        lst = by_class.setdefault(r["class"], [])
+        if len(lst) < PER_CLASS:
+            lst.append({"campanha": r["campaign"], "investimento": r["ad_spend"], "roas": r["roas"], "cpa": r["cpa"],
+                        "motivo": r["factors"][0] if r["factors"] else None})
+    ml = cls.get("ml", {})
+    return {"metodo": cls["method"], "regras": cls["rules"],
+            "resumo": [{"classe": s["class"], "campanhas": s["count"], "investimento": s["ad_spend"], "roas": s["roas"]}
+                       for s in cls["summary"]],
+            "maiores_por_classe": by_class, "nao_classificadas": cls["not_classified"],
+            "modelo_supervisionado": {"status": ml.get("status"), "treinado_com": ml.get("trained_on"),
+                                      "acuracia": ml.get("accuracy"), "f1": ml.get("f1_macro"),
+                                      "divergencias": ml.get("disagreements"),
+                                      "importancia": [i["feature"] for i in ml.get("importance", [])[:3]]}}
+
+
+def _daily_forecast(fc: dict) -> dict:
+    """Previsão diária de 30 dias: totais, faixa de 80%, confiabilidade e validação (sem a série dia a dia)."""
+    if fc.get("status") != "ok":
+        return {"status": fc.get("status"), "mensagem": fc.get("message")}
+    alvos = {}
+    for key, t in fc["targets"].items():
+        if t.get("status") != "ok":
+            alvos[key] = {"status": t.get("status"), "mensagem": t.get("message")}
+            continue
+        v = t["validation"]
+        alvos[key] = {"rotulo": t["label"], "total_previsto": t["total"], "faixa_80": [t["low"], t["high"]],
+                      "ultimos_30_dias_realizado": t["previous_period"], "variacao_pct": t["change_pct"],
+                      "tendencia": t["trend"], "modelo": t["model_label"], "confiabilidade": t.get("reliability"),
+                      "erro_total_backtest_pct": v["models"][t["model"]].get("total_error_pct"),
+                      "mape_backtest_pct": v["models"][t["model"]].get("mape"),
+                      "ganho_vs_referencia_pct": v.get("gain_vs_baseline_pct"),
+                      "fatores": [f.get("text") if isinstance(f, dict) else f for f in (t.get("factors") or [])][:3]}
+    d = fc.get("derived") or {}
+    return {"horizonte_dias": fc["horizon"], "a_partir_de": fc.get("last_date"), "gerada_em": fc.get("generated_at"),
+            "metricas": alvos,
+            "derivados": {k: d.get(k) for k in ("roas", "media_result", "media_roi_pct", "cpa", "cac", "avg_ticket",
+                                                "gross_profit", "net_result") if d.get(k) is not None},
+            "nota_lucro": d.get("profit_note"),
+            "aviso": "Projeção estatística: risco, não prejuízo confirmado. Outros horizontes (7 a 90 dias) estão na página Previsões."}
+
+
+def _finance(fin: dict) -> dict:
+    cur = fin.get("current") or {}
+    keys = ("revenue", "ad_spend", "conversions", "media_result", "media_roi_pct", "roas", "cpa", "cac", "avg_ticket",
+            "gross_profit", "gross_margin_pct", "net_profit", "net_margin_pct")
+    comp = fin.get("comparison")
+    return {"periodo": cur.get("period"), "valores": {k: cur.get(k) for k in keys},
+            "cobertura_pct": cur.get("coverage"),
+            "periodo_anterior": comp and comp.get("period"),
+            "variacao_pct_vs_anterior": comp and {f"{k}_pct": v for k, v in comp["change_pct"].items() if v is not None},
+            "notas": fin.get("notes", [])[:4],
+            "legenda": "media_result=receita−investimento (NÃO é lucro); media_roi_pct=ROI de mídia em %; "
+                       "lucro/margem são null quando o arquivo não traz custos; cac é null sem a coluna de novos clientes"}
+
+
+def _alerts(workspace_id: int) -> dict:
+    alert_service.refresh(workspace_id)       # reavalia só se a última avaliação tiver mais de 15 minutos
+    data = alert_service.listing(workspace_id, "open", None, 1, MAX_ALERTS)
+    keys = ("kind", "priority", "category_label", "title", "entity", "metric", "current_value", "reference_value", "reference_label",
+            "impact", "impact_text", "priority_label", "confidence", "recommendation", "evidence")
+    return {"total_abertos": (data.get("pagination") or {}).get("total", len(data.get("alerts", []))),
+            "legenda": "kind: problem=já aconteceu nos dados; risk=projeção (não confirmado); opportunity=oportunidade",
+            "itens": sorted([{k: a.get(k) for k in keys} | {"periodo": a.get("period")} for a in data.get("alerts", [])],
+                            key=lambda a: (-_PRIO.get(a.get("priority"), 0), a.get("kind") == "opportunity"))}
+
+
+_PRIO = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+
+
+def _goals(workspace_id: int) -> dict:
+    st = goals_service.status(workspace_id)
+    if not st.get("goals"):
+        return {"cadastradas": 0, "observacao": "Nenhuma meta cadastrada (página Metas)."}
+    return {"mes_avaliado": (st.get("period") or {}).get("label"), "fora_da_meta": st.get("breaches"),
+            "itens": [{"meta": i.get("metric_label") or i.get("metric"), "escopo": i.get("scope"), "alvo": i.get("value"),
+                       "realizado": i.get("actual"), "status": i.get("status"), "motivo": i.get("reason")}
+                      for i in st.get("items", [])]}
+
+
+def _safe(fn, *args):
+    """Uma seção que falha não derruba o agente: vira uma observação."""
+    try:
+        return fn(*args)
+    except Exception:
+        return {"status": "indisponivel", "mensagem": "Não foi possível calcular esta seção agora."}
+
+
+def build(workspace_id: int, spec: FilterSpec) -> dict:
+    """Monta o contexto completo. Devolve {'context': dict, 'hash': str, 'empty': bool}."""
+    ov = dashboard_service.overview(workspace_id, spec)
+    meta = ov["meta"]
+    if ov.get("empty"):
+        ctx = {"escopo": {"filtros": spec.to_dict(), "tem_dados_na_conta": meta["has_any_data"]},
+               "observacao": "Não há dados para os filtros escolhidos." if meta["has_any_data"]
+               else "A organização ainda não importou dados."}
+        return {"context": sanitize(ctx), "hash": _hash(ctx), "empty": True}
+
+    df = load_context(workspace_id, spec)["frame"]
+    cls = ml_service.classify(workspace_id, spec)
+    ins = recommendation_service.insights(workspace_id, spec)
+    clusters = ml_service.clusters(workspace_id, spec)
+    anom = ml_service.anomalies(workspace_id, spec)
+    fc = ml_service.forecast(workspace_id, spec)
+    rk = ranking(df)
+
+    ctx = {
+        "escopo": {"filtros": spec.to_dict(), "periodo": meta["period"], "moeda": meta["currency"],
+                   "moeda_assumida": meta["currency_assumed"], "dados_de_demonstracao": meta["is_demo"],
+                   "registros": ov["kpis"]["rows"], "observacoes": meta["notes"],
+                   "aviso_atribuicao": meta.get("attribution_note"),
+                   "definicao_de_campanha": rk.get("rule")},
+        "kpis_do_periodo": {k: ov["kpis"][k] for k in ("ad_spend", "revenue", "roas", "cpa", "ctr", "cpc", "conversions",
+                                                         "impressions", "clicks")},
+        "nota_kpis": "ad_spend=investimento, revenue=receita, ctr em %, cpa e cpc na moeda do escopo",
+        "comparacao_kpis": ov.get("comparison"),
+        "mensal": [{"mes": m["month"], "rotulo": m["label"], "investimento": m["ad_spend"], "receita": m["revenue"],
+                    "roas": m["roas"], "cpa": m["cpa"], "ctr_pct": m["ctr"]} for m in ov["monthly"]],
+        "por_plataforma": _seg(ov["by_platform"], "platform"),
+        "por_tipo_de_campanha": _seg(metrics.group(df, "campaign_type"), "campaign_type"),
+        "por_pais": _seg(metrics.group(df, "country"), "country"),
+        "por_setor": _seg(metrics.group(df, "industry"), "industry"),
+        "variacao_mensal_do_roas": {
+            "explicacao": "Para cada mês: ROAS vs. mês anterior e os segmentos que mais explicam a variação. "
+                          "efeito_taxa = o segmento rendeu mais/menos; efeito_mix = a verba mudou de participação. "
+                          "Os efeitos somam a variação total do ROAS.",
+            "legenda": "s=segmento, roas=[anterior, atual], part=participação no investimento % [anterior, atual], "
+                       "taxa=efeito taxa, mix=efeito mix (em pontos de ROAS)",
+            "meses": _compact_drivers(monthly_drivers(df, top=2))},
+        "melhores_campanhas": rk.get("best"), "piores_campanhas": rk.get("worst"),
+        "criterio_ranking": f"campanhas com investimento a partir de {rk.get('min_spend')} (mediana do recorte)",
+        "previsao_3_meses": _forecast(fc),
+        "classificacao_campanhas": _classification(cls),
+        "agrupamentos_kmeans": ({"grupos": [{k: g[k] for k in ("id", "name", "size", "spend_share", "roas", "cpa", "ctr", "traits")}
+                                            for g in clusters["groups"]], "silhouette": clusters["silhouette_best"],
+                                 "qualidade": clusters["quality"]} if clusters.get("status") == "ok"
+                                else {"status": clusters.get("status"), "mensagem": clusters.get("message")}),
+        "anomalias": ({"granularidade": anom.get("granularity"), "metodo": anom.get("method"),
+                       "total": anom.get("counts", {}).get("total"),
+                       "principais": [{k: a[k] for k in ("scope", "metric_label", "kind", "value", "expected", "change_pct",
+                                                         "is_negative", "impact", "impact_text")} | {"periodo": a["period"]["label"]}
+                                      for a in anom.get("alerts", [])[:MAX_ANOMALIES]]}
+                      if anom.get("status") == "ok" else {"status": anom.get("status"), "mensagem": anom.get("message")}),
+        "recomendacoes": [{k: r[k] for k in ("title", "problem", "reason", "action", "caveat")} | {
+            "indicador": r["indicator"], "impacto_estimado": r["impact"]} for r in ins.get("recommendations", [])],
+        "rentabilidade_30_dias": _safe(lambda: _finance(finance_service.summary(workspace_id, spec))),
+        "previsao_diaria_30_dias": _safe(lambda: _daily_forecast(ml_service.forecast_daily(workspace_id, spec, 30))),
+        "alertas_abertos_do_workspace": _safe(_alerts, workspace_id),
+        "metas_do_workspace": _safe(_goals, workspace_id),
+    }
+    clean = sanitize(ctx)
+    return {"context": clean, "hash": _hash(clean), "empty": False}
+
+
+def _compact_drivers(months: list[dict]) -> list[dict]:
+    r = lambda v, d=2: None if v is None else round(v, d)
+    return [{"mes": m["label"], "vs": m["vs"], "roas": [r(m["roas_prev"]), r(m["roas_cur"])], "variacao": r(m["roas_change"], 3),
+             "responsaveis": {dim: [{"s": x["segment"], "roas": [r(x["roas_prev"]), r(x["roas_cur"])],
+                                      "part": [r(x["share_prev_pct"], 1), r(x["share_cur_pct"], 1)],
+                                      "taxa": r(x["rate_effect"], 3), "mix": r(x["mix_effect"], 3)} for x in lst]
+                              for dim, lst in m["drivers"].items()}} for m in months]
+
+
+def _hash(ctx: dict) -> str:
+    return hashlib.sha256(json.dumps(ctx, sort_keys=True, default=str).encode()).hexdigest()[:32]
+
+
+# Ordem de corte quando o provedor gratuito tem limite de tamanho: do menos para o mais essencial.
+TRIM_ORDER = ("agrupamentos_kmeans", "por_setor", "por_tipo_de_campanha", "por_pais", "variacao_mensal_do_roas",
+              "anomalias", "previsao_3_meses", "mensal", "classificacao_campanhas", "recomendacoes")
+
+
+def fit(ctx: dict, max_chars: int | None) -> dict:
+    """Reduz o contexto até caber no limite, removendo seções na ordem acima e registrando o que saiu.
+    Seções essenciais (escopo, KPIs, rentabilidade, previsão diária, alertas, metas) nunca são removidas."""
+    if not max_chars or len(to_json(ctx)) <= max_chars:
+        return ctx
+    out = dict(ctx)
+    removed = []
+    if isinstance(out.get("variacao_mensal_do_roas"), dict):            # primeiro encurta: só os 3 meses mais recentes
+        v = dict(out["variacao_mensal_do_roas"])
+        v["meses"] = (v.get("meses") or [])[-3:]
+        out["variacao_mensal_do_roas"] = v
+    for key in TRIM_ORDER:
+        if len(to_json(out)) <= max_chars:
+            break
+        if key in out:
+            out.pop(key)
+            removed.append(key)
+    al = out.get("alertas_abertos_do_workspace")
+    if len(to_json(out)) > max_chars and isinstance(al, dict) and al.get("itens"):   # por fim, só os 5 alertas mais prioritários
+        out["alertas_abertos_do_workspace"] = {**al, "itens": [{k: v for k, v in a.items() if k not in ("evidence", "impact_text")}
+                                                                for a in al["itens"][:5]]}
+        removed.append("alertas_abertos_do_workspace (detalhes)")
+    fc = out.get("previsao_diaria_30_dias")
+    if len(to_json(out)) > max_chars and isinstance(fc, dict) and isinstance(fc.get("metricas"), dict):
+        out["previsao_diaria_30_dias"] = {**fc, "metricas": {k: {kk: vv for kk, vv in m.items() if kk != "fatores"}
+                                                              for k, m in fc["metricas"].items()}}
+        removed.append("previsao_diaria_30_dias (fatores)")
+    if removed:
+        out["secoes_omitidas_por_limite"] = removed
+    return out
+
+
+def to_json(ctx: dict) -> str:
+    return json.dumps(ctx, ensure_ascii=False, separators=(",", ":"), default=str)

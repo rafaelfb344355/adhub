@@ -1,0 +1,18 @@
+{% extends "_auth.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Esqueci minha senha{% endblock %}
+{% block box %}
+      <div>
+        <h1>Esqueci minha senha</h1>
+        <p class="lead">Informe o e-mail da sua conta. Se ele estiver cadastrado, enviamos um link para criar uma nova senha, válido por 1 hora.</p>
+      </div>
+      <form method="post" novalidate class="auth-fields">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% with msgs = get_flashed_messages(with_categories=true) %}
+  {% for cat, msg in msgs %}<div class="alert alert-{{ 'success' if cat == 'success' else 'error' }}" role="{{ 'status' if cat == 'success' else 'alert' }}">{{ icon('circle-check' if cat == 'success' else 'circle-x') }}<div>{{ msg }}</div></div>{% endfor %}
+{% endwith %}
+        <div class="field"><label for="email">E-mail</label><div class="input-icon">{{ icon('mail') }}<input class="input" id="email" name="email" type="email" autocomplete="email" required autofocus value="{{ email }}"></div></div>
+        <button class="btn btn-primary btn-block" type="submit">Enviar link</button>
+      </form>
+      <p class="muted auth-alt"><a href="{{ url_for('auth.login') }}">Voltar para o login</a></p>
+{% endblock %}

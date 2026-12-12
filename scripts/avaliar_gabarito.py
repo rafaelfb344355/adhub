@@ -1,0 +1,63 @@
+"""Mede se os modelos do AdHub encontram os eventos plantados na base de demonstração.
+
+Base: sample_data/demo_loja_brasil_2025.csv (gerada por scripts/gerar_dados_demo.py).
+Gabarito: sample_data/GABARITO_DEMO.md.
+
+Saída: uma tabela em Markdown, pronta para o capítulo de resultados do TCC.
+Uso: python scripts/avaliar_gabarito.py
+"""
+from __future__ import annotations
+
+import sys
+import warnings
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+warnings.filterwarnings("ignore")
+
+import pandas as pd  # noqa: E402
+
+from machine_learning.anomaly_detection import detect  # noqa: E402
+from machine_learning.classification import classify  # noqa: E402
+from services.data_processing import process_file  # noqa: E402
+
+# (evento, campanha, métricas que denunciam o evento, início, fim, classe esperada na classificação)
+EVENTS = [
+    ("Pixel do Meta quebrado", "Prospecção - Cozinha", {"cpa", "roas", "revenue"}, "2025-08-12", "2025-08-18", None),
+    ("CPC +60% no Google Shopping", "Shopping - Utilidades", {"cpa", "roas"}, "2025-10-15", "2025-11-14", "Otimizar"),
+    ("Criativo cansado no TikTok", "Vídeo - Organizadores", {"ctr", "roas", "revenue"}, "2025-09-01", "2025-12-31", "Pausar"),
+]
+
+
+def overlaps(alert: dict, start: str, end: str) -> bool:
+    return alert["period"]["start"] <= end and alert["period"]["end"] >= start
+
+
+def main() -> None:
+    raw = (ROOT / "sample_data" / "demo_loja_brasil_2025.csv").read_bytes()
+    df, _ = process_file(raw, "demo_loja_brasil_2025.csv")
+    df["campaign"] = df["campaign_name"]
+
+    anomalies = detect(df, by="campaign_name")
+    negatives = [a for a in anomalies["alerts"] if a["is_negative"]]
+    labels = {r["campaign"]: r["class"] for r in classify(df, "campaign")["rows"]}
+
+    print("| Evento plantado | Campanha | Anomalia negativa detectada? | Classe esperada | Classe obtida |")
+    print("| --- | --- | --- | --- | --- |")
+    hits = 0
+    for name, campaign, metrics, start, end, expected in EVENTS:
+        found = [a for a in negatives if a["scope"] == campaign and a["metric"] in metrics and overlaps(a, start, end)]
+        hits += bool(found)
+        detail = ", ".join(sorted({f"{a['metric_label']} ({a['period']['label']})" for a in found})[:2]) or "não"
+        print(f"| {name} | {campaign} | {detail} | {expected or '-'} | {labels.get(campaign, '-')} |")
+
+    seasonal = sum(1 for a in anomalies["alerts"] if a.get("calendar_event"))
+    print()
+    print(f"Detector ({anomalies['granularity']}): {hits} de {len(EVENTS)} eventos plantados encontrados; "
+          f"{anomalies['counts']['total']} alertas no total, {anomalies['counts']['negative']} negativos, "
+          f"{seasonal} marcados como datas sazonais do varejo.")
+
+
+if __name__ == "__main__":
+    main()

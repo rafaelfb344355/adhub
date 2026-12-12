@@ -1,0 +1,151 @@
+"""Rentabilidade: receita, investimento, resultado sobre a mídia, ROI, ROAS, CPA, CAC, ticket médio,
+lucro e margem.
+
+Definições (todas verificáveis nos testes):
+- Resultado sobre a mídia = receita − investimento em mídia. NÃO é lucro: ignora custo dos
+  produtos e outros custos.
+- ROI de mídia (%) = (receita − investimento) ÷ investimento × 100.
+- ROAS = receita ÷ investimento.  CPA = investimento ÷ conversões.
+- CAC = investimento ÷ novos clientes (só com a coluna de novos clientes; senão, indisponível).
+- Ticket médio = receita ÷ conversões.
+- Lucro bruto = receita − custo dos produtos, nas linhas que trazem o custo dos produtos.
+- Lucro líquido (estimado) = receita − custo dos produtos − outros custos − investimento, nas
+  linhas que trazem os dois custos. A cobertura (quanto da receita tem custos informados) é
+  sempre devolvida: lucro calculado sobre 30% da receita não representa o negócio inteiro.
+Razões são sempre razão das somas, nunca média de razões.
+"""
+from __future__ import annotations
+
+from datetime import timedelta
+
+import pandas as pd
+
+from database.repositories import CampaignRepository
+from services import currency as fx
+from services.dashboard_service import load_context
+from services.filters import FilterSpec
+from services.metrics import clean, pct_change
+from services.segments import add_campaign_key
+
+GROUPS = {"platform": "Plataforma", "campaign": "Campanha", "product": "Produto", "country": "País",
+          "industry": "Setor", "campaign_type": "Tipo de campanha"}
+KEYS = ("revenue", "ad_spend", "media_result", "media_roi_pct", "roas", "cpa", "cac", "avg_ticket", "conversions",
+        "gross_profit", "gross_margin_pct", "net_profit", "net_margin_pct")
+
+
+def _div(a, b, scale=1.0):
+    return clean(a / b * scale) if a is not None and b not in (None, 0) and pd.notna(a) and pd.notna(b) else None
+
+
+def compute(df: pd.DataFrame) -> dict:
+    if df.empty:
+        return {k: None for k in KEYS} | {"coverage": {}}
+    rev = df["revenue"].sum(min_count=1)
+    spend = df["ad_spend"].sum(min_count=1)
+    conv = df["conversions"].sum(min_count=1)
+    out = {"revenue": clean(rev), "ad_spend": clean(spend), "conversions": clean(conv)}
+    out["media_result"] = clean(rev - spend) if pd.notna(rev) and pd.notna(spend) else None
+    out["media_roi_pct"] = _div(rev - spend if pd.notna(rev) else None, spend, 100)
+    out["roas"] = _div(rev, spend)
+    out["cpa"] = _div(spend, conv)
+    out["avg_ticket"] = _div(rev, conv)
+    cov = {}
+    nc = df[df["new_customers"].notna()] if "new_customers" in df else df.iloc[0:0]
+    out["cac"] = _div(nc["ad_spend"].sum(), nc["new_customers"].sum()) if len(nc) else None
+    cov["cac_spend_pct"] = _div(nc["ad_spend"].sum(), spend, 100) if len(nc) else 0.0
+    g = df[df["cogs"].notna() & df["revenue"].notna()] if "cogs" in df else df.iloc[0:0]
+    if len(g):
+        g_rev = g["revenue"].sum()
+        out["gross_profit"] = clean(g_rev - g["cogs"].sum())
+        out["gross_margin_pct"] = _div(g_rev - g["cogs"].sum(), g_rev, 100)
+    else:
+        out["gross_profit"] = out["gross_margin_pct"] = None
+    cov["gross_revenue_pct"] = _div(g["revenue"].sum(), rev, 100) if len(g) else 0.0
+    n = g[g["other_costs"].notna()] if len(g) and "other_costs" in g else g.iloc[0:0]
+    if len(n):
+        n_rev = n["revenue"].sum()
+        profit = n_rev - n["cogs"].sum() - n["other_costs"].sum() - n["ad_spend"].sum()
+        out["net_profit"] = clean(profit)
+        out["net_margin_pct"] = _div(profit, n_rev, 100)
+    else:
+        out["net_profit"] = out["net_margin_pct"] = None
+    cov["net_revenue_pct"] = _div(n["revenue"].sum(), rev, 100) if len(n) else 0.0
+    out["coverage"] = cov
+    return out
+
+
+def _notes(cur: dict) -> list[str]:
+    cov = cur.get("coverage", {})
+    notes = ["Resultado sobre a mídia = receita − investimento em mídia. Não é lucro: não inclui custo dos produtos nem outros custos."]
+    if not cov.get("gross_revenue_pct"):
+        notes.append("Lucro e margem indisponíveis: os dados não trazem custo dos produtos. Importe uma coluna "
+                     "como 'custo_produtos' (e 'outros_custos' para o lucro líquido).")
+    elif cov["gross_revenue_pct"] < 99.5:
+        notes.append(f"Lucro bruto calculado sobre {cov['gross_revenue_pct']:.0f}% da receita (linhas com custo dos produtos).")
+    if cov.get("gross_revenue_pct") and not cov.get("net_revenue_pct"):
+        notes.append("Lucro líquido indisponível: falta a coluna de outros custos.")
+    if not cov.get("cac_spend_pct"):
+        notes.append("CAC indisponível: os dados não trazem novos clientes (coluna 'novos_clientes').")
+    return notes
+
+
+def summary(workspace_id: int, spec: FilterSpec) -> dict:
+    ctx = load_context(workspace_id, spec)
+    df = ctx["frame"]
+    cur = compute(df)
+    comparison = None
+    if spec.start and spec.end:
+        length = (spec.end - spec.start).days + 1
+        prev_spec = spec.with_period(spec.start - timedelta(days=length), spec.start - timedelta(days=1))
+    elif not df.empty:                      # sem período: últimos 30 dias dos dados vs. 30 anteriores
+        end = df["date"].max()
+        start = end - timedelta(days=29)
+        cur = compute(df[df["date"] >= start])
+        prev_spec = spec.with_period((start - timedelta(days=30)).date(), (start - timedelta(days=1)).date())
+        cur["period"] = {"start": start.date().isoformat(), "end": end.date().isoformat(), "label": "últimos 30 dias dos dados"}
+    else:
+        prev_spec = None
+    if prev_spec is not None:
+        prev_df, _, _, _, _ = fx.convert(CampaignRepository.load_frame(workspace_id, prev_spec), workspace_id)
+        if not prev_df.empty:
+            prev_df = prev_df[prev_df["currency"] == ctx["currency"]]
+            prev = compute(prev_df)
+            comparison = {"period": {"start": prev_spec.start.isoformat(), "end": prev_spec.end.isoformat()},
+                          "values": {k: prev[k] for k in KEYS},
+                          "change_pct": {k: pct_change(cur[k], prev[k]) for k in KEYS}}
+    return {"current": cur, "comparison": comparison, "notes": _notes(cur) + ctx["notes"],
+            "meta": {"currency": ctx["currency"], "is_demo": ctx["is_demo"], "filters": spec.to_dict()}}
+
+
+def _default_window(spec: FilterSpec, df: pd.DataFrame):
+    """Sem período nos filtros: últimos 30 dias dos dados (o mesmo recorte do resumo)."""
+    if spec.start and spec.end or df.empty:
+        return df, None
+    end = df["date"].max()
+    start = end - timedelta(days=29)
+    return df[df["date"] >= start], {"start": start.date().isoformat(), "end": end.date().isoformat(),
+                                     "label": "últimos 30 dias dos dados"}
+
+
+def breakdown(workspace_id: int, spec: FilterSpec, group_by: str) -> dict:
+    if group_by not in GROUPS:
+        raise ValueError("Agrupamento inválido.")
+    ctx = load_context(workspace_id, spec)
+    df, period = _default_window(spec, ctx["frame"])
+    if group_by == "campaign":
+        df, _ = add_campaign_key(df)
+    if group_by == "product":
+        df = df[df["product"].notna()] if not df.empty else df
+    rows = []
+    if not df.empty:
+        total_spend = df["ad_spend"].sum()
+        for key, part in df.groupby(group_by, dropna=False):
+            r = compute(part)
+            r.pop("coverage", None)
+            rows.append({"key": str(key), **r, "spend_share": _div(part["ad_spend"].sum(), total_spend, 100)})
+        rows.sort(key=lambda r: -(r["ad_spend"] or 0))
+    msg = None
+    if group_by == "product" and not rows:
+        msg = "Os dados não trazem produto. Importe uma coluna 'produto' (ou 'sku') para comparar produtos."
+    return {"group_by": group_by, "label": GROUPS[group_by], "rows": rows, "message": msg, "period": period,
+            "meta": {"currency": ctx["currency"], "is_demo": ctx["is_demo"]}}

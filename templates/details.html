@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Detalhamento{% endblock %}
+{% block heading %}Detalhamento{% endblock %}
+{% block content %}<div id="page" class="page"></div>{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/pages/details.js') }}"></script>
+{% endblock %}

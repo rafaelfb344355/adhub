@@ -1,0 +1,22 @@
+# Versões fixas: as mesmas com que a suíte de testes passou (Python 3.13).
+# Fixar evita que uma atualização do pandas ou do scikit-learn quebre a demonstração na véspera.
+# Para atualizar: mude a versão aqui, rode `python -m pytest -q` e só então faça o commit.
+Flask==3.1.3
+Flask-WTF==1.3.0
+Flask-Limiter==4.1.1
+SQLAlchemy==2.1.10
+alembic==1.20.1
+psycopg2-binary==2.9.13
+python-dotenv==1.2.4
+gunicorn==27.0.1
+pandas==3.1.2
+numpy==2.5.5
+openpyxl==3.1.5
+scikit-learn==1.10.0
+statsmodels==0.15.0
+openai==3.68.0
+# Produção (Azure): Key Vault, Blob Storage e e-mail com identidade gerenciada
+azure-identity==1.27.1
+azure-keyvault-secrets==4.12.0
+azure-storage-blob==12.31.1
+azure-communication-email==1.1.0

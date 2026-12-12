@@ -1,0 +1,46 @@
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+!frontend/.env.example
+*.pem
+*.key
+*.pfx
+*.publishsettings
+.azure/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Dados locais
+*.db
+*.db-journal
+*.sqlite3
+uploads/*
+!uploads/.gitkeep
+instance/
+
+# Gerado no build do frontend (cópia de static/)
+frontend/static/
+
+# Pacotes de deploy
+*.zip
+
+# Node (testes de navegador)
+node_modules/
+
+# Editores e sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

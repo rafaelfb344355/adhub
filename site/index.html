@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AdHub · Desempenho de anúncios em um só lugar</title>
+  <meta name="description" content="AdHub junta os relatórios de anúncios de Meta, Google e marketplaces brasileiros e diz o que fazer com cada campanha, com o motivo. Projeto de TCC do Senac.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <style>
+    @font-face { font-family: Inter; src: url("inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+    :root {
+      --bg: #09090F; --card: #171722; --border: #29293A; --text: #F8FAFC; --text-2: #A1A1B5; --text-3: #8A8AA0;
+      --purple: #8B5CF6; --purple-hover: #7C3AED; --cyan: #06B6D4; --success: #22C55E; --warning: #F59E0B; --error: #EF4444;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 Inter, system-ui, sans-serif; }
+    a { color: inherit; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+    header { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+    .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; text-decoration: none; }
+    .logo img { width: 28px; height: 28px; }
+    nav a { color: var(--text-2); text-decoration: none; margin-left: 24px; font-size: 14px; }
+    nav a:hover { color: var(--text); }
+    .hero { padding: 72px 0 56px; display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; }
+    .eyebrow { color: var(--cyan); font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+    h1 { font-size: clamp(34px, 5vw, 52px); line-height: 1.1; margin: 12px 0 16px; letter-spacing: -.02em; }
+    .lead { color: var(--text-2); font-size: 18px; max-width: 34em; }
+    .ctas { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+    .btn { display: inline-block; padding: 12px 20px; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 15px; }
+    .btn-primary { background: var(--purple); color: #fff; }
+    .btn-primary:hover { background: var(--purple-hover); }
+    .btn-ghost { border: 1px solid var(--border); color: var(--text); }
+    .btn-ghost:hover { border-color: var(--text-3); }
+    .note { color: var(--text-3); font-size: 13px; margin-top: 14px; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+    .panel h3 { margin: 0 0 14px; font-size: 14px; color: var(--text-2); font-weight: 600; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); font-size: 14px; gap: 12px; }
+    .row:first-of-type { border-top: 0; }
+    .tag { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+    .t-scale { background: rgba(34,197,94,.14); color: var(--success); }
+    .t-opt { background: rgba(245,158,11,.14); color: var(--warning); }
+    .t-pause { background: rgba(239,68,68,.14); color: var(--error); }
+    .muted { color: var(--text-3); font-size: 12px; }
+    section { padding: 56px 0; border-top: 1px solid var(--border); }
+    h2 { font-size: 28px; margin: 0 0 8px; letter-spacing: -.01em; }
+    .sub { color: var(--text-2); margin: 0 0 32px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px; }
+    .card h3 { margin: 0 0 8px; font-size: 17px; }
+    .card p { margin: 0; color: var(--text-2); font-size: 15px; }
+    .num { color: var(--purple); font-weight: 700; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--text-2); font-weight: 600; font-size: 13px; }
+    footer { padding: 32px 0 48px; color: var(--text-3); font-size: 14px; border-top: 1px solid var(--border); }
+    @media (max-width: 820px) { .hero, .grid { grid-template-columns: 1fr; } nav { display: none; } .hero { padding-top: 40px; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="logo" href="#"><img src="favicon.svg" alt="">AdHub</a>
+      <nav><a href="#como-funciona">Como funciona</a><a href="#resultados">Resultados</a><a href="#projeto">O projeto</a></nav>
+    </header>
+
+    <div class="hero">
+      <div>
+        <div class="eyebrow">Projeto de TCC · Senac</div>
+        <h1>Saiba onde a sua verba de anúncios se paga.</h1>
+        <p class="lead">O AdHub junta os relatórios de Meta, Google e marketplaces brasileiros (Mercado Ads, Shopee, Magalu), calcula os indicadores do mesmo jeito para todos e diz o que fazer com cada campanha, com o motivo.</p>
+        <div class="ctas">
+          <a class="btn btn-primary" id="demo-link" href="#projeto">Abrir a demonstração</a>
+          <a class="btn btn-ghost" id="repo-link" href="#projeto">Ver o código</a>
+        </div>
+        <p class="note">A demonstração usa uma loja fictícia. No plano gratuito, o primeiro acesso pode levar cerca de um minuto.</p>
+      </div>
+      <div class="panel" aria-label="Exemplo de classificação de campanhas">
+        <h3>Classificação das campanhas · base de demonstração 2025</h3>
+        <div class="row"><span>Produtos Patrocinados - Panelas<br><span class="muted">Mercado Ads · ROAS 8,5</span></span><span class="tag t-scale">Escalar</span></div>
+        <div class="row"><span>Pesquisa - Marca<br><span class="muted">Google Ads · ROAS 18,3</span></span><span class="tag t-scale">Escalar</span></div>
+        <div class="row"><span>Shopping - Utilidades<br><span class="muted">Google Ads · CPC +60% desde outubro</span></span><span class="tag t-opt">Otimizar</span></div>
+        <div class="row"><span>Vídeo - Organizadores<br><span class="muted">TikTok Ads · ROAS abaixo de 1 desde outubro</span></span><span class="tag t-pause">Pausar</span></div>
+      </div>
+    </div>
+  </div>
+
+  <section id="como-funciona">
+    <div class="wrap">
+      <h2>Como funciona</h2>
+      <p class="sub">Quatro passos, sem conectar contas: basta a planilha que cada plataforma já exporta.</p>
+      <div class="grid">
+        <div class="card"><div class="num">1 · Importar</div><h3>Qualquer relatório</h3><p>CSV ou Excel em português ou inglês, com 1.234,56 ou 1,234.56. Mostra o que foi descartado e por quê.</p></div>
+        <div class="card"><div class="num">2 · Ver</div><h3>Números consistentes</h3><p>ROAS, CPA e ACoS calculados como razão das somas, e lucro quando a planilha traz o custo do produto.</p></div>
+        <div class="card"><div class="num">3 · Agir</div><h3>Alertas com motivo</h3><p>Escalar, otimizar ou pausar, com os fatores de cada decisão. Picos de Black Friday vêm marcados como sazonais.</p></div>
+      </div>
+      <div class="grid" style="margin-top:16px">
+        <div class="card"><div class="num">4 · Perguntar</div><h3>Agente que não inventa números</h3><p>Responde em português e só cita números que existem nos seus dados; um verificador recusa o resto.</p></div>
+        <div class="card"><div class="num">Segurança</div><h3>Cada equipe vê só o que é seu</h3><p>Senhas com hash, proteção CSRF e dados isolados por workspace.</p></div>
+        <div class="card"><div class="num">Sem custo de IA</div><h3>Funciona sem chave paga</h3><p>Sem provedor de IA configurado, o agente responde por regras a partir dos mesmos números.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="resultados">
+    <div class="wrap">
+      <h2>Os modelos acham problemas de verdade?</h2>
+      <p class="sub">Medido numa base de demonstração com três problemas plantados de propósito (gabarito público no repositório).</p>
+      <table>
+        <thead><tr><th>Problema plantado</th><th>Onde</th><th>O que o AdHub fez</th></tr></thead>
+        <tbody>
+          <tr><td>Pixel de conversão quebrado por uma semana</td><td>Meta Ads</td><td>Alerta de CPA e ROAS na semana certa (11 a 17/08)</td></tr>
+          <tr><td>Concorrente encarece o clique em 60%</td><td>Google Shopping</td><td>Alerta de CPA em outubro e classificação "Otimizar"</td></tr>
+          <tr><td>Criativo cansado, queda gradual</td><td>TikTok Ads</td><td>Classificação "Pausar"; queda gradual não vira anomalia (limite conhecido)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="projeto">
+    <div class="wrap">
+      <h2>O projeto</h2>
+      <p class="sub">Trabalho de Conclusão de Curso no Senac. Python, Flask, pandas, scikit-learn e statsmodels; testes automatizados com pytest.</p>
+      <p style="color:var(--text-2);max-width:46em">Próxima etapa: validação com usuários, com entrevistas com gestores de tráfego e donos de loja, teste de usabilidade e questionário SUS. Se você anuncia em mais de uma plataforma e quer participar, fale com o autor pelo repositório.</p>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">AdHub · Projeto acadêmico. A loja e os dados da demonstração são fictícios.</div>
+  </footer>
+
+  <!-- Endereços da demonstração e do código: edite site/config.js -->
+  <script src="config.js"></script>
+  <script>
+    (function () {
+      var cfg = window.ADHUB_SITE || {};
+      if (cfg.appUrl) document.getElementById("demo-link").href = cfg.appUrl;
+      if (cfg.repoUrl) document.getElementById("repo-link").href = cfg.repoUrl;
+    })();
+  </script>
+</body>
+</html>
