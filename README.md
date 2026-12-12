@@ -20,6 +20,9 @@ relatório, e-mail, multimoeda, RLS) são adicionais. Com `CORE_MODE=true` o men
 
 ## Publicação gratuita
 
+- Página de apresentação: https://rafaelfb344355.github.io/adhub/
+- App de demonstração: https://adhub-ormg.onrender.com (plano grátis: o primeiro acesso depois de 15 min parado leva cerca de 1 min)
+
 | O quê | Onde | Como ativar (uma vez) |
 | --- | --- | --- |
 | Página de apresentação (`site/`) | GitHub Pages | Repositório público → Settings → Pages → Source: **GitHub Actions**. O workflow `.github/workflows/pages.yml` publica a cada mudança em `site/` |
