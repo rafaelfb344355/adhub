@@ -9,7 +9,7 @@ services:
     plan: free
     region: oregon
     buildCommand: pip install -r requirements.txt
-    startCommand: flask --app app seed-demo && sh startup.sh
+    startCommand: flask --app app seed-demo; sh startup.sh
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
@@ -31,6 +31,6 @@ services:
       - key: DEMO_EMAIL
         value: demo@adhub.app
       - key: DEMO_PASSWORD
-        sync: false                  # o Render pede o valor no painel na criação; escolha uma senha
+        sync: false                  # o Render pede o valor no painel na criação; mínimo de 10 caracteres
       - key: GUNICORN_THREADS
         value: "2"

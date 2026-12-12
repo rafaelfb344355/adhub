@@ -121,3 +121,12 @@ def test_seed_demo_without_credentials_does_nothing(app, monkeypatch):
     monkeypatch.delenv("DEMO_EMAIL", raising=False)
     monkeypatch.delenv("DEMO_PASSWORD", raising=False)
     assert "nada a fazer" in app.test_cli_runner().invoke(args=["seed-demo"]).output
+
+
+def test_seed_demo_with_short_password_warns_without_failing(app, monkeypatch):
+    # Uma senha fora das regras não pode impedir o servidor de subir no Render.
+    monkeypatch.setenv("DEMO_EMAIL", "demo-curta@adhub.app")
+    monkeypatch.setenv("DEMO_PASSWORD", "curta")
+    result = app.test_cli_runner().invoke(args=["seed-demo"])
+    assert result.exit_code == 0
+    assert "não criada" in result.output

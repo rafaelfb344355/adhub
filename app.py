@@ -208,7 +208,9 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
         try:
             u = create_user(email, name, password, company or company_legacy, verified=True)
         except ValueError as exc:
-            raise click.ClickException(str(exc))
+            # Não derruba o servidor: o app sobe sem a conta de demonstração e o motivo fica no log.
+            click.echo(f"Conta de demonstração não criada: {exc} (ajuste DEMO_PASSWORD e reinicie).", err=True)
+            return
         click.echo(f"Usuário {u.email} criado, com o workspace pessoal.")
 
     @app.cli.command("seed-demo")
@@ -217,7 +219,8 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
 
         Pensado para hospedagem gratuita com disco temporário (ex.: Render Free), onde o banco SQLite
         some a cada reinício: o comando roda antes do Gunicorn e recria a demonstração. Se a conta já
-        existe, não faz nada. Sem as duas variáveis, também não faz nada.
+        existe, não faz nada. Sem as duas variáveis, também não faz nada. Se a senha não passar
+        nas regras (mínimo de 10 caracteres), avisa no log e deixa o servidor subir mesmo assim.
         """
         import os
         from flask import g as flask_g
@@ -239,7 +242,9 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
             user = create_user(email, os.getenv("DEMO_NAME", "Conta de demonstração"), password,
                                "Loja Exemplo (fictícia)", verified=True)
         except ValueError as exc:
-            raise click.ClickException(str(exc))
+            # Não derruba o servidor: o app sobe sem a conta de demonstração e o motivo fica no log.
+            click.echo(f"Conta de demonstração não criada: {exc} (ajuste DEMO_PASSWORD e reinicie).", err=True)
+            return
         ws_id = get_session().execute(select(Workspace.id).where(
             Workspace.owner_id == user.id, Workspace.kind == "personal")).scalar_one()
         flask_g.rls_user_id = user.id
