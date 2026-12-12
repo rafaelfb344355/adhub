@@ -27,6 +27,7 @@ relatório, e-mail, multimoeda, RLS) são adicionais. Com `CORE_MODE=true` o men
 | --- | --- | --- |
 | Página de apresentação (`site/`) | GitHub Pages | Repositório público → Settings → Pages → Source: **GitHub Actions**. O workflow `.github/workflows/pages.yml` publica a cada mudança em `site/` |
 | App de demonstração | Render, plano Free | render.com → New → **Blueprint** → escolher este repositório. O `render.yaml` cria o serviço; o painel pede a senha da conta de demonstração (`DEMO_PASSWORD`, mínimo de 10 caracteres; para trocar depois: Environment → editar → Save and deploy) |
+| Demo sempre acordada | GitHub Actions | `.github/workflows/keep-alive.yml` acessa o app a cada ~10 min para o Render não desligá-lo (o cache de alertas e modelos se perde quando ele desliga). Desative em Actions se não quiser |
 | Testes automáticos | GitHub Actions | Já ativo: `.github/workflows/tests.yml` roda o pytest a cada push |
 
 Limites do plano Free do Render ([documentação](https://render.com/docs/free)): o app dorme após 15 minutos sem acesso

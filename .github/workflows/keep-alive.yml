@@ -1,0 +1,22 @@
+# Mantém o app de demonstração acordado no plano gratuito do Render.
+# Sem acesso por 15 minutos o Render desliga o app; ao religar, o banco temporário é recriado
+# e alertas e modelos precisam ser recalculados (alguns minutos com 0,1 CPU).
+# Um acesso a cada ~10 minutos evita isso. Um serviço ligado o mês todo usa cerca de 744 das
+# 750 horas grátis do Render. Para desligar: Actions > "Manter a demo acordada" > Disable workflow.
+# Observação: o GitHub pausa agendamentos depois de 60 dias sem commits no repositório.
+name: Manter a demo acordada
+
+on:
+  schedule:
+    - cron: "4-59/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Acessar /health
+        run: curl -fsS --max-time 300 --retry 2 --retry-delay 30 https://adhub-ormg.onrender.com/health
