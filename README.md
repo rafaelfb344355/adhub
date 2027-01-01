@@ -5,7 +5,8 @@
 O AdHub junta os relatórios de anúncios de Meta, Google e marketplaces brasileiros, calcula os indicadores do
 mesmo jeito para todos e diz o que fazer com cada campanha, com o motivo.
 
-Projeto de TCC do Senac, de Rafael ([@rafaelfb344355](https://github.com/rafaelfb344355)).
+Trabalho de Conclusão de Curso do Senac, feito em equipe por Rafael
+([@rafaelfb344355](https://github.com/rafaelfb344355)) e outros alunos.
 
 **[Página de apresentação](https://rafaelfb344355.github.io/adhub/)** ·
 **[Demonstração](https://adhub-ormg.onrender.com)** (hospedagem gratuita: o primeiro acesso pode demorar; a entrada pede uma conta)
