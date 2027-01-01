@@ -4,6 +4,7 @@
 # isso rodava a cada vez que o app acordava e o primeiro acesso esperava de 4 a 5 minutos.
 # Aqui o cálculo roda uma vez por deploy; a subida (render_start.sh) só copia o resultado.
 set -e
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1    # ver startup.sh
 pip install -r requirements.txt
 rm -rf instance/demo
 mkdir -p instance/demo

@@ -19,7 +19,6 @@ from services import alert_service, dashboard_service, finance_service, goals_se
 from services.dashboard_service import load_context
 from services.details_service import ranking
 from services.filters import FilterSpec
-from services.variance import monthly_drivers
 
 MAX_TEXT = 120
 PER_CLASS = 5
@@ -220,7 +219,7 @@ def build(workspace_id: int, spec: FilterSpec) -> dict:
                           "Os efeitos somam a variação total do ROAS.",
             "legenda": "s=segmento, roas=[anterior, atual], part=participação no investimento % [anterior, atual], "
                        "taxa=efeito taxa, mix=efeito mix (em pontos de ROAS)",
-            "meses": _compact_drivers(monthly_drivers(df, top=2))},
+            "meses": _compact_drivers(ml_service.roas_drivers(workspace_id, spec).get("months", []))},
         "melhores_campanhas": rk.get("best"), "piores_campanhas": rk.get("worst"),
         "criterio_ranking": f"campanhas com investimento a partir de {rk.get('min_spend')} (mediana do recorte)",
         "previsao_3_meses": _forecast(fc),

@@ -10,6 +10,7 @@ import time
 from database.repositories import ModelResultRepository
 from machine_learning import (anomaly_detection, budget_optimizer, classification, clustering, daily_forecast, forecasting,
                               trend_detection)
+from services import variance
 from services.dashboard_service import load_context
 from services.filters import FilterSpec
 from services.segments import DimensionError, add_campaign_key
@@ -95,6 +96,11 @@ def fatigue(workspace_id: int, spec: FilterSpec) -> dict:
 def budget_plan(workspace_id: int, spec: FilterSpec) -> dict:
     """Redistribuição da mesma verba entre campanhas, pelo retorno marginal estimado."""
     return _run(workspace_id, "budget_plan", spec, lambda df: budget_optimizer.recommend(add_campaign_key(df)[0], "campaign"))
+
+
+def roas_drivers(workspace_id: int, spec: FilterSpec) -> dict:
+    """O que explica a variação mensal do ROAS. Era quase metade do tempo de resposta do agente (22 decomposições por pergunta)."""
+    return _run(workspace_id, "roas_drivers", spec, lambda df: {"status": "ok", "months": variance.monthly_drivers(df, top=2)})
 
 
 def clusters(workspace_id: int, spec: FilterSpec, entity: str = "campaign") -> dict:

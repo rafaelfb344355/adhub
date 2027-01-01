@@ -274,13 +274,19 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
         No plano gratuito (0,1 CPU) esse cálculo leva dezenas de segundos; feito aqui, o primeiro
         visitante encontra o resultado pronto no cache em vez de esperar com a tela carregando."""
         import time
+        from ai import context as agent_context
+        from database.repositories import CampaignRepository
         from services import alert_service, ml_service, recommendation_service
         from services.filters import FilterSpec
-        steps = (("alertas", lambda: alert_service.refresh(ws_id, force=True)),
+        steps = [("alertas", lambda: alert_service.refresh(ws_id, force=True)),
                  ("previsão", lambda: ml_service.forecast(ws_id, FilterSpec())),
                  ("classificação", lambda: ml_service.classify(ws_id, FilterSpec())),
                  ("anomalias", lambda: ml_service.anomalies(ws_id, FilterSpec())),
-                 ("recomendações", lambda: recommendation_service.insights(ws_id, FilterSpec())))
+                 ("recomendações", lambda: recommendation_service.insights(ws_id, FilterSpec())),
+                 ("agente", lambda: agent_context.build(ws_id, FilterSpec()))]
+        # O roteiro da demonstração filtra por plataforma, e cada filtro roda os modelos de novo.
+        for name in CampaignRepository.filter_options(ws_id)["platform"]:
+            steps.append((f"filtro {name}", lambda spec=FilterSpec(platform=(name,)): recommendation_service.insights(ws_id, spec)))
         for name, run in steps:
             started = time.monotonic()
             try:

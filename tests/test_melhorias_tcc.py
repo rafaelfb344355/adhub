@@ -137,8 +137,32 @@ def test_seed_demo_warms_alerts_and_model_cache(app, monkeypatch):
     monkeypatch.setenv("DEMO_EMAIL", "demo-cache@adhub.app")
     monkeypatch.setenv("DEMO_PASSWORD", "senha-de-teste-123")
     out = app.test_cli_runner().invoke(args=["seed-demo"]).output
-    for step in ("alertas", "previsão", "classificação", "anomalias", "recomendações"):
+    for step in ("alertas", "previsão", "classificação", "anomalias", "recomendações", "agente", "filtro Meta Ads"):
         assert f"Cache pronto: {step}" in out, out
+
+
+def test_agent_and_platform_filter_reuse_the_warm_cache(app, monkeypatch):
+    # Roteiro da defesa: filtrar Meta Ads e perguntar ao agente, sem rodar os modelos de novo.
+    from ai import context as agent_context
+    from database.models import User, Workspace
+    from database.connection import get_session
+    from services import ml_service, recommendation_service
+    from services.filters import FilterSpec
+    monkeypatch.setenv("DEMO_EMAIL", "demo-rapida@adhub.app")
+    monkeypatch.setenv("DEMO_PASSWORD", "senha-de-teste-123")
+    app.test_cli_runner().invoke(args=["seed-demo"])
+    with app.app_context():
+        s = get_session()
+        user = s.query(User).filter_by(email="demo-rapida@adhub.app").one()
+        ws = s.query(Workspace).filter_by(owner_id=user.id, kind="personal").one().id
+
+        def recalculou(*args, **kwargs):
+            raise AssertionError("modelo recalculado em vez de vir do cache")
+        monkeypatch.setattr(ml_service, "load_context", recalculou)
+        assert recommendation_service.insights(ws, FilterSpec(platform=("Meta Ads",)))["status"] == "ok"
+        built = agent_context.build(ws, FilterSpec())["context"]
+        assert len(built["variacao_mensal_do_roas"]["meses"]) == 11
+        assert built["previsao_diaria_30_dias"].get("status") != "indisponivel"
 
 
 def test_render_start_uses_the_database_prepared_at_build(tmp_path):

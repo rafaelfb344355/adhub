@@ -9,8 +9,11 @@ problema de forma usável (teste de usabilidade com SUS). É o que transforma o 
 | --- | --- | --- | --- |
 | H1 | Quem anuncia em 3+ plataformas gasta 2 h ou mais por semana consolidando relatórios | Entrevistas | Mediana ≥ 2 h/semana em pelo menos 5 entrevistados |
 | H2 | Os relatórios nativos não dizem onde cortar verba | Entrevistas | 6 de 8 citam a dificuldade espontaneamente |
-| H3 | Um usuário novo consegue importar e achar a pior campanha sem ajuda | Teste de usabilidade | 80% das tarefas concluídas sem ajuda |
-| H4 | O AdHub é percebido como fácil de usar | Questionário SUS | Média SUS ≥ 68 (acima da média de mercado) |
+| H3 | Os modelos encontram a maioria dos problemas plantados | Base com gabarito, sem usuários ([resultado](../sample_data/GABARITO_DEMO.md)) | Pelo menos 2 de 3 eventos detectados ou corretamente classificados |
+| H4 | Um usuário novo conclui as tarefas principais sem ajuda | Teste de usabilidade | 80% das tarefas concluídas |
+| H5 | O AdHub é percebido como fácil de usar | Questionário SUS | Média ≥ 68 |
+
+H3 já foi medida: 3 de 3, em dados sintéticos. H1, H2, H4 e H5 dependem de pessoas e ainda não foram testadas.
 
 ## Etapa 1: entrevistas de descoberta (5 a 8 pessoas, 30 min cada)
 
