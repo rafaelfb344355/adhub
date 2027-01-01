@@ -66,6 +66,7 @@ qualquer erro de JavaScript. Ele é pulado se o Playwright não estiver instalad
 | `AZURE_STORAGE_ACCOUNT_URL` | Se definida, os arquivos originais vão para o Azure Blob Storage (Managed Identity); senão, para `./uploads` |
 | `AZURE_STORAGE_CONTAINER` | Contêiner do Blob (padrão `imports`) |
 | `ALLOW_SIGNUP` | Libera a tela de cadastro. Padrão `true` em desenvolvimento e `false` em produção |
+| `GUEST_LOGIN` | `true` mostra "Entrar como visitante" no login, que abre a conta `DEMO_EMAIL` sem senha e só para consulta. Padrão `false`; use apenas com dados fictícios |
 | `KEY_VAULT_URL` | Se definida, segredos ausentes no ambiente são lidos do Azure Key Vault (Managed Identity). No Key Vault, `SECRET_KEY` vira `SECRET-KEY` |
 
 ## Segurança implementada (Fase 1)
