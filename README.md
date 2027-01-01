@@ -8,7 +8,7 @@ mesmo jeito para todos e diz o que fazer com cada campanha, com o motivo.
 Projeto de TCC do Senac, de Rafael ([@rafaelfb344355](https://github.com/rafaelfb344355)).
 
 **[Página de apresentação](https://rafaelfb344355.github.io/adhub/)** ·
-**[Demonstração](https://adhub-ormg.onrender.com)** (hospedagem gratuita: o primeiro acesso pode demorar; a entrada pede uma conta)
+**[Demonstração](https://adhub-ormg.onrender.com)** (hospedagem gratuita: o primeiro acesso pode demorar; clique em **Entrar como visitante**)
 
 ![Visão geral do AdHub com a recomendação principal e os indicadores da loja fictícia](docs/imagens/visao-geral.png)
 

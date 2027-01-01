@@ -26,7 +26,7 @@ def count(model, ws_id):
 # --------------------------------------------------------------------------- #
 
 def test_every_data_route_is_workspace_scoped(app):
-    exempt = {"auth.login", "auth.logout", "auth.signup", "static", "favicon", "healthz", "auth.verify_email", "auth.resend_verification",
+    exempt = {"auth.login", "auth.guest", "auth.logout", "auth.signup", "static", "favicon", "healthz", "auth.verify_email", "auth.resend_verification",
               "auth.forgot_password", "auth.reset_password",
               "workspaces.list_all", "workspaces.create", "workspaces.do_switch",          # operam na lista do próprio usuário
               "workspaces.my_invitations", "workspaces.respond", "dashboard.index",

@@ -1,4 +1,4 @@
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, g, jsonify, request, session
 
 from ai import fallback, llm_service
 from database.connection import get_session
@@ -17,6 +17,13 @@ def _msg(m) -> dict:
             "created_at": m.created_at.isoformat() if m.created_at else None}
 
 
+def _find_session(session_id: int):
+    """Conversa do usuário. Visitantes dividem a mesma conta, então cada um só abre as que começou neste navegador."""
+    if g.guest and session_id not in session.get("guest_chats", []):
+        return None
+    return ChatRepository.get_session(g.access.id, g.user.id, session_id)
+
+
 @bp.get("/status")
 @workspace_required
 def status():
@@ -28,6 +35,10 @@ def status():
 def sessions():
     from routes.common import page_args, page_meta
     page, per_page = page_args(30)
+    if g.guest:
+        own = [s for s in map(_find_session, reversed(session.get("guest_chats", []))) if s is not None]
+        return jsonify(sessions=[{"id": s.id, "title": s.title, "updated_at": s.updated_at.isoformat()} for s in own],
+                       pagination=page_meta(1, per_page, len(own)))
     items = ChatRepository.list_sessions(g.access.id, g.user.id, limit=per_page, offset=(page - 1) * per_page)
     return jsonify(sessions=[{"id": s.id, "title": s.title, "updated_at": s.updated_at.isoformat()} for s in items],
                    pagination=page_meta(page, per_page, ChatRepository.count_sessions(g.access.id, g.user.id)))
@@ -36,7 +47,7 @@ def sessions():
 @bp.get("/sessions/<int:session_id>")
 @workspace_required
 def session_detail(session_id):
-    s = ChatRepository.get_session(g.access.id, g.user.id, session_id)
+    s = _find_session(session_id)
     if s is None:
         return jsonify(error="Conversa não encontrada."), 404
     return jsonify(id=s.id, title=s.title, messages=[_msg(m) for m in s.messages])
@@ -45,7 +56,7 @@ def session_detail(session_id):
 @bp.delete("/sessions/<int:session_id>")
 @workspace_required
 def delete_session(session_id):
-    if not ChatRepository.delete_session(g.access.id, g.user.id, session_id):
+    if _find_session(session_id) is None or not ChatRepository.delete_session(g.access.id, g.user.id, session_id):
         return jsonify(error="Conversa não encontrada."), 404
     return jsonify(deleted=session_id)
 
@@ -71,11 +82,13 @@ def chat():
     org, uid = g.access.id, g.user.id
     session_id = body.get("session_id")
     if session_id:
-        s = ChatRepository.get_session(org, uid, int(session_id)) if str(session_id).isdigit() else None
+        s = _find_session(int(session_id)) if str(session_id).isdigit() else None
         if s is None:
             return jsonify(error="Conversa não encontrada."), 404
     else:
         s = ChatRepository.create_session(org, uid, question)
+        if g.guest:
+            session["guest_chats"] = [*session.get("guest_chats", []), s.id][-20:]   # cabe no cookie
     history = [{"role": m.role, "content": m.content} for m in s.messages]
 
     result = llm_service.answer(org, spec, question, history)

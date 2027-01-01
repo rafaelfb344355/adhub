@@ -83,6 +83,8 @@ def set_theme():
     theme = (request.get_json(silent=True) or {}).get("theme")
     if theme not in ("dark", "light", "system"):
         return jsonify(error="Tema inválido."), 400
+    if g.guest:                                  # conta compartilhada: o tema vale só no navegador do visitante
+        return jsonify(theme=theme)
     g.user.theme = None if theme == "system" else theme
     get_session().commit()
     return jsonify(theme=theme)

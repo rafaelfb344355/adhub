@@ -49,6 +49,10 @@ class BaseConfig:
     FRONTEND_SHARED_SECRET = get_secret("FRONTEND_SHARED_SECRET")
     # Modo núcleo: o menu mostra só o fluxo principal (importar, visão geral, detalhamento, rentabilidade,
     # alertas e agente). As demais telas continuam funcionando pelo endereço. Útil para a apresentação.
+    # Botão "Entrar como visitante" na tela de login: abre a conta DEMO_EMAIL sem senha e só para consulta.
+    # Ligue apenas em hospedagem de demonstração, com dados fictícios.
+    GUEST_LOGIN = os.getenv("GUEST_LOGIN", "false").lower() in ("1", "true", "sim", "yes")
+    DEMO_EMAIL = os.getenv("DEMO_EMAIL", "")
     CORE_MODE = os.getenv("CORE_MODE", "false").lower() in ("1", "true", "sim", "yes")
 
 
