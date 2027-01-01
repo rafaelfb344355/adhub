@@ -35,6 +35,13 @@
         <p class="forgot-link"><a class="btn-link" href="{{ url_for('auth.forgot_password') }}">Esqueceu a senha?</a></p>
         <button class="btn btn-primary btn-block" type="submit">Entrar</button>
       </form>
+      {% if guest_login %}
+      <form method="post" action="{{ url_for('auth.guest') }}" class="auth-fields">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-secondary btn-block" type="submit">Entrar como visitante</button>
+        <p class="muted auth-alt">Sem cadastro. Você vê uma loja fictícia e não altera os dados.</p>
+      </form>
+      {% endif %}
       {% if allow_signup %}<p class="muted auth-alt">Ainda não tem conta? <a href="{{ url_for('auth.signup') }}">Criar conta</a></p>{% endif %}
     </div>
   </main>

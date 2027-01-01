@@ -10,7 +10,7 @@ Trabalho de Conclusão de Curso do MBA no Senac, **em andamento**.
 **Equipe:** Ana Clara, Higor Cabral, João Barreto, Maria do Carmo e Rafael ([@rafaelfb344355](https://github.com/rafaelfb344355)).
 
 **[Página de apresentação](https://rafaelfb344355.github.io/adhub/)** ·
-**[Demonstração](https://adhub-ormg.onrender.com)** (hospedagem gratuita: o primeiro acesso pode demorar; a entrada pede uma conta)
+**[Demonstração](https://adhub-ormg.onrender.com)** (hospedagem gratuita: o primeiro acesso pode demorar; clique em **Entrar como visitante**)
 
 ![Visão geral do AdHub com a recomendação principal e os indicadores da loja fictícia](docs/imagens/visao-geral.png)
 

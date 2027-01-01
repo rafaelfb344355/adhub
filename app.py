@@ -101,6 +101,7 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
     @app.before_request
     def load_user():
         g.user = None
+        g.guest = False
         if app.extensions.get("schema_error") and request.endpoint != "static":
             return render_template("error.html", code=500, message=app.extensions["schema_error"]), 500
         uid = session.get("user_id")
@@ -109,15 +110,29 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
             if user and user.is_active and session.get("sv", 0) == (user.session_version or 0):
                 g.user = user
                 g.user_id_cached = user.id
+                g.guest = bool(session.get("guest"))
             else:
                 session.clear()   # conta inativa ou senha trocada em outro lugar: sessão encerrada
         from database.connection import get_session
         from database.rls import refresh
         refresh(get_session())
 
+    # O visitante usa uma conta compartilhada: tudo que grava é recusado, menos o que está nesta lista.
+    GUEST_WRITES = {"auth.logout", "ai_agent.chat", "ai_agent.delete_session", "settings.set_theme"}
+
+    @app.before_request
+    def guest_is_read_only():
+        if not g.get("guest") or request.method in ("GET", "HEAD", "OPTIONS") or request.endpoint in GUEST_WRITES:
+            return None
+        message = "A conta de visitante é só para consulta."
+        if request.path.startswith("/api/"):
+            return jsonify(error=message), 403
+        return render_template("error.html", code=403, message=message), 403
+
     @app.context_processor
     def inject_core_mode():
-        return {"core_mode": app.config.get("CORE_MODE", False)}
+        return {"core_mode": app.config.get("CORE_MODE", False),
+                "guest_login": bool(app.config.get("GUEST_LOGIN") and app.config.get("DEMO_EMAIL"))}
 
     @app.context_processor
     def inject_workspace():

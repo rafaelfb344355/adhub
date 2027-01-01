@@ -50,6 +50,25 @@ def login():
     return render_template("login.html", email="", allow_signup=current_app.config["ALLOW_SIGNUP"])
 
 
+@bp.post("/visitante")
+@limiter.limit("20 per minute")
+def guest():
+    """Entra na conta de demonstração sem senha. A sessão é só de consulta (ver guest_is_read_only em app.py)."""
+    email = current_app.config.get("DEMO_EMAIL")
+    if not current_app.config.get("GUEST_LOGIN") or not email:
+        abort(404)
+    if getattr(g, "user", None):
+        return redirect(url_for("dashboard.overview"))
+    user = UserRepository.by_email(email.strip().lower())
+    if user is None or not user.is_active:
+        flash("A demonstração não está disponível agora. Tente de novo em alguns minutos.", "error")
+        return redirect(url_for("auth.login"))
+    _start_session(user)
+    session["guest"] = True
+    AuditRepository.log("login_guest", None, user.id, ip=request.remote_addr)
+    return redirect(url_for("dashboard.overview"))
+
+
 @bp.route("/cadastro", methods=["GET", "POST"])
 @limiter.limit("5 per hour", methods=["POST"])
 def signup():
