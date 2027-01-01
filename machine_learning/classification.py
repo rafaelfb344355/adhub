@@ -1,6 +1,6 @@
 """Classificação de campanhas em Escalar, Manter, Otimizar e Pausar.
 
-Duas camadas, sempre identificadas separadamente na interface:
+Três camadas, sempre identificadas separadamente na interface:
 
 1. Regras (decisão oficial). Limiares relativos à própria conta (percentis do
    recorte), mais um limite absoluto com significado econômico (ROAS < 1 =
@@ -13,6 +13,11 @@ Duas camadas, sempre identificadas separadamente na interface:
    (permutation importance) e apontar casos de borda, em que o modelo
    discorda das regras. Quando houver rótulos reais (correções de usuários),
    o mesmo pipeline passa a aprender com eles.
+
+3. Confiança da classe (bootstrap). Os limites dependem das semanas observadas. Sorteando as
+   semanas com reposição e reaplicando as regras, mede-se em quantas simulações a campanha
+   fica na mesma classe. Perto de 100% a decisão é firme; abaixo de CONFIDENT é caso de
+   borda. Não exige rótulos nem muitas campanhas.
 
 Campanhas com pouca evidência (investimento abaixo do percentil 10 ou menos de
 3 conversões) ficam como "Sem dados suficientes" em vez de receberem rótulo.
@@ -36,6 +41,9 @@ MIN_CONVERSIONS = 3
 MIN_FOR_ML = 40
 MIN_PER_CLASS = 5
 SEED = 42
+DRAWS = 400
+MIN_WEEKS = 8
+CONFIDENT = 0.70
 ML_FEATURES = {"log_spend": "Investimento", "roas": "ROAS", "log_cpa": "CPA", "ctr": "CTR",
                "conv_rate": "Taxa de conversão", "log_conversions": "Conversões"}
 
@@ -68,6 +76,35 @@ def rule_label(r: pd.Series, t: dict) -> tuple[str, list[str]]:
     if f:
         return "Otimizar", f
     return "Manter", [f"ROAS de {pt(r.roas, 2)}x e CPA de {pt(r.cpa, 2)} dentro da faixa normal da conta"]
+
+
+def _labels(roas, cpa, ctr, conversions) -> np.ndarray:
+    """As mesmas regras de rule_label, vetorizadas: uma simulação por linha, uma campanha por coluna."""
+    valid = np.isfinite(roas) & np.isfinite(cpa) & np.isfinite(ctr)
+    roas, cpa, ctr, conversions = (np.where(valid, a, np.nan) for a in (roas, cpa, ctr, conversions))
+    q = lambda a, p: np.nanquantile(a, p, axis=1, keepdims=True)
+    with np.errstate(invalid="ignore"):
+        pause = (roas < 1) | ((roas <= q(roas, .20)) & (cpa >= q(cpa, .80)))
+        scale = (roas >= q(roas, .75)) & (cpa <= q(cpa, .50)) & (conversions >= q(conversions, .25))
+        improve = (roas <= q(roas, .40)) | (ctr <= q(ctr, .25))
+    return np.select([~valid, pause, scale, improve], ["", "Pausar", "Escalar", "Otimizar"], "Manter")
+
+
+def _class_confidence(df: pd.DataFrame, key: str, labels: pd.Series) -> pd.Series | None:
+    """Fração das simulações (semanas sorteadas com reposição) em que a campanha mantém a classe."""
+    part = df[df[key].isin(labels.index)]
+    week = part["date"].dt.to_period("W").astype(str)
+    if week.nunique() < MIN_WEEKS:
+        return None
+    cols = ["ad_spend", "revenue", "impressions", "clicks", "conversions"]
+    sums = part.groupby([week.rename("_week"), key])[cols].sum()
+    weeks = sums.index.levels[0]
+    weights = np.random.default_rng(SEED).multinomial(len(weeks), np.full(len(weeks), 1 / len(weeks)), DRAWS)
+    tot = {c: weights @ sums[c].unstack(key).reindex(columns=labels.index).fillna(0).to_numpy(float) for c in cols}
+    with np.errstate(divide="ignore", invalid="ignore"):
+        drawn = _labels(tot["revenue"] / tot["ad_spend"], tot["ad_spend"] / tot["conversions"],
+                        tot["clicks"] / tot["impressions"] * 100, tot["conversions"])
+    return pd.Series((drawn == labels.to_numpy()).mean(axis=0), index=labels.index)
 
 
 def _ml(feats: pd.DataFrame, labels: pd.Series) -> dict:
@@ -125,12 +162,16 @@ def classify(df: pd.DataFrame, key: str = "campaign") -> dict:
     labels = decided.map(lambda x: x[0])
     factors = decided.map(lambda x: x[1])
     ml = _ml(enough, labels)
+    confidence = _class_confidence(df, key, labels)
 
     rows = []
     for name, r in enough.iterrows():
         row = {"campaign": str(name), "class": labels[name], "factors": factors[name],
                "ad_spend": clean(r.ad_spend), "revenue": clean(r.revenue), "roas": clean(r.roas),
                "cpa": clean(r.cpa), "ctr": clean(r.ctr), "conversions": clean(r.conversions)}
+        if confidence is not None:
+            row["class_confidence"] = clean(confidence[name])
+            row["borderline"] = bool(confidence[name] < CONFIDENT)
         if ml["status"] == "ok":
             row["ml_class"] = ml["predictions"][name]
             row["ml_confidence"] = clean(ml["confidence"][name])
@@ -162,6 +203,8 @@ def classify(df: pd.DataFrame, key: str = "campaign") -> dict:
             "Otimizar: ROAS abaixo do percentil 40 ou CTR entre os 25% menores.",
             "Manter: demais campanhas.",
         ],
+        "confidence_method": (f"Confiança: em {DRAWS} simulações com semanas sorteadas, quantas vezes a campanha fica na mesma classe. "
+                              f"Abaixo de {CONFIDENT:.0%} é caso de borda." if confidence is not None else None),
         "summary": summary,
         "rows": rows,
         "classified": int(len(enough)),

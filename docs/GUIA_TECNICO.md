@@ -93,7 +93,7 @@ Formatos: CSV, TSV, TXT, XLSX e JSON (lista, `{"data": [...]}` ou JSON Lines), a
 | Validação | Descarta data inválida, plataforma desconhecida, investimento ausente, valores negativos, cliques > impressões, texto em campo numérico e linhas duplicadas, informando a linha do arquivo |
 | Ausente vs. zero | Campo vazio fica sem valor (nunca zero); razões com denominador zero ou ausente ficam "—" |
 | Derivadas | CTR (%), CPC, CPA e ROAS do arquivo são ignorados e recalculados |
-| Moeda | Coluna `moeda/currency`, ou escolha no envio; sem informação, USD provisório (sinalizado). Uma moeda por importação; o dashboard nunca soma moedas diferentes |
+| Moeda | Coluna `moeda/currency`, ou escolha no envio; sem informação, a moeda principal do workspace (BRL por padrão), sinalizada como provisória. Uma moeda por importação; o dashboard nunca soma moedas diferentes |
 | Reenvio | O mesmo arquivo (hash SHA-256) não é importado duas vezes na mesma organização; a tela oferece substituir |
 
 Papéis: `admin` e `analyst` importam e excluem; `viewer` só consulta.
@@ -135,6 +135,11 @@ não retreina, e uma nova importação invalida os resultados antigos.
 | Agrupamento (`clustering.py`) | K-Means sobre investimento (log), ROAS, CPA (log), CTR e conversão, padronizados; k de 2 a 5 pelo silhouette | Grupos nomeados pelo comportamento, dispersão investimento × ROAS. Campanhas, país × setor ou plataforma × tipo |
 | Classificação (`classification.py`) | **Regras** com limites relativos à conta decidem Escalar / Manter / Otimizar / Pausar, com os fatores de cada decisão. Um **Random Forest treinado com os rótulos das regras** mede a consistência (validação cruzada) e a importância das métricas, e aponta casos de borda | Classe e "por quê" de cada campanha; acurácia, F1 e divergências do modelo |
 | Anomalias (`anomaly_detection.py`) | Esperado = mediana dos 8 períodos anteriores; desvio robusto (MAD), alerta com \|z\| ≥ 3,5. Isolation Forest como segunda opinião. Granularidade diária ou semanal conforme o volume de dados | Indicador, período, variação, impacto estimado e ação sugerida |
+| Desgaste (`trend_detection.py`) | Mann-Kendall em janelas de 10 semanas sobre CTR, conversão e CPC, descontada a mediana das outras campanhas; correção para múltiplos testes; piora mínima de 30% | Campanha, métrica, início estimado e causa provável, nos alertas e nas recomendações |
+| Plano de verba (`budget_optimizer.py`) | Regressão de Poisson com efeito de campanha e dia, encolhimento bayesiano da elasticidade e otimização do retorno marginal com verba total constante, até ±20% por campanha | Verba sugerida por campanha e ganho com faixa de 80% |
+| Confiança da classe (`classification.py`) | 400 simulações com semanas sorteadas | Em quantas a campanha fica na mesma classe; abaixo de 70% é "caso de borda" |
+
+Método, medições e limites dos três últimos: [`MODELOS.md`](MODELOS.md).
 
 Limites honestos que aparecem na tela:
 - Sem base rotulada por especialistas, o Random Forest aproxima as regras; a concordância alta mede consistência, não acerto independente.
@@ -327,7 +332,7 @@ com o link de confirmação ou de redefinição. Para enviar de verdade, configu
 - **ACoS** (investimento ÷ receita) para marketplaces; métricas que a plataforma não informa aparecem como "n/d".
 
 ### Moedas
-Moeda principal por workspace e cotações cadastradas pela equipe (Workspaces → Moeda e cotações). Investimento e receita
+Moeda principal por workspace e cotações cadastradas pela equipe (Workspaces → Moeda e cotações). Investimento, receita e custos
 em outras moedas são convertidos pela cotação vigente em cada data; sem cotação, ficam fora dos totais, com aviso.
 O AdHub não busca câmbio na internet.
 

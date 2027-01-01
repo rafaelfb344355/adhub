@@ -17,7 +17,8 @@ function value(a, v) {
   if (a.metric === "roas") return `${num(v, 2)}x`;
   if (a.metric === "roi" || a.category === "spend_up_no_revenue") return pct(v, 1);
   if (["conversions", "new_customers"].includes(a.metric)) return num(v);
-  if (["revenue", "ad_spend", "cpa", "cac"].includes(a.metric)) return money(v, a.currency, a.metric === "cpa" || a.metric === "cac" ? 2 : 0);
+  if (["revenue", "ad_spend", "cpa", "cac", "cpc"].includes(a.metric)) return money(v, a.currency, ["cpa", "cac", "cpc"].includes(a.metric) ? 2 : 0);
+  if (["ctr", "conv_rate"].includes(a.metric)) return pct(v, 2);
   return num(v, 2);
 }
 
@@ -99,7 +100,7 @@ async function settingsView() {
       el("thead", {}, el("tr", {}, ["Ativa", "Categoria", "Limiar", "Prioridade", "Cooldown (h)"].map((h) => el("th", { text: h })))),
       el("tbody", {}, rows.map((r) => r.node)))),
     el("div", { class: "card-pad" }, save),
-    el("p", { class: "card-pad method-note", text: "Metas (ROAS, CPA, ACoS, orçamento, ROI e CAC) são definidas na página Metas e viram alertas da categoria \"Meta fora da faixa\"." }));
+    document.body.dataset.core === "true" ? null : el("p", { class: "card-pad method-note", text: "Metas (ROAS, CPA, ACoS, orçamento, ROI e CAC) são definidas na página Metas e viram alertas da categoria \"Meta fora da faixa\"." }));
 }
 
 async function load() {

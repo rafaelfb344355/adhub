@@ -201,9 +201,11 @@ def test_finance_and_product_columns():
 def test_currency_override_and_default():
     csv = b"date,platform,ad_spend\n2024-01-01,Google,10\n"
     _, r = process_file(csv, "x.csv")
-    assert r.currency == "USD" and r.currency_assumed
-    _, r = process_file(csv, "x.csv", currency_override="brl")
-    assert r.currency == "BRL" and not r.currency_assumed
+    assert r.currency == "BRL" and r.currency_assumed
+    _, r = process_file(csv, "x.csv", default_currency="EUR")            # moeda principal do workspace
+    assert r.currency == "EUR" and r.currency_assumed
+    _, r = process_file(csv, "x.csv", currency_override="usd")
+    assert r.currency == "USD" and not r.currency_assumed
 
 
 def test_fuzzy_column_match_is_reported():

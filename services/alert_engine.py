@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from machine_learning import trend_detection
 from services import metrics
 from services.segments import add_campaign_key
 
@@ -36,6 +37,7 @@ CATEGORIES = {
     "high_spend_low_return": ("problem", 10.0, "medium", 168, "Gasto alto com retorno baixo", "Participação mínima no investimento (%)"),
     "spend_no_results":    ("problem", 1.0, "high", 72, "Investimento sem conversões", "Investimento mínimo (% do total) para alertar"),
     "below_history":       ("problem", 30.0, "medium", 168, "Abaixo da média histórica", "ROAS abaixo da própria média em (%)"),
+    "fatigue":             ("problem", 30.0, "high", 168, "Campanha perdendo força", "Piora gradual mínima (%)"),
     "anomaly":             ("problem", None, "medium", 48, "Anomalia detectada", "Usa o detector de anomalias"),
     "future_risk":         ("risk", 15.0, "high", 72, "Risco nos próximos 30 dias", "Queda projetada mínima da receita (%)"),
     "scale_potential":     ("opportunity", 30.0, "medium", 168, "Potencial de escala", "ROAS acima da média da conta em (%)"),
@@ -79,7 +81,7 @@ def _fmt(v, cur=None, digits=2):
     if v is None or (isinstance(v, float) and np.isnan(v)):
         return "—"
     s = f"{v:,.{digits}f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    return f"{cur} {s}" if cur else s
+    return f"{metrics.symbol(cur)} {s}" if cur else s
 
 
 def _confidence(conversions: float | None) -> str:
@@ -116,6 +118,28 @@ def _seasonal_note(prev_start, prev_end, cur_start, cur_end) -> str | None:
     if cur_ev and cur_ev != prev_ev:
         parts.append(f"a janela atual inclui {cur_ev}")
     return "Atenção: " + " e ".join(parts) + "; parte da variação é sazonal. Compare com o mesmo período do ano anterior."
+
+
+FOLLOWS_ACCOUNT_PP = 10.0      # pontos percentuais além da conta para a campanha merecer alerta próprio
+
+
+def _drop_followers(findings: list, now: dict, prev: dict | None, seasonal_note: str | None, campaigns: int) -> list:
+    """Tira quedas de campanha que só acompanham a conta inteira.
+
+    Depois da Black Friday todas as campanhas caem juntas, e um alerta por campanha esconde os problemas
+    de verdade. A campanha só gera alerta próprio se cair bem mais que a conta. Vale quando a conta já tem
+    o mesmo alerta ou quando a janela pega uma data forte do varejo."""
+    if prev is None or campaigns < 3:
+        return findings
+    on_account = {f.category for f in findings if f.entity_type == "account"}
+    out = []
+    for f in findings:
+        if f.category in ("revenue_drop", "conversions_drop") and f.entity_type == "campaign" and (seasonal_note or f.category in on_account):
+            account, own = _pct(now[f.metric], prev[f.metric]), _pct(f.current, f.reference)
+            if account is not None and own is not None and account < 0 and own > account - FOLLOWS_ACCOUNT_PP:
+                continue
+        out.append(f)
+    return out
 
 
 def evaluate(df: pd.DataFrame, cfg: dict, currency: str, extras: dict | None = None) -> tuple[list[Finding], dict]:
@@ -229,7 +253,7 @@ def evaluate(df: pd.DataFrame, cfg: dict, currency: str, extras: dict | None = N
                                f"Consome {_fmt(share, digits=1)}% do investimento com ROAS {_fmt(now['roas'])}x (conta: {_fmt(acc_roas)}x).",
                                impact=-(acc_roas - now["roas"]) * now["ad_spend"], impact_text="receita a menos vs. ROAS médio da conta"))
         if on("spend_no_results") and "conversions" in cur_df and cur_df["conversions"].notna().any() \
-                and (now["conversions"] or 0) == 0 and share >= th("spend_no_results"):
+                and now["conversions"] == 0 and share >= th("spend_no_results"):
             out.append(Finding("spend_no_results", "campaign", name, "conversions", f"Investimento sem conversões: {name}", 0, None,
                                "conversões no período", "Pause ou revise a campanha: confira rastreamento, segmentação e página de destino.",
                                f"{_fmt(now['ad_spend'], currency)} investidos nos últimos {W} dias sem nenhuma conversão registrada.",
@@ -279,6 +303,12 @@ def evaluate(df: pd.DataFrame, cfg: dict, currency: str, extras: dict | None = N
                                f"Desvio robusto z = {_fmt(a['z'], digits=1)}" + (" · confirmado por dois métodos" if a.get("confirmed") else ""),
                                impact=a.get("impact"), impact_text=a.get("impact_text"),
                                priority="high" if a.get("severity") == "alta" else None))
+    for i in extras.get("fatigue", []):
+        if on("fatigue") and abs(i["change_pct"]) >= th("fatigue"):
+            out.append(Finding("fatigue", "campaign", i["scope"], i["metric"], f"{i['scope']} vem perdendo força", i["value_end"], i["value_start"],
+                               f"{i['metric_label']} no início da piora", f"Causa provável: {i['cause']}. {i['action']}",
+                               trend_detection.describe(i) + " A piora é sustentada, não uma oscilação de uma semana.",
+                               confidence="alta" if i["season_adjusted"] else "média"))
     fc = extras.get("forecast")
     if on("future_risk") and fc and fc.get("status") == "ok":
         rev = fc["targets"].get("revenue", {})
@@ -286,8 +316,8 @@ def evaluate(df: pd.DataFrame, cfg: dict, currency: str, extras: dict | None = N
         if rev.get("status") == "ok" and rev.get("change_pct") is not None and rev["change_pct"] <= -th("future_risk"):
             out.append(Finding("future_risk", "account", "Conta inteira", "revenue", "Risco de queda de receita nos próximos 30 dias",
                                rev["total"], rev["previous_period"], "receita dos 30 dias anteriores",
-                               "Risco projetado, não prejuízo confirmado. Revise orçamento e campanhas antes do período; acompanhe a página Previsões.",
-                               f"A previsão ({rev['model_label']}) indica {_fmt(rev['change_pct'], digits=1)}% (faixa de 80%: "
+                               "Risco projetado, não prejuízo confirmado. Revise orçamento e campanhas antes do período; acompanhe a previsão na Visão geral.",
+                               f"A previsão do modelo {rev['model_label']} indica {_fmt(rev['change_pct'], digits=1)}% (faixa de 80%: "
                                f"{_fmt(rev['low'], currency, 0)} a {_fmt(rev['high'], currency, 0)}). Confiabilidade {rev.get('reliability')}.",
                                impact=rev["total"] - rev["previous_period"], impact_text="variação projetada da receita",
                                confidence=rev.get("reliability")))
@@ -303,9 +333,15 @@ def evaluate(df: pd.DataFrame, cfg: dict, currency: str, extras: dict | None = N
                                r["action"], r["problem"], impact=r.get("impact", {}).get("value"),
                                impact_text=r.get("impact", {}).get("text"), confidence="média"))
 
+    out = _drop_followers(out, acc_now, acc_prev, seasonal_note, len(camp_now))
     for f in out:
         default = CATEGORIES[f.category][2]
-        f.priority = cfg.get(f.category, {}).get("severity") or f.priority or default
+        chosen = cfg.get(f.category, {}).get("severity")
+        # A configuração sempre traz uma prioridade (a padrão, se ninguém mexeu). Só uma escolha diferente
+        # da padrão substitui a prioridade calculada pela regra (ex.: prejuízo grande = crítica).
+        f.priority = chosen if chosen and chosen != default else f.priority or default
+        if seasonal_note and f.category in SEASONAL_SENSITIVE and f.priority == "high" and chosen in (None, default):
+            f.priority = "medium"            # parte da variação é do calendário: não disputa o topo com problemas reais
     if seasonal_note:
         for f in out:
             if f.category in SEASONAL_SENSITIVE:

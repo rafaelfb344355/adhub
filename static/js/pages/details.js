@@ -94,7 +94,7 @@ function trendChart(data) {
   const allValues = t.dimension === "campaign" ? [] : (filters.options[t.dimension] || []);
   const colors = t.series.map((s, i) => (t.dimension === "campaign" ? CATEGORICAL[i % CATEGORICAL.length] : entityColor(t.dimension, s.name, allValues)));
   const card = chartCard({ title: "ROAS mensal dos maiores segmentos",
-    subtitle: t.omitted ? `${t.series.length} maiores em investimento; ${num(t.omitted)} outros ficam fora do gráfico.` : "Todos os segmentos do recorte.",
+    subtitle: t.omitted ? `${t.series.length} maiores em investimento; ${t.omitted === 1 ? "1 outro fica" : `${num(t.omitted)} outros ficam`} fora do gráfico.` : "Todos os segmentos do recorte.",
     legend: t.series.map((s, i) => ({ label: s.name, color: colors[i] })) });
   lineChart(card.chartHost, { labels: t.labels, ariaLabel: "ROAS mensal por segmento",
     series: t.series.map((s, i) => ({ label: s.name, color: colors[i], values: s.values })), yFormat: roas, tooltipFormat: roas });
@@ -274,19 +274,23 @@ function renderClasses(body, r) {
     "aria-selected": String(state.classTab === s.class), onclick: () => { state.classTab = s.class; state.classShown = 10; renderClasses(clear(body), r); } },
     s.class, el("span", { class: "count", text: num(s.count) }))));
   const rows = r.rows.filter((x) => x.class === state.classTab);
-  body.append(el("div", { class: "card-pad" }, tabs),
+  const hasConf = r.rows.some((x) => x.class_confidence != null);
+  body.append(...[el("div", { class: "card-pad" }, tabs),
     el("div", { class: "table-scroll" }, el("table", { class: "table" },
-      el("thead", {}, el("tr", {}, ["Campanha", "Investimento", "ROAS", "CPA", "Por quê", "Modelo"].map((h, i) => el("th", { class: [1, 2, 3].includes(i) ? "num" : null, text: h })))),
+      el("thead", {}, el("tr", {}, ["Campanha", "Investimento", "ROAS", "CPA", "Por quê", ...(hasConf ? ["Confiança"] : []), ...(ml.status === "ok" ? ["Modelo"] : [])].map((h, i) => el("th", { class: [1, 2, 3].includes(i) ? "num" : null, text: h })))),
       el("tbody", {}, rows.slice(0, state.classShown).map((x) => el("tr", {},
         el("td", { class: "seg-cell strong", text: x.campaign }),
         el("td", { class: "num", text: money(x.ad_spend, cur) }), el("td", { class: "num", text: roas(x.roas) }),
         el("td", { class: "num", text: money(x.cpa, cur, 2) }),
         el("td", {}, el("ul", { class: "factor-list" }, x.factors.map((f) => el("li", { text: f })))),
-        el("td", {}, x.ml_class == null ? "—" : x.agrees ? el("span", { class: "badge badge-muted" }, icon("circle-check"), `concorda (${pct(x.ml_confidence * 100, 0)})`)
+        hasConf ? el("td", {}, x.class_confidence == null ? "—" : el("span", { class: `badge ${x.borderline ? "badge-warning" : "badge-muted"}` },
+          `${pct(x.class_confidence * 100, 0)}${x.borderline ? " · caso de borda" : ""}`)) : null,
+        ml.status !== "ok" ? null : el("td", {}, x.ml_class == null ? "—" : x.agrees ? el("span", { class: "badge badge-muted" }, icon("circle-check"), `concorda (${pct(x.ml_confidence * 100, 0)})`)
           : el("span", { class: "badge badge-warning" }, icon("triangle-alert"), `sugere ${x.ml_class}`))))))),
     rows.length > state.classShown ? el("div", { class: "more" }, el("button", { class: "btn btn-secondary btn-sm", type: "button",
       onclick: () => { state.classShown += 20; renderClasses(clear(body), r); } }, `Mostrar mais (${num(rows.length - state.classShown)} restantes)`)) : null,
-    el("p", { class: "method-note", text: "Pausar usa limites relativos à sua conta. Uma campanha com ROAS acima de 1x pode dar lucro, dependendo da sua margem; confirme antes de pausar." }));
+    r.confidence_method ? el("p", { class: "method-note", text: r.confidence_method }) : null,
+    el("p", { class: "method-note", text: "Pausar usa limites relativos à sua conta. Uma campanha com ROAS acima de 1x pode dar lucro, dependendo da sua margem; confirme antes de pausar." })].filter(Boolean));
 }
 
 // --------------------------------------------------------------------------- //

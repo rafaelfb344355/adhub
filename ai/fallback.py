@@ -11,14 +11,16 @@ import re
 import unicodedata
 
 from machine_learning.common import pt
+from services import metrics
 
 MONTHS = {"janeiro": 1, "jan": 1, "fevereiro": 2, "fev": 2, "marco": 3, "mar": 3, "abril": 4, "abr": 4, "maio": 5, "mai": 5,
           "junho": 6, "jun": 6, "julho": 7, "jul": 7, "agosto": 8, "ago": 8, "setembro": 9, "set": 9, "outubro": 10, "out": 10,
           "novembro": 11, "nov": 11, "dezembro": 12, "dez": 12}
 DIM_LABEL = {"platform": "plataforma", "campaign_type": "tipo de campanha", "country": "país", "industry": "setor"}
-SYMBOLS = {"USD": "US$", "BRL": "R$", "EUR": "€", "GBP": "£"}
+SYMBOLS = metrics.SYMBOLS
 SUGGESTIONS = ["Por que o ROAS caiu em dezembro?", "Qual plataforma apresenta o melhor retorno?", "Onde devo investir mais verba?",
                "Quais campanhas estão consumindo orçamento sem gerar retorno?", "Quais campanhas devo escalar?",
+               "Como devo dividir a verba entre as campanhas?", "Quais campanhas estão perdendo força?",
                "Qual a previsão de receita para os próximos três meses?", "Quais países apresentam maior potencial de crescimento?",
                "Qual foi meu lucro nos últimos 30 dias?", "Quanto devo faturar nos próximos 30 dias?",
                "Quais alertas estão abertos?", "Estou dentro das metas?"]
@@ -49,12 +51,18 @@ class Fmt:
         return "—" if v is None else f"{pt(v, d)}%"
 
 
+def _page(text: str) -> str:
+    """Indicação de uma página que some do menu na versão enxuta (CORE_MODE)."""
+    from flask import current_app, has_app_context
+    return "" if has_app_context() and current_app.config.get("CORE_MODE") else text
+
+
 def _caveats(ctx) -> list[str]:
     out = []
     if ctx["escopo"].get("dados_de_demonstracao"):
         out.append("Estes são dados sintéticos de demonstração.")
     if ctx["escopo"].get("moeda_assumida"):
-        out.append("A moeda não foi informada no arquivo; os valores foram tratados como USD.")
+        out.append(f"A moeda não foi informada no arquivo; os valores foram tratados como {ctx['escopo'].get('moeda')}.")
     return out
 
 
@@ -149,6 +157,28 @@ def pause(ctx, q, f: Fmt) -> str:
         lines += ["", "### Menores ROAS entre campanhas relevantes"] + [
             f"- **{w['campaign']}**: ROAS {f.roas(w['roas'])}, {f.money(w['ad_spend'])} investidos" for w in worst[:3]]
     lines += ["", "Antes de pausar, confira sua margem: ROAS acima de 1x pode dar lucro dependendo do produto."]
+    return "\n".join(lines)
+
+
+def budget(ctx, q, f: Fmt) -> str:
+    p = ctx.get("plano_de_verba") or {}
+    if "campanhas" not in p:
+        return p.get("mensagem") or "Não há histórico suficiente para recomendar uma divisão da verba."
+    lines = [f"Mantendo o mesmo total, mova **{f.money(p['valor_movido'])}** entre as campanhas. Ganho estimado em {p['janela_dias']} dias: "
+             f"**{f.money(p['valor_ganho_estimado'])}** de {p['objetivo']} (faixa de 80%: {f.money(p['valor_ganho_minimo'])} a "
+             f"{f.money(p['valor_ganho_maximo'])}).", "", "### Mudanças"]
+    lines += [f"- **{c['campanha']}**: {f.money(c['investimento_atual'])} → {f.money(c['investimento_sugerido'])} "
+              f"({'+' if c['variacao_pct'] > 0 else ''}{pt(c['variacao_pct'], 0)}%)" for c in p["campanhas"]]
+    lines += ["", "É uma estimativa a partir do histórico, não de um experimento. Mude aos poucos e reavalie em duas semanas."]
+    return "\n".join(lines)
+
+
+def worn_out(ctx, q, f: Fmt) -> str:
+    items = ctx.get("campanhas_perdendo_forca") or []
+    if not items:
+        return "Nenhuma campanha mostra piora gradual nas últimas semanas."
+    lines = ["Campanhas com piora gradual, já descontada a sazonalidade:", ""]
+    lines += [f"- **{i['campanha']}**: {i['descricao']} Causa provável: {i['causa_provavel']}. {i['acao']}" for i in items]
     return "\n".join(lines)
 
 
@@ -255,7 +285,7 @@ def daily_forecast(ctx, q, f: Fmt) -> str:
         lines.append(f"- ROAS previsto {f.roas(d['roas'])}" + (f", CPA {f.money(d['cpa'], 2)}" if d.get("cpa") else "") + ".")
     if fc.get("nota_lucro"):
         lines += ["", fc["nota_lucro"]]
-    lines += ["", "É uma projeção estatística (risco, não resultado confirmado). Outros horizontes estão na página Previsões."]
+    lines += ["", "É uma projeção estatística (risco, não resultado confirmado)." + _page(" Outros horizontes estão na página Previsões.")]
     return "\n".join(lines)
 
 
@@ -277,7 +307,7 @@ def open_alerts(ctx, q, f: Fmt) -> str:
 def goals(ctx, q, f: Fmt) -> str:
     gs = _sec(ctx, "metas_do_workspace")
     if not gs or not gs.get("itens"):
-        return (gs or {}).get("observacao") or "Nenhuma meta cadastrada. Cadastre na página Metas."
+        return (gs or {}).get("observacao") or "Nenhuma meta cadastrada." + _page(" Cadastre na página Metas.")
     lines = [f"Metas avaliadas em {gs.get('mes_avaliado')}: {gs.get('fora_da_meta')} fora da meta.", ""]
     label = {"ok": "dentro", "breach": "FORA", "no_data": "sem dados"}
     for i in gs["itens"]:
@@ -307,6 +337,8 @@ INTENTS = [
     (r"previs|proxim[oa]s? (3|tres|meses)|projec|futuro", forecast),
     (r"pais|paises|potencial de crescimento|mercado", countries),
     (r"anomal|alerta|fora do normal|estranh", anomalies),
+    (r"perdendo forca|desgast|cansad|fadiga|satura", worn_out),
+    (r"(redistribui|dividir|realoca|mover|plano).*(verba|orcamento)|(verba|orcamento).*(redistribui|dividir|realoca)", budget),
     (r"sem (gerar )?retorno|desperdi|consumindo|pausar|parar|cortar|piores", pause),
     (r"escalar|investir mais|mais verba|onde (devo )?investir|aumentar (a )?verba", invest_more),
     (r"(qual|melhor).*(plataforma|canal)|plataforma.*(melhor|retorno)", best_platform),

@@ -9,7 +9,7 @@ SAMPLE = Path(__file__).resolve().parent.parent / "sample_data" / "global_ads_pe
 
 def test_goals_status_on_last_full_month(client):
     login(client)
-    upload(client, SAMPLE.read_bytes(), SAMPLE.name)
+    upload(client, SAMPLE.read_bytes(), SAMPLE.name, currency="USD")
     json_req(client, "PATCH", "/api/workspaces/current/currency", {"base_currency": "USD"})
     assert json_req(client, "POST", "/api/goals", {"metric": "roas_min", "value": 1000}).status_code == 201   # inalcançável
     assert json_req(client, "POST", "/api/goals", {"metric": "budget_monthly", "value": "1e12", "platform": "Google Ads"}).status_code == 201
@@ -26,7 +26,7 @@ def test_goals_status_on_last_full_month(client):
 
 def test_money_goal_not_compared_across_currencies(client):
     login(client)
-    upload(client, SAMPLE.read_bytes(), SAMPLE.name)                # dados USD, principal BRL, sem cotação
+    upload(client, SAMPLE.read_bytes(), SAMPLE.name, currency="USD")                # dados USD, principal BRL, sem cotação
     json_req(client, "POST", "/api/goals", {"metric": "cpa_max", "value": 10})
     item = client.get("/api/goals").get_json()["items"][0]
     assert item["status"] == "no_data" and "cotação" in item["reason"]

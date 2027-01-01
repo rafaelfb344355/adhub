@@ -210,12 +210,13 @@ Cada indicador informa a cobertura: quantas linhas tinham o dado necessário.
 | `spend_no_results` | problema | Investimento sem nenhuma conversão | 1% do total | alta | 72 h |
 | `below_history` | problema | ROAS abaixo da própria média histórica | −30% | média | 168 h |
 | `anomaly` | problema | Anomalia do detector (MAD + Isolation Forest, com volume mínimo) | detector | média | 48 h |
+| `fatigue` | problema | Piora gradual de CTR, conversão ou CPC (modelo de desgaste) | 30% | alta | 168 h |
 | `future_risk` | **risco** | Queda projetada da receita nos próximos 30 dias (previsão diária) | −15% | alta | 72 h |
 | `scale_potential` | oportunidade | ROAS acima da média da conta | +30% | média | 168 h |
 | `cpa_reduction` | oportunidade | CPA em queda | −15% | baixa | 168 h |
 | `conversions_growth` | oportunidade | Conversões crescendo de forma consistente | +15% | baixa | 168 h |
 | `revenue_growth` | oportunidade | Receita em alta | +20% | baixa | 168 h |
-| `budget_reallocation` | oportunidade | Mover verba de campanhas "Pausar" para "Escalar" (classificação) | classificação | média | 168 h |
+| `budget_reallocation` | oportunidade | Plano de verba; sem histórico para ele, mover de "Pausar" para "Escalar" | plano de verba | média | 168 h |
 
 **Comportamento**
 
@@ -339,8 +340,8 @@ Nada disso foi executado.
 
 | Suíte | Resultado |
 |---|---|
-| SQLite + navegador real (Playwright) | 299 passaram, 7 pulados (exclusivos do PostgreSQL) |
-| PostgreSQL com RLS (migrações, políticas, isolamento) | 293 passaram, 0 pulados (rodada da Fase 7) |
+| SQLite + navegador real (Playwright) | 357 passaram, 7 pulados (exclusivos do PostgreSQL), em 01/01/2027 |
+| PostgreSQL, sem os testes de navegador | 357 passaram, 0 pulados, em 01/01/2027 |
 | Coleção do Postman (newman, servidor real) | 91 requisições, 140 verificações, 0 falhas |
 | Bandit (análise estática) | 0 achados médios ou altos |
 | pip-audit (dependências) | 0 vulnerabilidades conhecidas |

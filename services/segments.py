@@ -42,7 +42,8 @@ def add_campaign_key(df: pd.DataFrame) -> tuple[pd.DataFrame, str]:
     if df.empty:
         df["campaign"] = pd.Series(dtype="object")
         return df, CAMPAIGN_RULE_COMBINATION
-    combo = df[list(BASE_DIMENSIONS)].astype(str).agg(SEP.join, axis=1)
+    first, *others = (df[c].astype(str) for c in BASE_DIMENSIONS)
+    combo = first.str.cat(others, sep=SEP)
     named = df["campaign_name"].notna() & (df["campaign_name"].astype(str) != NOT_INFORMED)
     df["campaign"] = combo
     if named.any():
