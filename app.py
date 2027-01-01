@@ -218,7 +218,7 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
         """Cria a conta de demonstração (DEMO_EMAIL / DEMO_PASSWORD) com a base de demonstração carregada.
 
         Pensado para hospedagem gratuita com disco temporário (ex.: Render Free), onde o banco SQLite
-        some a cada reinício: o comando roda antes do Gunicorn e recria a demonstração. Se a conta já
+        some a cada reinício: o comando roda no build e a subida copia o banco pronto (scripts/render_*.sh). Se a conta já
         existe, não faz nada. Sem as duas variáveis, também não faz nada. Se a senha não passar
         nas regras (mínimo de 10 caracteres), avisa no log e deixa o servidor subir mesmo assim.
         """
