@@ -163,7 +163,13 @@ def detect(df: pd.DataFrame, key: str = "campaign") -> dict:
     weekly = weekly[weekly["_week"].isin(weeks)]
     table = lambda col: weekly.pivot(index="_week", columns=key, values=col).reindex(weeks)
     clicks, conv = table("clicks"), table("conversions")
-    names = list(clicks.columns)
+    # Com centenas de campanhas pequenas, só as que têm volume em alguma metade de janela são comparadas.
+    enough = clicks.rolling(WINDOW // 2, min_periods=1).median().max() >= MIN_CLICKS
+    enough &= clicks.notna().sum() >= MIN_WEEKS
+    names = list(clicks.columns[enough])
+    clicks, conv = clicks[names], conv[names]
+    if not names:
+        return {"status": "ok", "items": [], "weeks": len(weeks), "message": "Nenhuma campanha tem volume semanal suficiente para avaliar tendência."}
     logs, rel, adjusted = {}, {}, {}
     for metric in METRICS:
         t = table(metric).reindex(columns=names)

@@ -31,6 +31,7 @@ BETA_MIN, BETA_MAX = 0.05, 0.95
 FIT_DAYS = 180
 RECENT_DAYS = 28
 MIN_FIT_DAYS = 56
+MIN_CAMPAIGN_DAYS = 28                # dias com gasto por campanha: com meia dúzia de registros não há curva a estimar
 MAX_CAMPAIGNS = 30
 MIN_CONVERSIONS = 20                  # no período recente, para a campanha entrar na redistribuição
 MAX_CHANGE = 0.20
@@ -111,13 +112,15 @@ def recommend(df: pd.DataFrame, key: str = "campaign", max_change: float = MAX_C
     df = df[df["date"] > end - pd.Timedelta(days=FIT_DAYS)]
     recent = df[df["date"] > end - pd.Timedelta(days=RECENT_DAYS)]
     active = set(df[(df["date"] > end - pd.Timedelta(days=7)) & (df["ad_spend"] > 0)][key])
+    days = df[df["ad_spend"] > 0].groupby(key)["date"].nunique()
     g = recent.groupby(key)[["ad_spend", "conversions", "revenue"]].sum(min_count=1)
-    g = g[(g["ad_spend"] > 0) & (g["conversions"] >= MIN_CONVERSIONS) & (g["revenue"] > 0) & g.index.isin(active)]
+    g = g[(g["ad_spend"] > 0) & (g["conversions"] >= MIN_CONVERSIONS) & (g["revenue"] > 0) & g.index.isin(active)
+          & (days.reindex(g.index) >= MIN_CAMPAIGN_DAYS)]
     g = g.sort_values("ad_spend", ascending=False).head(MAX_CAMPAIGNS)
     history = int(df["date"].nunique())
     if len(g) < 3 or history < MIN_FIT_DAYS:
         return {"status": "insufficient", "message": (f"O recomendador precisa de 3 campanhas ativas com {MIN_CONVERSIONS}+ conversões nos últimos "
-                                                      f"{RECENT_DAYS} dias e {MIN_FIT_DAYS} dias de histórico; há {len(g)} campanhas e {history} dias.")}
+                                                      f"{RECENT_DAYS} dias e {MIN_CAMPAIGN_DAYS} dias com gasto, além de {MIN_FIT_DAYS} dias de histórico na conta; há {len(g)} campanhas e {history} dias.")}
     fit = fit_elasticities(df[df[key].isin(g.index)], key).reindex(g.index)
 
     # Margem antes da mídia: só quando TODAS as campanhas informam o custo; senão compararia receita com margem.
