@@ -25,6 +25,14 @@ RATIOS = {  # nome: (numerador, denominador, escala)
 MONTHS_PT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 
 
+SYMBOLS = {"USD": "US$", "BRL": "R$", "EUR": "€", "GBP": "£"}
+
+
+def symbol(code: str | None) -> str:
+    """Símbolo usado nos textos: R$ em vez de BRL; moedas sem símbolo comum ficam com o código."""
+    return SYMBOLS.get(code, code or "")
+
+
 def clean(value):
     """Converte NaN/inf/numpy para tipos JSON (None para ausente)."""
     if value is None:

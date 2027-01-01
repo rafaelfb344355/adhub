@@ -14,6 +14,7 @@ import json
 import math
 import re
 
+from machine_learning.trend_detection import by_scope, describe
 from services import alert_service, dashboard_service, finance_service, goals_service, metrics, ml_service, recommendation_service
 from services.dashboard_service import load_context
 from services.details_service import ranking
@@ -27,18 +28,22 @@ MAX_ALERTS = 12
 _CTRL = re.compile(r"[\x00-\x1f\x7f<>`]")
 
 
-def sanitize(value):
+LONG_TEXT = 700          # frases montadas pelo próprio AdHub: cortar no meio tiraria a ação ou a ressalva
+LONG_KEYS = {"problem", "reason", "action", "caveat", "recommendation", "evidence", "descricao", "acao", "mensagem"}
+
+
+def sanitize(value, limit: int = MAX_TEXT):
     """Limpa recursivamente: strings curtas, sem controle nem < > `, números arredondados."""
     if isinstance(value, str):
-        return re.sub(r"\s+", " ", _CTRL.sub(" ", value)).strip()[:MAX_TEXT]
+        return re.sub(r"\s+", " ", _CTRL.sub(" ", value)).strip()[:limit]
     if isinstance(value, float):
         if math.isnan(value) or math.isinf(value):
             return None
         return round(value, 4) if abs(value) < 100 else round(value, 2)
     if isinstance(value, dict):
-        return {str(k): sanitize(v) for k, v in value.items()}
+        return {str(k): sanitize(v, LONG_TEXT if k in LONG_KEYS else MAX_TEXT) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
-        return [sanitize(v) for v in value]
+        return [sanitize(v, limit) for v in value]
     return value
 
 
@@ -78,7 +83,8 @@ def _classification(cls: dict) -> dict:
         lst = by_class.setdefault(r["class"], [])
         if len(lst) < PER_CLASS:
             lst.append({"campanha": r["campaign"], "investimento": r["ad_spend"], "roas": r["roas"], "cpa": r["cpa"],
-                        "motivo": r["factors"][0] if r["factors"] else None})
+                        "motivo": r["factors"][0] if r["factors"] else None,
+                        "confianca_pct": r["class_confidence"] * 100 if r.get("class_confidence") is not None else None})
     ml = cls.get("ml", {})
     return {"metodo": cls["method"], "regras": cls["rules"],
             "resumo": [{"classe": s["class"], "campanhas": s["count"], "investimento": s["ad_spend"], "roas": s["roas"]}
@@ -88,6 +94,18 @@ def _classification(cls: dict) -> dict:
                                       "acuracia": ml.get("accuracy"), "f1": ml.get("f1_macro"),
                                       "divergencias": ml.get("disagreements"),
                                       "importancia": [i["feature"] for i in ml.get("importance", [])[:3]]}}
+
+
+def _budget(plan: dict) -> dict:
+    """Plano de redistribuição: só as campanhas que mudam, com o ganho e a faixa de 80%."""
+    if plan.get("status") != "ok":
+        return {"status": plan.get("status"), "mensagem": plan.get("message")}
+    return {"janela_dias": plan["days"], "objetivo": plan["basis"], "valor_movido": plan["moved"], "valor_ganho_estimado": plan["gain"],
+            "valor_ganho_minimo": plan["gain_low"], "valor_ganho_maximo": plan["gain_high"], "chance_de_ganho_pct": plan["probability"] * 100,
+            "campanhas": [{"campanha": r["campaign"], "investimento_atual": r["spend"], "investimento_sugerido": r["suggested"],
+                           "variacao_pct": r["change_pct"], "valor_do_proximo_real": r["marginal_return"]}
+                          for r in plan["rows"] if abs(r["change_pct"]) >= 2][:10],
+            "aviso": "A verba total não muda. Estimativa observacional; testar aos poucos."}
 
 
 def _daily_forecast(fc: dict) -> dict:
@@ -135,7 +153,7 @@ def _alerts(workspace_id: int) -> dict:
     data = alert_service.listing(workspace_id, "open", None, 1, MAX_ALERTS)
     keys = ("kind", "priority", "category_label", "title", "entity", "metric", "current_value", "reference_value", "reference_label",
             "impact", "impact_text", "priority_label", "confidence", "recommendation", "evidence")
-    return {"total_abertos": (data.get("pagination") or {}).get("total", len(data.get("alerts", []))),
+    return {"total_abertos": data["total"],
             "legenda": "kind: problem=já aconteceu nos dados; risk=projeção (não confirmado); opportunity=oportunidade",
             "itens": sorted([{k: a.get(k) for k in keys} | {"periodo": a.get("period")} for a in data.get("alerts", [])],
                             key=lambda a: (-_PRIO.get(a.get("priority"), 0), a.get("kind") == "opportunity"))}
@@ -147,7 +165,7 @@ _PRIO = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 def _goals(workspace_id: int) -> dict:
     st = goals_service.status(workspace_id)
     if not st.get("goals"):
-        return {"cadastradas": 0, "observacao": "Nenhuma meta cadastrada (página Metas)."}
+        return {"cadastradas": 0, "observacao": "Nenhuma meta cadastrada."}
     return {"mes_avaliado": (st.get("period") or {}).get("label"), "fora_da_meta": st.get("breaches"),
             "itens": [{"meta": i.get("metric_label") or i.get("metric"), "escopo": i.get("scope"), "alvo": i.get("value"),
                        "realizado": i.get("actual"), "status": i.get("status"), "motivo": i.get("reason")}
@@ -219,6 +237,10 @@ def build(workspace_id: int, spec: FilterSpec) -> dict:
                       if anom.get("status") == "ok" else {"status": anom.get("status"), "mensagem": anom.get("message")}),
         "recomendacoes": [{k: r[k] for k in ("title", "problem", "reason", "action", "caveat")} | {
             "indicador": r["indicator"], "impacto_estimado": r["impact"]} for r in ins.get("recommendations", [])],
+        "plano_de_verba": _budget(ins.get("budget_plan") or {}),
+        "campanhas_perdendo_forca": [{"campanha": i["scope"], "metrica": i["metric_label"], "variacao_pct": i["change_pct"],
+                                      "descricao": describe(i), "causa_provavel": i["cause"], "acao": i["action"]}
+                                     for i in by_scope(ins.get("fatigue", []))[:6]],
         "rentabilidade_30_dias": _safe(lambda: _finance(finance_service.summary(workspace_id, spec))),
         "previsao_diaria_30_dias": _safe(lambda: _daily_forecast(ml_service.forecast_daily(workspace_id, spec, 30))),
         "alertas_abertos_do_workspace": _safe(_alerts, workspace_id),
@@ -243,7 +265,7 @@ def _hash(ctx: dict) -> str:
 
 # Ordem de corte quando o provedor gratuito tem limite de tamanho: do menos para o mais essencial.
 TRIM_ORDER = ("agrupamentos_kmeans", "por_setor", "por_tipo_de_campanha", "por_pais", "variacao_mensal_do_roas",
-              "anomalias", "previsao_3_meses", "mensal", "classificacao_campanhas", "recomendacoes")
+              "anomalias", "previsao_3_meses", "mensal", "campanhas_perdendo_forca", "classificacao_campanhas", "plano_de_verba", "recomendacoes")
 
 
 def fit(ctx: dict, max_chars: int | None) -> dict:

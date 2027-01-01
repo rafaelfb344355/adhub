@@ -16,7 +16,7 @@ def load_context(workspace_id: int, spec: FilterSpec) -> dict:
     df = CampaignRepository.load_frame(workspace_id, spec)
     df, currency, assumed, excluded, notes = fx.convert(df, workspace_id)
     if assumed and not df.empty:
-        notes.append("A moeda dos dados não foi informada; valores tratados como USD (provisório).")
+        notes.append(f"A moeda dos dados não foi informada; valores tratados como {currency} (provisório).")
     for col, label in (("revenue", "receita"), ("conversions", "conversões"), ("impressions", "impressões")):
         if not df.empty and df[col].isna().any():
             share = df[col].isna().mean() * 100

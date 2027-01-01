@@ -8,12 +8,13 @@ import json
 import time
 
 from database.repositories import ModelResultRepository
-from machine_learning import anomaly_detection, classification, clustering, daily_forecast, forecasting
+from machine_learning import (anomaly_detection, budget_optimizer, classification, clustering, daily_forecast, forecasting,
+                              trend_detection)
 from services.dashboard_service import load_context
 from services.filters import FilterSpec
 from services.segments import DimensionError, add_campaign_key
 
-MODEL_VERSION = "4"  # mudar ao alterar a lógica de um modelo invalida o cache
+MODEL_VERSION = "5"  # mudar ao alterar a lógica de um modelo invalida o cache
 CLUSTER_ENTITIES = {
     "campaign": "Campanhas",
     "country_industry": "País × setor",
@@ -84,6 +85,16 @@ def classify(workspace_id: int, spec: FilterSpec) -> dict:
         df, rule = add_campaign_key(df)
         return {**classification.classify(df, "campaign"), "campaign_rule": rule}
     return _run(workspace_id, "classification", spec, compute)
+
+
+def fatigue(workspace_id: int, spec: FilterSpec) -> dict:
+    """Campanhas com piora gradual (criativo cansado, página pior, leilão mais caro)."""
+    return _run(workspace_id, "fatigue", spec, lambda df: trend_detection.detect(add_campaign_key(df)[0], "campaign"))
+
+
+def budget_plan(workspace_id: int, spec: FilterSpec) -> dict:
+    """Redistribuição da mesma verba entre campanhas, pelo retorno marginal estimado."""
+    return _run(workspace_id, "budget_plan", spec, lambda df: budget_optimizer.recommend(add_campaign_key(df)[0], "campaign"))
 
 
 def clusters(workspace_id: int, spec: FilterSpec, entity: str = "campaign") -> dict:

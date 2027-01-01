@@ -48,7 +48,7 @@ function aiCard(ins) {
           el("button", { class: "btn btn-secondary btn-sm", type: "button",
             onclick: () => window.dispatchEvent(new CustomEvent("agent:ask", { detail: { question: "Onde devo investir mais verba?" } })) },
             icon("message-square-text", "icon-sm"), "Perguntar ao AdHub AI"),
-          more > 0 ? el("a", { class: "btn btn-link", href: "#alertas" }, ` Ver mais ${more} ${more === 1 ? "oportunidade" : "oportunidades"}`) : null)),
+          more > 0 ? el("a", { class: "btn btn-link", href: "#alertas" }, `Ver mais ${more} ${more === 1 ? "recomendação" : "recomendações"}`) : null)),
       facts));
 }
 
@@ -159,6 +159,28 @@ const item = (iconName, tone, title, sub, value, valueClass = "") => el("li", { 
   el("div", { class: "list-main" }, el("p", { class: "list-title", text: title }), sub ? el("p", { class: "list-sub", text: sub }) : null),
   value ? el("span", { class: `list-value ${valueClass}`, text: value }) : el("span"));
 
+function budgetPlan(ins, cur) {
+  const p = ins?.budget_plan;
+  if (!p || p.status === "empty") return null;
+  const head = (sub) => el("header", { class: "card-head" }, el("div", {}, el("h2", { text: "Plano de verba" }), el("p", { class: "card-sub", text: sub })));
+  if (p.status !== "ok") return el("section", { class: "card", id: "plano" }, head("Como dividir o mesmo orçamento entre as campanhas"), el("p", { class: "card-pad muted", text: p.message }));
+  const host = el("div");
+  dataTable(host, [
+    { label: "Campanha", value: (r) => r.campaign },
+    { label: `Verba em ${p.days} dias`, numeric: true, value: (r) => money(r.spend, cur) },
+    { label: "Sugerida", numeric: true, value: (r) => money(r.suggested, cur) },
+    { label: "Mudança", numeric: true, value: (r) => (Math.abs(r.change_pct) < 2 ? "manter" : `${r.change_pct > 0 ? "+" : ""}${num(r.change_pct, 0)}%`) },
+    { label: "ROAS médio", numeric: true, value: (r) => roas(r.roas) },
+    { label: `Retorno do próximo 1,00 (${p.basis})`, numeric: true, value: (r) => money(r.marginal_return, cur, 2) },
+  ], p.rows);
+  return el("section", { class: "card", id: "plano" },
+    head(`Mesmo total de ${money(p.total_spend, cur)}: ganho estimado de ${money(p.gain, cur)} de ${p.basis} em ${p.days} dias (faixa de 80%: ${money(p.gain_low, cur)} a ${money(p.gain_high, cur)})`),
+    host,
+    el("p", { class: "card-pad method-note", text: `${p.method} Cada campanha muda no máximo ${num(p.max_change_pct, 0)}% por vez.`
+      + (p.left_out ? ` ${p.left_out === 1 ? "1 campanha com poucas conversões ficou" : `${num(p.left_out)} campanhas com poucas conversões ficaram`} fora.` : "")
+      + " É uma estimativa a partir do histórico, não de um experimento." }));
+}
+
 function alertsBlock(ins, cur) {
   if (!ins || ins.status !== "ok") return null;
   const rule = ins.ranking_min_spend != null ? `Com investimento a partir de ${money(ins.ranking_min_spend, cur)}` : null;
@@ -223,6 +245,8 @@ function render(ov, ins, fc) {
       el("p", { text: "Rankings, anomalias detectadas e recomendações dos modelos" }))),
   ].filter(Boolean));
   const alerts = alertsBlock(ins, cur);
+  const plan = budgetPlan(ins, cur);
+  if (plan) root.append(plan);
   if (alerts) root.append(alerts);
   else if (ins === undefined) root.append(skeleton("sk-chart")[0]);
   else root.append(alertBox("error", "Não foi possível calcular alertas e oportunidades agora.", "Os indicadores acima continuam válidos."));

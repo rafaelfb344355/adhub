@@ -1,15 +1,19 @@
 """Recomendações priorizadas a partir dos modelos (determinístico, auditável).
 
 Cada recomendação traz: problema ou oportunidade, motivo com os números,
-ação prática, indicador relacionado e impacto estimado. O impacto é uma conta
-simples e declarada (ex.: realocar X% da verba supondo que o ROAS se mantém),
-nunca um número sem origem. A ordem é pelo impacto em dinheiro.
+ação prática, indicador relacionado e impacto estimado. O impacto vem do recomendador
+de verba (com faixa de incerteza) ou, sem histórico para ele, de uma conta simples e
+declarada (realocar X% supondo que o ROAS se mantém); nunca é um número sem origem. A ordem é pelo impacto em dinheiro.
 
 Na Fase 5 o agente de IA (LLM) passa a redigir as explicações a partir destes
 mesmos objetos; os números continuam vindo daqui.
 """
 from __future__ import annotations
 
+from datetime import date, timedelta
+from urllib.parse import quote
+
+from machine_learning import trend_detection
 from machine_learning.common import pt
 from services import metrics, ml_service
 from services.dashboard_service import load_context
@@ -18,14 +22,15 @@ from services.filters import FilterSpec
 
 REALLOC_FROM_PAUSE = 0.20
 REALLOC_PLATFORM = 0.10
-RECENT_PERIODS = 4
-
-
-SYMBOLS = {"USD": "US$", "BRL": "R$", "EUR": "€", "GBP": "£"}
+RECENT_DAYS = 28          # anomalia mais antiga que isso não é recomendação de agora
 
 
 def _money(v, cur):
-    return f"{SYMBOLS.get(cur, cur)} {pt(v, 0)}" if v is not None else "—"
+    return f"{metrics.symbol(cur)} {pt(v, 0)}" if v is not None else "—"
+
+
+def _money2(v, cur):
+    return f"{metrics.symbol(cur)} {pt(v, 2)}"
 
 
 def _pause_to_scale(cls: dict, cur: str) -> dict | None:
@@ -53,6 +58,53 @@ def _pause_to_scale(cls: dict, cur: str) -> dict | None:
     }
 
 
+def _budget_plan(plan: dict, cur: str) -> dict | None:
+    """Recomendação principal: mesma verba total, redistribuída pelo retorno marginal (machine_learning/budget_optimizer.py)."""
+    if plan.get("status") != "ok":
+        return None
+    up = [r for r in plan["rows"] if r["change_pct"] >= 2]
+    down = [r for r in reversed(plan["rows"]) if r["change_pct"] <= -2]
+    if not up or not down:
+        return None
+    up.sort(key=lambda r: r["spend"] - r["suggested"])            # maior movimento em dinheiro primeiro
+    down.sort(key=lambda r: r["suggested"] - r["spend"])
+    what = "margem" if plan["basis"] == "margem" else "receita"
+    change = lambda r: f"{r['campaign']} ({'+' if r['change_pct'] > 0 else ''}{pt(r['change_pct'], 0)}%)"
+    best, worst = max(up, key=lambda r: r["marginal_return"]), min(down, key=lambda r: r["marginal_return"])
+    return {
+        "id": "budget_plan", "kind": "oportunidade", "severity": "alta",
+        "title": "Redistribuir a verba entre as campanhas",
+        "problem": (f"Nos últimos {plan['days']} dias, o próximo {metrics.symbol(cur)} 1 em {worst['campaign']} traria {_money2(worst['marginal_return'], cur)} "
+                    f"de {what}; em {best['campaign']}, {_money2(best['marginal_return'], cur)}."),
+        "reason": ("O modelo estima quanto cada campanha ainda responde a mais verba, descontando a sazonalidade, "
+                   "em vez de supor que o ROAS médio se mantém."),
+        "action": (f"Mova {_money(plan['moved'], cur)} sem mudar o total. Aumente {', '.join(change(r) for r in up[:3])}; "
+                   f"reduza {', '.join(change(r) for r in down[:3])}. Reavalie em duas semanas."),
+        "indicator": {"label": "Chance de ganho", "value": f"{'mais de 99' if plan['probability'] > .99 else pt(plan['probability'] * 100, 0)}%"},
+        "impact": {"value": plan["gain"], "text": (f"cerca de {_money(plan['gain'], cur)} de {what} a mais em {plan['days']} dias "
+                                                    f"(faixa de 80%: {_money(plan['gain_low'], cur)} a {_money(plan['gain_high'], cur)})")},
+        "caveat": ("Estimativa a partir do histórico, não de um experimento: supõe que as condições recentes se mantêm e usa a "
+                   "atribuição de cada plataforma. Mude aos poucos."),
+        "link": "/dashboard#plano",
+    }
+
+
+def _fatigue(result: dict, cur: str) -> list[dict]:
+    out = []
+    for i in trend_detection.by_scope(result.get("items", []))[:2]:
+        out.append({
+            "id": "fatigue", "kind": "alerta", "severity": "alta",
+            "title": f"{i['scope']} vem perdendo força",
+            "problem": trend_detection.describe(i),
+            "reason": f"Piora sustentada, além da variação das outras campanhas. Causa provável: {i['cause']}.",
+            "action": i["action"],
+            "indicator": {"label": i["metric_label"], "value": f"{'+' if i['change_pct'] > 0 else ''}{pt(i['change_pct'], 0)}%"},
+            "impact": {"value": None, "text": "Impacto não estimado"},
+            "caveat": None, "link": "/alertas", "scope": i["scope"],
+        })
+    return out
+
+
 def _platform_shift(by_platform: list, cur: str) -> dict | None:
     rows = [r for r in by_platform if r["roas"] is not None and r["ad_spend"]]
     if len(rows) < 2:
@@ -74,14 +126,15 @@ def _platform_shift(by_platform: list, cur: str) -> dict | None:
         "indicator": {"label": "ROAS por plataforma", "value": f"{pt(worst['roas'], 2)}x → {pt(best['roas'], 2)}x"},
         "impact": {"value": impact, "text": f"até {_money(impact, cur)} de receita adicional"},
         "caveat": "Cada plataforma atribui conversões pelo próprio modelo; parte da diferença de ROAS pode ser atribuição.",
-        "link": "/comparativo?a=" + best["platform"] + "&b=" + worst["platform"],
+        "link": f"/comparativo?a={quote(best['platform'])}&b={quote(worst['platform'])}",
     }
 
 
-def _recent_anomalies(anom: dict, cur: str) -> list[dict]:
+def _recent_anomalies(anom: dict, cur: str, last_day: date) -> list[dict]:
     if anom.get("status") != "ok":
         return []
-    negatives = [a for a in anom["alerts"] if a["is_negative"]]
+    cutoff = (last_day - timedelta(days=RECENT_DAYS)).isoformat()
+    negatives = [a for a in anom["alerts"] if a["is_negative"] and a["period"]["end"] >= cutoff]
     if not negatives:
         return []
     out = []
@@ -151,10 +204,17 @@ def insights(workspace_id: int, spec: FilterSpec) -> dict:
     cls = ml_service.classify(workspace_id, spec)
     anom = ml_service.anomalies(workspace_id, spec)
     fc = ml_service.forecast(workspace_id, spec)
-    by_platform = metrics.group(df, "platform")
+    plan = ml_service.budget_plan(workspace_id, spec)
+    worn = ml_service.fatigue(workspace_id, spec)
 
-    candidates = [_pause_to_scale(cls, cur), _platform_shift(by_platform, cur), _forecast_drop(fc, cur),
-                  *_recent_anomalies(anom, cur), _ctr_fatigue(cls, cur)]
+    # Com histórico suficiente vale o plano de verba. As contas simples abaixo supõem ROAS constante e
+    # só entram quando o modelo não pode ser estimado; nunca as duas coisas, que poderiam se contradizer.
+    if plan["status"] in ("ok", "no_change"):
+        budget = [_budget_plan(plan, cur)]
+    else:
+        budget = [_pause_to_scale(cls, cur), _platform_shift(metrics.group(df, "platform"), cur)]
+    candidates = [*budget, _forecast_drop(fc, cur), *_recent_anomalies(anom, cur, df["date"].max().date()),
+                  *_fatigue(worn, cur), _ctr_fatigue(cls, cur)]
     recs = [c for c in candidates if c]
     sev = {"alta": 0, "média": 1, "baixa": 2}
     recs.sort(key=lambda r: (r["impact"]["value"] is None, -(r["impact"]["value"] or 0), sev.get(r["severity"], 3)))
@@ -163,9 +223,10 @@ def insights(workspace_id: int, spec: FilterSpec) -> dict:
     negative_alerts = [a for a in anom.get("alerts", []) if a["is_negative"]][:6] if anom.get("status") == "ok" else []
     return {
         "status": "ok", "meta": meta,
-        "source": "Modelos do AdHub (classificação, anomalias e previsão) aplicados aos seus dados",
+        "source": "Modelos do AdHub (verba, desgaste, classificação, anomalias e previsão) aplicados aos seus dados",
         "top": recs[0] if recs else None,
         "recommendations": recs,
+        "budget_plan": plan, "fatigue": worn.get("items", []),
         "best_campaigns": rk.get("best", [])[:3],
         "worst_campaigns": rk.get("worst", [])[:3],
         "ranking_rule": rk.get("rule"), "ranking_min_spend": rk.get("min_spend"),

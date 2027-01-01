@@ -58,12 +58,14 @@ def import_file(*, workspace_id: int, user_id: int | None, raw: bytes, filename:
         raise DuplicateImport(existing)
 
     from services import platform_service
+    from services.currency import base_currency
     session = get_session()
     try:
         ignored = platform_service.apply_mapping(workspace_id, user_id, platform_map) if platform_map else set()
         session.flush()
         frame, report = process_file(raw, filename, currency_override=currency,
-                                     resolver=platform_service.resolver_for(workspace_id), ignore_platforms=ignored)
+                                     resolver=platform_service.resolver_for(workspace_id), ignore_platforms=ignored,
+                                     default_currency=base_currency(workspace_id))
         if report.unknown_platforms:
             raise NeedsPlatformMapping(report.unknown_platforms)
     except Exception:

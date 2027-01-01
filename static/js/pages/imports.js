@@ -24,7 +24,7 @@ const historyHost = el("div");
 // --------------------------------------------------------------------------- //
 function uploader() {
   const input = el("input", { type: "file", accept: ACCEPT, id: "file-input", class: "visually-hidden" });
-  const currency = el("select", { id: "currency" }, el("option", { value: "" }, "Detectar no arquivo (padrão USD)"),
+  const currency = el("select", { id: "currency" }, el("option", { value: "" }, "Detectar no arquivo (padrão: moeda do workspace)"),
     ["BRL", "USD", "EUR", "GBP", "ARS", "CLP", "COP", "MXN", "CAD", "AUD", "INR", "AED"].map((c) => el("option", { value: c }, c)));
   const pick = el("button", { class: "btn btn-primary", type: "button", onclick: (e) => { e.preventDefault(); input.click(); } }, icon("file-spreadsheet", "icon-sm"), "Selecionar arquivo");
   const zone = el("div", { class: "dropzone", role: "button", tabindex: "0", "aria-label": "Área para soltar o arquivo ou selecionar do computador",
@@ -220,7 +220,7 @@ async function loadHistory() {
       el("td", { class: "num row-actions" },
         el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => openReport(it.id) }, icon("file-text", "icon-sm"), "Relatório"),
         it.can_delete ? el("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-label": `Excluir ${it.filename}`, onclick: () => remove(it) }, icon("trash-2", "icon-sm")) : null)))))));
-  if (items.some((i) => i.currency_assumed)) card.append(el("p", { class: "card-foot", text: "* Moeda não informada no arquivo; tratada como USD provisoriamente." }));
+  if (items.some((i) => i.currency_assumed)) card.append(el("p", { class: "card-foot", text: "* Moeda não informada no arquivo; tratada provisoriamente como a moeda principal do workspace." }));
 }
 
 if (canImport) root.append(uploader());

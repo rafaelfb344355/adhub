@@ -120,7 +120,7 @@ def save_config(workspace_id: int, user_id: int, body: dict) -> dict:
 
 # --------------------------------------------------------------------------- avaliação
 
-def _extras(workspace_id: int, cfg: dict) -> dict:
+def _extras(workspace_id: int, cfg: dict, last_day) -> dict:
     """Entradas de outros módulos: metas, anomalias recentes, previsão de 30 dias e redistribuição."""
     from services import goals_service, ml_service, recommendation_service
     spec = FilterSpec()
@@ -134,12 +134,19 @@ def _extras(workspace_id: int, cfg: dict) -> dict:
     try:
         an = ml_service.anomalies(workspace_id, spec)
         if an.get("status") == "ok" and an.get("alerts"):
-            last = max(a["period"]["end"] for a in an["alerts"])
-            cutoff = (datetime.fromisoformat(last) - timedelta(days=14)).date().isoformat()
+            # "Recente" conta do último dia dos dados, não da última anomalia: sem isso, uma anomalia de
+            # meses atrás continuaria aberta só por ser a mais nova.
+            cutoff = (last_day - timedelta(days=14)).date().isoformat()
             recent = [a for a in an["alerts"] if a["is_negative"] and a["period"]["end"] >= cutoff]
             out["anomalies"] = sorted(recent, key=lambda a: -abs(a["z"] or 0))[:10]
     except Exception:
         log.exception("Anomalias indisponíveis para alertas")
+    if cfg.get("fatigue", {}).get("enabled", True):
+        try:
+            from machine_learning.trend_detection import by_scope
+            out["fatigue"] = by_scope(ml_service.fatigue(workspace_id, spec).get("items", []))
+        except Exception:
+            log.exception("Desgaste indisponível para alertas")
     if cfg.get("future_risk", {}).get("enabled", True):
         try:
             out["forecast"] = ml_service.forecast_daily(workspace_id, spec, 30)
@@ -148,7 +155,7 @@ def _extras(workspace_id: int, cfg: dict) -> dict:
     if cfg.get("budget_reallocation", {}).get("enabled", True):
         try:
             recs = recommendation_service.insights(workspace_id, spec).get("recommendations", [])
-            out["reallocation"] = [r for r in recs if r.get("id") in ("pause_to_scale", "platform_shift")]
+            out["reallocation"] = [r for r in recs if r.get("id") in ("budget_plan", "pause_to_scale", "platform_shift")]
         except Exception:
             log.exception("Recomendações indisponíveis para alertas")
     return out
@@ -183,7 +190,7 @@ def _refresh_locked(workspace_id: int, force: bool, started) -> dict:
         return {"ran": False, "ran_at": _aware(run.ran_at).isoformat(), "created": 0, "updated": 0, "auto_resolved": 0}
     cfg = config(workspace_id)
     ctx = load_context(workspace_id, FilterSpec())
-    findings, period = eng.evaluate(ctx["frame"], cfg, ctx["currency"], _extras(workspace_id, cfg) if not ctx["frame"].empty else {})
+    findings, period = eng.evaluate(ctx["frame"], cfg, ctx["currency"], _extras(workspace_id, cfg, ctx["frame"]["date"].max()) if not ctx["frame"].empty else {})
     created, updated, new_alerts = 0, 0, []
     now = _now()
     seen = set()

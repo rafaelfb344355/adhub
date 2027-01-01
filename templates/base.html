@@ -13,7 +13,7 @@
   <script src="{{ url_for('static', filename='js/theme-init.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
-<body data-user-id="{{ g.user.id }}" data-role="{{ access.role }}" data-workspace="{{ access.id }}" data-workspace-name="{{ access.workspace.name }}" data-can-import="{{ 'true' if ws_perms['import'] else 'false' }}" data-icons="{{ url_for('static', filename='assets/icons.svg') }}">
+<body data-user-id="{{ g.user.id }}" data-role="{{ access.role }}" data-workspace="{{ access.id }}" data-workspace-name="{{ access.workspace.name }}" data-core="{{ 'true' if core_mode else 'false' }}" data-can-import="{{ 'true' if ws_perms['import'] else 'false' }}" data-icons="{{ url_for('static', filename='assets/icons.svg') }}">
 {% set initials = (g.user.name.split()[0][0] ~ (g.user.name.split()[-1][0] if g.user.name.split()|length > 1 else '')).upper() %}
 <div class="shell" id="shell">
   <aside class="sidebar" id="sidebar" aria-label="Navegação principal">

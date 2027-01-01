@@ -480,8 +480,8 @@ def _add_drop(reasons: dict, reason: str, rows) -> None:
 
 
 def process_file(raw: bytes, filename: str, currency_override: str | None = None,
-                 resolver: Resolver | None = None, ignore_platforms: set[str] | None = None
-                 ) -> tuple[pd.DataFrame, ImportReport]:
+                 resolver: Resolver | None = None, ignore_platforms: set[str] | None = None,
+                 default_currency: str = DEFAULT_CURRENCY) -> tuple[pd.DataFrame, ImportReport]:
     """Executa o pipeline completo. Nunca lança exceção: falhas vão para report.errors."""
     report = ImportReport(filename=filename, file_size=len(raw or b""))
     empty = pd.DataFrame(columns=["date", "platform", *DIMENSIONS, "campaign_name", *METRICS, *DERIVED, "source_row"])
@@ -493,7 +493,7 @@ def process_file(raw: bytes, filename: str, currency_override: str | None = None
             names = {"date": "data", "platform": "plataforma", "ad_spend": "investimento"}
             raise ImportError_("Colunas obrigatórias ausentes: "
                                + ", ".join(f"{c} ({names[c]})" for c in report.missing_required) + ".")
-        df = _standardize(df_raw, mapping, report, currency_override, resolver, ignore_platforms)
+        df = _standardize(df_raw, mapping, report, currency_override, resolver, ignore_platforms, default_currency)
     except ImportError_ as exc:
         report.errors.append(str(exc))
         report.status = "failed"
@@ -530,7 +530,7 @@ def _preview(df: pd.DataFrame) -> list[dict]:
 
 def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
                  currency_override: str | None, resolver: Resolver | None = None,
-                 ignore_platforms: set[str] | None = None) -> pd.DataFrame:
+                 ignore_platforms: set[str] | None = None, default_currency: str = DEFAULT_CURRENCY) -> pd.DataFrame:
     src = df_raw.rename(columns=mapping)
     reasons: dict[str, list[int]] = {}
     rows = src["__row"]
@@ -614,7 +614,7 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
                                "(possível conversão pós-visualização). Mantidas.")
 
     # 6) Moeda: por linha (um arquivo pode misturar moedas; a conversão usa as cotações do workspace)
-    report.currency, report.currency_assumed = _resolve_currency(src, out, valid, rows, reasons, report, currency_override)
+    report.currency, report.currency_assumed = _resolve_currency(src, out, valid, rows, reasons, report, currency_override, default_currency)
     if "currency" in src.columns and not currency_override:
         codes = src["currency"].map(normalize_currency)
         out["currency"] = codes.where(codes.notna(), report.currency)
@@ -642,7 +642,7 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
     return result[ordered].sort_values(["date", "platform"]).reset_index(drop=True)
 
 
-def _resolve_currency(src, out, valid, rows, reasons, report, override):
+def _resolve_currency(src, out, valid, rows, reasons, report, override, default):
     if override:
         code = normalize_currency(override)
         if not code:
@@ -651,13 +651,13 @@ def _resolve_currency(src, out, valid, rows, reasons, report, override):
             report.warnings.append("A moeda escolhida no envio substituiu a coluna de moeda do arquivo.")
         return code, False
     if "currency" not in src.columns:
-        report.warnings.append(f"O arquivo não informa a moeda. Valores tratados como {DEFAULT_CURRENCY} (provisório).")
-        return DEFAULT_CURRENCY, True
+        report.warnings.append(f"O arquivo não informa a moeda. Valores tratados como {default} (provisório).")
+        return default, True
     codes = src["currency"].map(normalize_currency)
     counts = codes[valid].value_counts()
     if counts.empty:
-        report.warnings.append(f"Coluna de moeda sem valores válidos. Valores tratados como {DEFAULT_CURRENCY} (provisório).")
-        return DEFAULT_CURRENCY, True
+        report.warnings.append(f"Coluna de moeda sem valores válidos. Valores tratados como {default} (provisório).")
+        return default, True
     main = counts.index[0]
     report.currencies = {str(k): int(v) for k, v in counts.items()}
     if len(counts) > 1:

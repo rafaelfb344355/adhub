@@ -28,7 +28,7 @@ from email.message import EmailMessage
 from email.utils import make_msgid
 from html import escape
 
-from flask import current_app, request
+from flask import current_app, has_request_context, request
 
 from logging_config import mask_email
 from security.secrets import get_secret
@@ -60,7 +60,8 @@ def base_url() -> str:
     configured = current_app.config.get("APP_BASE_URL")
     if configured:
         return configured.rstrip("/")
-    return request.url_root.rstrip("/")
+    # Comandos de terminal (ex.: seed-demo no deploy) não têm requisição: o link sai relativo.
+    return request.url_root.rstrip("/") if has_request_context() else ""
 
 
 def provider_status() -> dict:
