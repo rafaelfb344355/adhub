@@ -875,3 +875,4 @@ td.neg { color: var(--danger); }
 :root[data-theme="light"] #theme-btn .theme-icon-sun { display: inline-block; }
 :root[data-theme="light"] #theme-btn .theme-icon-moon { display: none; }
 #notif-settings select { min-width: 150px; }
+.header-filters .select-sm { max-width: 180px; padding-right: 30px; }

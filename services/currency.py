@@ -7,7 +7,7 @@ Regras:
 - linhas em moeda sem cotação ficam fora dos totais, com aviso;
 - sem nenhuma linha conversível (ex.: tudo em USD, principal BRL e nenhuma cotação),
   mostra a moeda com mais investimento, sem converter, e avisa como converter.
-Investimento e receita são convertidos; contagens (cliques, conversões...) não mudam.
+Investimento, receita e custos são convertidos; contagens (cliques, conversões...) não mudam.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import pandas as pd
 from database.repositories import RateRepository, WorkspaceRepository
 from services import metrics
 
-MONEY = ("ad_spend", "revenue")
+MONEY = ("ad_spend", "revenue", "cogs", "other_costs")
 SUPPORTED = ("BRL", "USD", "EUR", "GBP", "ARS", "CLP", "COP", "MXN", "CAD", "AUD", "INR", "AED")
 
 
@@ -64,7 +64,7 @@ def convert(df: pd.DataFrame, workspace_id: int) -> tuple[pd.DataFrame, str, boo
         values = np.array([v for _, v in table])
         idx = np.searchsorted(starts, out.loc[mask, "date"].to_numpy(dtype="datetime64[ns]"), side="right") - 1
         factor = values[np.clip(idx, 0, len(values) - 1)]
-        for col in MONEY:
+        for col in (c for c in MONEY if c in out):
             out.loc[mask, col] = out.loc[mask, col] * factor
         out.loc[mask, "currency"] = base
         last_date, last_rate = table[-1]

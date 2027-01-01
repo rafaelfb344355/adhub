@@ -21,6 +21,7 @@ from database.connection import get_session
 from database.models import Alert, AlertRule, AlertRun
 from database.repositories import ModelResultRepository
 from services import alert_engine as eng
+from services import metrics
 from services.dashboard_service import load_context
 from services.filters import FilterSpec
 
@@ -242,8 +243,9 @@ def _refresh_locked(workspace_id: int, force: bool, started) -> dict:
 
 def _fill(a: Alert, f: eng.Finding, period: dict, currency: str) -> None:
     a.title, a.entity_type, a.entity, a.metric = f.title[:200], f.entity_type, f.entity[:255], f.metric
-    a.current_value, a.reference_value, a.reference_label = f.current, f.reference, f.reference_label
-    a.impact, a.impact_text, a.currency = f.impact, f.impact_text, currency
+    # clean: o PostgreSQL recusa tipos do NumPy (np.float64), que o SQLite aceita
+    a.current_value, a.reference_value, a.reference_label = metrics.clean(f.current), metrics.clean(f.reference), f.reference_label
+    a.impact, a.impact_text, a.currency = metrics.clean(f.impact), f.impact_text, currency
     a.priority, a.confidence, a.recommendation, a.evidence = f.priority, f.confidence, f.recommendation, f.evidence
     a.period_start, a.period_end = period.get("start"), period.get("end")
 

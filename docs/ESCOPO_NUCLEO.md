@@ -19,7 +19,8 @@ relatórios, calcula os indicadores do mesmo jeito para todos e aponta o que mer
 | 6 | Perguntar em linguagem natural | Agente AdHub AI | RF06: respostas só com números do contexto, verificados |
 
 Requisitos não funcionais do núcleo: senha com hash e sessão segura (RNF01), dados isolados por
-workspace (RNF02), resposta das telas em até 3 s com a base de demonstração (RNF03, a medir),
+workspace (RNF02), resposta das telas em até 3 s com a base de demonstração (RNF03; numa simulação com 0,1 CPU as telas
+prontas no cache levaram até 1 s e o agente cerca de 6 s, então o agente não cumpre o requisito no plano grátis),
 funcionar sem chave de IA paga (RNF04).
 
 ## Recursos adicionais (existem, mas não são o foco da defesa)
@@ -42,7 +43,8 @@ testados; na apresentação, entram só se a banca perguntar. Com `CORE_MODE=tru
 4. **(2 min) Problemas detectados:** filtrar a plataforma Meta Ads; o card Anomalias desce para as campanhas e mostra
    o pixel quebrado da Prospecção - Cozinha (semana de 11 a 17/08). Na tela Alertas, a queda de dezembro
    vem com o aviso de que a janela anterior inclui a Black Friday.
-5. **(2 min) Classificação:** "Vídeo - Organizadores" em Pausar, com os fatores; "Shopping - Utilidades" em Otimizar.
+5. **(2 min) Classificação:** "Vídeo - Organizadores" em Pausar, com os fatores e a confiança de 61% (caso de borda); "Shopping - Utilidades"
+   em Otimizar. Nos Alertas, as duas aparecem como "vem perdendo força"; na Visão geral, mostrar o Plano de verba.
 6. **(1 min) Agente:** "Como foi o ROAS em agosto em relação a julho?" e mostrar a verificação dos números.
 7. **(1 min) Validação:** resultados das entrevistas e do teste de usabilidade (nota SUS).
 

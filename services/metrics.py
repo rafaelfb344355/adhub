@@ -62,15 +62,26 @@ def group(df: pd.DataFrame, by: str | list[str]) -> list[dict]:
     by = [by] if isinstance(by, str) else by
     if df.empty:
         return []
-    rows = []
     total_spend = df["ad_spend"].sum(min_count=1)
-    for key, part in df.groupby(by, sort=True, dropna=False):
-        key = key if isinstance(key, tuple) else (key,)
-        agg = aggregate(part)
+    # Mesmas contas de aggregate(), de uma vez para todos os grupos: com centenas de campanhas,
+    # chamar aggregate() por grupo levava segundos.
+    parts = {c: df[c] for c in BASE if c in df}
+    for name, (num, den, _) in RATIOS.items():
+        both = df[num].notna() & df[den].notna()
+        parts[f"{name}_num"], parts[f"{name}_den"] = df[num].where(both), df[den].where(both)
+    grouped = pd.DataFrame(parts).astype(float).groupby([df[c] for c in by], sort=True, dropna=False)
+    sums, sizes = grouped.sum(min_count=1), grouped.size()
+    rows = []
+    for key, size, r in zip(sums.index, sizes, sums.to_dict("records")):
+        agg = {c: clean(r[c]) if c in r else None for c in BASE}
+        for name, (_, _, scale) in RATIOS.items():
+            n, d = r[f"{name}_num"], r[f"{name}_den"]
+            agg[name] = clean(n / d * scale) if d > 0 else None
+        agg["rows"] = int(size)
         agg["spend_share"] = clean(agg["ad_spend"] / total_spend * 100) if agg["ad_spend"] is not None and total_spend else None
         # Métricas que o grupo não informa (ex.: cliques numa plataforma de áudio): "não disponível", não zero.
         agg["unavailable"] = [c for c in BASE if agg[c] is None]
-        rows.append({**dict(zip(by, key)), **agg})
+        rows.append({**dict(zip(by, key if isinstance(key, tuple) else (key,))), **agg})
     return rows
 
 

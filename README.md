@@ -25,7 +25,8 @@ próprias colunas e métricas, e a decisão de onde cortar ou aumentar verba aca
 2. **Calcula os indicadores** (ROAS, CPA, ACoS, lucro) como razão das somas, sem misturar moedas.
 3. **Avisa o que mudou**, com evidência, impacto estimado e ação sugerida.
 4. **Classifica cada campanha** em Escalar, Manter, Otimizar ou Pausar, mostrando os fatores da decisão.
-5. **Responde perguntas** em português. Os números citados pela IA são conferidos com os dados; sem chave de IA, o agente responde por regras.
+5. **Sugere como dividir a mesma verba** entre as campanhas, com a faixa de incerteza do ganho.
+6. **Responde perguntas** em português. Os números citados pela IA são conferidos com os dados; sem chave de IA, o agente responde por regras.
 
 ![Tela de alertas, com o aviso de que parte da queda de receita é sazonal](docs/imagens/alertas.png)
 
@@ -34,22 +35,27 @@ próprias colunas e métricas, e a decisão de onde cortar ou aumentar verba aca
 A base de demonstração tem três problemas plantados de propósito, para medir o acerto. Você pode repetir a medição com
 `python scripts/avaliar_gabarito.py`.
 
-| Problema plantado | Alerta de anomalia | Classificação da campanha |
-| --- | --- | --- |
-| Pixel de conversão quebrado por uma semana | Encontrado, na semana certa | Pausar |
-| Clique 60% mais caro no Google Shopping | Encontrado | Otimizar (esperado) |
-| Criativo cansado no TikTok, com queda gradual | **Não encontrado** | Pausar (esperado) |
+| Problema plantado | Alerta de anomalia | Alerta de desgaste | Classificação da campanha |
+| --- | --- | --- | --- |
+| Pixel de conversão quebrado por uma semana | Encontrado, na semana certa | Não se aplica | Pausar |
+| Clique 60% mais caro no Google Shopping | Encontrado | Encontrado | Otimizar (esperado) |
+| Criativo cansado no TikTok, com queda gradual | Não encontrado | Encontrado, com início na data certa | Pausar (esperado) |
 
-O terceiro caso é um limite conhecido: o detector compara com as oito semanas anteriores, então uma queda lenta não
-aparece como anomalia. A base é sintética e não substitui a validação com usuários, que é a próxima etapa
-([plano](docs/PLANO_DE_VALIDACAO.md)). Detalhes no [gabarito](sample_data/GABARITO_DEMO.md).
+Os modelos também foram medidos em 100 lojas simuladas, sempre contra uma alternativa simples:
+
+- **Desgaste de campanha:** achou 99% das quedas graduais, com atraso mediano de 8 semanas. Num cenário com oscilação persistente ele dá muito mais alarme falso.
+- **Plano de verba:** com a mesma verba, 6,6% de margem a mais, contra 6,4% de quem só segue o ROAS médio. A vantagem é pequena.
+- **Confiança da classificação:** das campanhas com 90% ou mais, 97% mantiveram a classe em outros dados.
+
+Tudo isso é em dados sintéticos e não substitui a validação com usuários, que é a próxima etapa
+([plano](docs/PLANO_DE_VALIDACAO.md)). Método, tabelas completas e limites em [Modelos](docs/MODELOS.md).
 
 ## Como foi construído
 
 | Camada | Tecnologia | Onde olhar |
 | --- | --- | --- |
 | Aplicação web | Python 3.13, Flask, SQLAlchemy, Alembic | `routes/`, `services/`, `database/` |
-| Análise e modelos | pandas, scikit-learn, statsmodels | `services/metrics.py`, `machine_learning/` |
+| Análise e modelos | pandas, scikit-learn, scipy, statsmodels | `services/metrics.py`, `machine_learning/` |
 | Agente | Qualquer provedor compatível com a API da OpenAI, ou regras | `ai/` |
 | Interface | HTML, CSS e JavaScript, com Chart.js | `templates/`, `static/` |
 | Banco | SQLite ou PostgreSQL com Row-Level Security | `database/rls.py` |
@@ -76,6 +82,7 @@ chave de IA nem de banco instalado. Para rodar os testes: `python -m pytest -q`.
 ## Documentação
 
 - [Guia técnico](docs/GUIA_TECNICO.md): instalação completa, importação, modelos, segurança, agente e publicação
+- [Modelos: método, resultados e limites](docs/MODELOS.md)
 - [Escopo e roteiro da demonstração](docs/ESCOPO_NUCLEO.md)
 - [Relatório técnico](docs/RELATORIO_FINAL.md) e [melhorias da versão 4](docs/MELHORIAS_V4.md)
 - [Privacidade e LGPD](docs/LGPD.md)

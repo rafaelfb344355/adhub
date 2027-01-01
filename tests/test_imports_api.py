@@ -38,7 +38,7 @@ def test_upload_sample_returns_report(admin, app, tmp_path):
     body = r.get_json()
     rep = body["report"]
     assert body["rows_imported"] == 1800 and rep["status"] == "success" and rep["rows_dropped"] == 0
-    assert body["currency"] == "USD" and body["currency_assumed"] is True
+    assert body["currency"] == "BRL" and body["currency_assumed"] is True
     assert {c["target"] for c in rep["columns_identified"]} >= {"date", "platform", "ad_spend", "revenue"}
     stored = list((tmp_path / "uploads").rglob("*.csv"))
     assert len(stored) == 1 and stored[0].parent.name.startswith("ws-")
@@ -274,7 +274,7 @@ def test_demo_data_is_flagged(admin):
 
 
 def test_mixed_currencies_never_summed(admin):
-    upload(admin, SAMPLE.read_bytes(), SAMPLE.name)  # USD (assumido), gasto grande
+    upload(admin, SAMPLE.read_bytes(), SAMPLE.name, currency="USD")  # gasto grande
     upload(admin, b"date,platform,ad_spend,revenue\n2024-05-01,Google,10,50\n", "brl.csv", currency="BRL")
     ov = admin.get("/api/dashboard/overview").get_json()
     # Sem cotação, só a moeda principal do workspace (BRL) entra; o USD fica fora, com aviso

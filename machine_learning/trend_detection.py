@@ -38,7 +38,7 @@ MIN_CONVERSIONS = 10
 METRICS = {
     # métrica: (rótulo, sentido ruim, causa provável, ação)
     "ctr": ("CTR", -1, "criativo cansado ou público saturado",
-            "Troque o criativo e renove o público antes de mexer no orçamento."),
+            "Troque o criativo e renove o público; não aumente a verba até o CTR voltar a subir."),
     "conv_rate": ("Taxa de conversão", -1, "página, oferta, estoque ou rastreamento",
                   "Confira a página de destino, o preço, o estoque e o rastreamento de conversões."),
     "cpc": ("CPC", 1, "mais concorrência no leilão",

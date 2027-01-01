@@ -146,7 +146,7 @@ def test_fallback_answers_suggested_questions_with_verified_numbers(loaded, app)
     for q in fallback.SUGGESTIONS:
         a = fallback.answer(ctx, q)
         chk = guardrails.check(a, index=idx)
-        assert chk["ok"] and (chk["cited"] > 0 or "Nenhuma meta" in a), (q, chk["unsupported"])   # sem metas: sem números
+        assert chk["ok"] and (chk["cited"] > 0 or a.startswith(("Nenhuma meta", "Nenhuma campanha mostra piora"))), (q, chk["unsupported"])
     assert "dez/24" in fallback.answer(ctx, "Por que o ROAS caiu em dezembro?")
     assert fallback.answer(ctx, "Qual plataforma apresenta o melhor retorno?").startswith("**TikTok Ads**")
 

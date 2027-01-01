@@ -168,7 +168,7 @@ def loaded(client):
 def test_ml_endpoints_and_cache(loaded):
     for path in ("forecast", "anomalies", "classification", "clusters", "clusters?entity=country_industry"):
         first = loaded.get(f"/api/ml/{path}").get_json()
-        assert first["status"] == "ok" and first["cached"] is False and first["meta"]["currency"] == "USD"
+        assert first["status"] == "ok" and first["cached"] is False and first["meta"]["currency"] == "BRL"
         assert loaded.get(f"/api/ml/{path}").get_json()["cached"] is True
 
 

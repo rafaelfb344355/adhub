@@ -20,6 +20,7 @@ import pandas as pd  # noqa: E402
 
 from machine_learning.anomaly_detection import detect  # noqa: E402
 from machine_learning.classification import classify  # noqa: E402
+from machine_learning.trend_detection import by_scope, detect as detect_fatigue  # noqa: E402
 from services.data_processing import process_file  # noqa: E402
 
 # (evento, campanha, métricas que denunciam o evento, início, fim, classe esperada na classificação)
@@ -41,20 +42,24 @@ def main() -> None:
 
     anomalies = detect(df, by="campaign_name")
     negatives = [a for a in anomalies["alerts"] if a["is_negative"]]
+    fatigue = {i["scope"]: i for i in by_scope(detect_fatigue(df)["items"])}
     labels = {r["campaign"]: r["class"] for r in classify(df, "campaign")["rows"]}
 
-    print("| Evento plantado | Campanha | Anomalia negativa detectada? | Classe esperada | Classe obtida |")
-    print("| --- | --- | --- | --- | --- |")
-    hits = 0
+    print("| Evento plantado | Campanha | Anomalia negativa detectada? | Desgaste detectado? | Classe esperada | Classe obtida |")
+    print("| --- | --- | --- | --- | --- | --- |")
+    hits = either = 0
     for name, campaign, metrics, start, end, expected in EVENTS:
         found = [a for a in negatives if a["scope"] == campaign and a["metric"] in metrics and overlaps(a, start, end)]
+        worn = fatigue.get(campaign)
         hits += bool(found)
+        either += bool(found or worn)
+        worn_text = f"{worn['metric_label']}, início estimado em {worn['since']}, aviso em {worn['detected']}" if worn else "não"
         detail = ", ".join(sorted({f"{a['metric_label']} ({a['period']['label']})" for a in found})[:2]) or "não"
-        print(f"| {name} | {campaign} | {detail} | {expected or '-'} | {labels.get(campaign, '-')} |")
+        print(f"| {name} | {campaign} | {detail} | {worn_text} | {expected or '-'} | {labels.get(campaign, '-')} |")
 
     seasonal = sum(1 for a in anomalies["alerts"] if a.get("calendar_event"))
     print()
-    print(f"Detector ({anomalies['granularity']}): {hits} de {len(EVENTS)} eventos plantados encontrados; "
+    print(f"Detector ({anomalies['granularity']}): {hits} de {len(EVENTS)} eventos plantados encontrados (com o modelo de desgaste: {either} de {len(EVENTS)}); "
           f"{anomalies['counts']['total']} alertas no total, {anomalies['counts']['negative']} negativos, "
           f"{seasonal} marcados como datas sazonais do varejo.")
 

@@ -13,7 +13,7 @@ def _usd_total(client):
 
 def test_without_rates_shows_data_currency_and_suggests_rate(client):
     login(client)
-    upload(client, SAMPLE.read_bytes(), SAMPLE.name)                    # só USD, principal BRL
+    upload(client, SAMPLE.read_bytes(), SAMPLE.name, currency="USD")                    # só USD, principal BRL
     ov = client.get("/api/dashboard/overview").get_json()
     assert ov["meta"]["currency"] == "USD" and ov["kpis"]["rows"] == 1800
     assert any("Cadastre uma cotação USD → BRL" in n for n in ov["meta"]["notes"])
@@ -21,7 +21,7 @@ def test_without_rates_shows_data_currency_and_suggests_rate(client):
 
 def test_rate_converts_money_but_not_counts(client):
     login(client)
-    upload(client, SAMPLE.read_bytes(), SAMPLE.name)
+    upload(client, SAMPLE.read_bytes(), SAMPLE.name, currency="USD")
     usd = client.get("/api/dashboard/overview").get_json()["kpis"]
     r = json_req(client, "POST", "/api/workspaces/current/rates", {"currency": "USD", "rate": "5,0", "valid_from": "2024-01-01"})
     assert r.status_code == 201
@@ -35,7 +35,7 @@ def test_rate_converts_money_but_not_counts(client):
 
 def test_rate_changes_invalidate_ml_cache(client):
     login(client)
-    upload(client, SAMPLE.read_bytes(), SAMPLE.name)
+    upload(client, SAMPLE.read_bytes(), SAMPLE.name, currency="USD")
     a = client.get("/api/ml/forecast").get_json()
     json_req(client, "POST", "/api/workspaces/current/rates", {"currency": "USD", "rate": 5, "valid_from": "2024-01-01"})
     b = client.get("/api/ml/forecast").get_json()

@@ -108,7 +108,7 @@ def cluster(df: pd.DataFrame, key: str) -> dict:
             seen[g["name"]] = seen.get(g["name"], 0) + 1
             if seen[g["name"]] > 1:
                 g["name"] += f" ({seen[g['name']]})"
-        g["summary"] = (f"{g['size']} itens, {pt(g['spend_share'], 0)}% do investimento, "
+        g["summary"] = (f"{g['size']} {'item' if g['size'] == 1 else 'itens'}, {pt(g['spend_share'], 0)}% do investimento, "
                         f"ROAS {pt(g['roas'], 2)}x" + (f"; {', '.join(g['traits'])}" if g["traits"] else ""))
 
     points = usable.assign(cluster=usable["cluster"].map(remap)).sort_values("ad_spend", ascending=False)

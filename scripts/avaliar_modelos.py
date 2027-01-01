@@ -4,7 +4,7 @@ Em dados reais não se sabe qual campanha "de fato" estava em desgaste nem quant
 traria. Por isso cada modelo é testado em lojas simuladas com o mesmo calendário de varejo da base de
 demonstração, sempre contra alternativas simples.
 
-  1. Desgaste:       recall, atraso até o aviso e alarmes falsos em lojas sem problema.
+  1. Desgaste:       recall, atraso até o aviso e alarmes falsos, contra a regra "caiu 30% em 4 semanas".
   2. Verba:          ganho real da recomendação contra a regra antiga, ROAS médio e o ótimo teórico.
   3. Classificação:  a confiança informada corresponde à estabilidade da classe?
   4. Risco futuro:   um classificador supervisionado bate as referências simples? (experimento)
@@ -82,31 +82,41 @@ def shop(rng, *, fade=None, beta=None, budget_sd=0.0, drift_sd=0.0, phi=0.0):
     return df, expected
 
 
+def simple_rule(df: pd.DataFrame) -> set[tuple]:
+    """Alternativa simples ao modelo de desgaste: CTR ou conversão das últimas 4 semanas 30% abaixo das 4 anteriores."""
+    end = df["date"].max()
+    ago = (end - df["date"]).dt.days
+    four = lambda lo: df[(ago >= lo) & (ago < lo + 28)].groupby("campaign")[["clicks", "impressions", "conversions"]].sum()
+    now, before = four(0), four(28)
+    ratio = lambda a, b: (now[a] / now[b]) / (before[a] / before[b]) - 1
+    return {(c, m) for m, v in (("ctr", ratio("clicks", "impressions")), ("conv_rate", ratio("conversions", "clicks")))
+            for c in v.index[v <= -td.MIN_CHANGE]}
+
+
 def eval_trend(n: int) -> dict:
+    """Recall e atraso com um desgaste plantado; alarmes falsos em lojas sem problema, verificadas a cada 4 semanas."""
+    model = lambda df: {(i["scope"], i["metric"]) for i in td.detect(df)["items"]}
     out = {}
     for label, kw in (("ruído independente", {}), ("oscilação persistente (estresse)", {"drift_sd": .12, "phi": .6})):
         rng = np.random.default_rng(101)
-        false_shops = false_items = hits = 0
-        delays = []
+        res = {k: {"fim": 0, "ano": 0, "atrasos": []} for k in ("modelo", "regra_simples")}
         for _ in range(n):
             clean, _ = shop(rng, **kw)
-            items = td.detect(clean)["items"]
-            false_shops += bool(items)
-            false_items += len(items)
-            # desgaste plantado: só em campanhas com volume, início entre abril e agosto, 30 a 90 dias até cair 40 a 65%
+            # desgaste plantado: só em campanhas com volume, início entre abril e agosto, 30 a 90 dias até cair 35 a 65%
             c, start = int(rng.choice([1, 2, 4, 5, 6, 7, 8])), int(rng.integers(100, 240))
-            bad, _ = shop(rng, fade=(c, start, int(rng.integers(30, 90)), float(rng.uniform(.35, .6))), **kw)
-            for week in range(2, 17):
-                day = start + 7 * week
-                if day >= len(DAYS):
-                    break
-                got = td.detect(bad[bad["date"] <= DAYS[day]])["items"]
-                if any(i["scope"] == NAMES[c] and i["metric"] in ("ctr", "conv_rate") for i in got):
-                    hits += 1
-                    delays.append(week)
-                    break
-        out[label] = {"lojas": n, "recall": hits / n, "atraso_mediano_semanas": float(np.median(delays)) if delays else None,
-                      "lojas_com_alarme_falso": false_shops / n, "alarmes_falsos_por_loja": false_items / n}
+            bad, _ = shop(rng, fade=(c, start, int(rng.integers(30, 90)), float(rng.uniform(.35, .65))), **kw)
+            for name, detect in (("modelo", model), ("regra_simples", simple_rule)):
+                checks = [bool(detect(clean[clean["date"] <= DAYS[d]])) for d in range(len(DAYS) - 1, 83, -28)]
+                res[name]["fim"] += checks[0]
+                res[name]["ano"] += any(checks)
+                for week in range(2, 17):
+                    got = detect(bad[bad["date"] <= DAYS[start + 7 * week]])
+                    if got & {(NAMES[c], "ctr"), (NAMES[c], "conv_rate")}:
+                        res[name]["atrasos"].append(week)
+                        break
+        out[label] = {"lojas": n} | {name: {
+            "recall_16_semanas": len(v["atrasos"]) / n, "atraso_mediano_semanas": float(np.median(v["atrasos"])) if v["atrasos"] else None,
+            "lojas_com_alarme_falso_no_fim_do_ano": v["fim"] / n, "lojas_com_alarme_falso_em_algum_mes": v["ano"] / n} for name, v in res.items()}
     return out
 
 
@@ -150,11 +160,15 @@ def eval_budget(n: int) -> dict:
             old[best] += moved * spend[best] / spend[best].sum()
             gains["regra_antiga"].append(true_gain(old))
             gains["otimo_teorico"].append(true_gain(bo.allocate(spend, value, beta)))
+        # diferença loja a loja contra o ROAS médio, com intervalo de 95% por bootstrap
+        diff = np.array(gains["recomendador"]) - np.array(gains["roas_medio"])
+        boot = np.random.default_rng(0).choice(diff, (5000, n)).mean(axis=1)
         out[label] = {"lojas": n, "recomendou_em": recommended / n,
                       "ganho_margem_pct": {k: {"media": float(np.mean(v)), "pior_10pct": float(np.percentile(v, 10))} for k, v in gains.items()},
                       "erro_medio_elasticidade": float(np.mean(errors)), "erro_absoluto_elasticidade": float(np.mean(np.abs(errors))),
-                      "erro_absoluto_supondo_0.7": None, "cobertura_faixa_80": float(np.mean(cover)) if cover else None}
-        out[label].pop("erro_absoluto_supondo_0.7")
+                      "vantagem_sobre_roas_medio_pp": {"media": float(diff.mean()), "ic95": [float(x) for x in np.percentile(boot, [2.5, 97.5])],
+                                                       "melhor_em": float((diff > 0).mean())},
+                      "cobertura_faixa_80": float(np.mean(cover)) if cover else None}
     return out
 
 

@@ -18,6 +18,7 @@
 | Ferramenta | Para quê | Em quais partes |
 | --- | --- | --- |
 | Claude (Claude Code) | Ajustes de publicação, desempenho da demonstração e documentação | `render.yaml`, `scripts/render_*.sh`, `.github/workflows/`, `site/`, `app.py`, `README.md`, `docs/` |
+| Claude (Claude Code) | Três modelos (desgaste, plano de verba e confiança da classe), medições em lojas simuladas, revisão e correção do código, testes e botão de visitante (dezembro de 2026 e janeiro de 2027) | `machine_learning/`, `services/`, `ai/`, `scripts/avaliar_modelos.py`, `tests/`, `docs/MODELOS.md` |
 | Claude (Claude Code) | **[Rafael: para que a equipe usou na versão 4? Ex.: primeira versão do código, revisão, testes]** | **[Rafael: em quais módulos?]** |
 | Provedor de LLM no agente AdHub AI | Redigir respostas a partir de números já calculados | `ai/` (com o app em uso, não na escrita do código) |
 | **[Rafael: usou outra ferramenta de IA? Se não, apague esta linha]** | | |

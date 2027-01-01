@@ -1,0 +1,146 @@
+{
+  "desgaste": {
+    "ruído independente": {
+      "lojas": 100,
+      "modelo": {
+        "recall_16_semanas": 0.99,
+        "atraso_mediano_semanas": 8.0,
+        "lojas_com_alarme_falso_no_fim_do_ano": 0.0,
+        "lojas_com_alarme_falso_em_algum_mes": 0.09
+      },
+      "regra_simples": {
+        "recall_16_semanas": 0.86,
+        "atraso_mediano_semanas": 7.0,
+        "lojas_com_alarme_falso_no_fim_do_ano": 0.23,
+        "lojas_com_alarme_falso_em_algum_mes": 0.9
+      }
+    },
+    "oscilação persistente (estresse)": {
+      "lojas": 100,
+      "modelo": {
+        "recall_16_semanas": 0.94,
+        "atraso_mediano_semanas": 7.0,
+        "lojas_com_alarme_falso_no_fim_do_ano": 0.25,
+        "lojas_com_alarme_falso_em_algum_mes": 0.81
+      },
+      "regra_simples": {
+        "recall_16_semanas": 0.91,
+        "atraso_mediano_semanas": 6.0,
+        "lojas_com_alarme_falso_no_fim_do_ano": 0.53,
+        "lojas_com_alarme_falso_em_algum_mes": 0.98
+      }
+    }
+  },
+  "verba": {
+    "orçamento quase fixo": {
+      "lojas": 100,
+      "recomendou_em": 1.0,
+      "ganho_margem_pct": {
+        "recomendador": {
+          "media": 6.5912210208665565,
+          "pior_10pct": 5.050244352402997
+        },
+        "roas_medio": {
+          "media": 6.432992992087281,
+          "pior_10pct": 4.894924638950235
+        },
+        "regra_antiga": {
+          "media": 0.6869637226154073,
+          "pior_10pct": 0.4604323482459363
+        },
+        "otimo_teorico": {
+          "media": 6.780457598615654,
+          "pior_10pct": 5.396889881909044
+        }
+      },
+      "erro_medio_elasticidade": 0.0035001661752386546,
+      "erro_absoluto_elasticidade": 0.09450154138370905,
+      "vantagem_sobre_roas_medio_pp": {
+        "media": 0.15822802877927383,
+        "ic95": [
+          0.09319987377124242,
+          0.22654664928551593
+        ],
+        "melhor_em": 0.66
+      },
+      "cobertura_faixa_80": 0.81
+    },
+    "orçamento varia 25%": {
+      "lojas": 100,
+      "recomendou_em": 1.0,
+      "ganho_margem_pct": {
+        "recomendador": {
+          "media": 6.446290380450242,
+          "pior_10pct": 4.4260835322661265
+        },
+        "roas_medio": {
+          "media": 6.26152033227539,
+          "pior_10pct": 4.376047276441897
+        },
+        "regra_antiga": {
+          "media": 0.6720139241948089,
+          "pior_10pct": 0.31183422344934225
+        },
+        "otimo_teorico": {
+          "media": 6.612461774936249,
+          "pior_10pct": 4.801695100082621
+        }
+      },
+      "erro_medio_elasticidade": -0.003500917418105207,
+      "erro_absoluto_elasticidade": 0.07236213339771087,
+      "vantagem_sobre_roas_medio_pp": {
+        "media": 0.18477004817485113,
+        "ic95": [
+          0.10694146925815243,
+          0.2618578712310969
+        ],
+        "melhor_em": 0.71
+      },
+      "cobertura_faixa_80": 0.76
+    }
+  },
+  "confianca": {
+    "campanhas": 1000,
+    "estabilidade_geral": 0.881,
+    "faixas": [
+      {
+        "confianca": "0–50%",
+        "campanhas": 14,
+        "mantiveram_a_classe": 0.42857142857142855
+      },
+      {
+        "confianca": "50–70%",
+        "campanhas": 86,
+        "mantiveram_a_classe": 0.5581395348837209
+      },
+      {
+        "confianca": "70–90%",
+        "campanhas": 136,
+        "mantiveram_a_classe": 0.6544117647058824
+      },
+      {
+        "confianca": "90–100%",
+        "campanhas": 764,
+        "mantiveram_a_classe": 0.9659685863874345
+      }
+    ]
+  },
+  "risco": {
+    "exemplos_teste": 300,
+    "taxa_de_queda": 0.12666666666666668,
+    "modelos": {
+      "logistica": {
+        "auc": 0.7013860988348735,
+        "precisao_media": 0.2447512301646699
+      },
+      "gradient_boosting": {
+        "auc": 0.6547308155885898,
+        "precisao_media": 0.2808206669627437
+      },
+      "queda_recente": {
+        "auc": 0.35857774206508636,
+        "precisao_media": 0.10525225809536691
+      }
+    }
+  }
+}

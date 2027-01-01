@@ -48,7 +48,7 @@ INTEGER_METRICS = ("impressions", "clicks")
 OPTIONAL_TEXT = ("campaign_name", "currency", "product")
 DERIVED = ("ctr", "cpc", "cpa", "roas")
 NOT_INFORMED = "Não informado"
-DEFAULT_CURRENCY = "USD"
+DEFAULT_CURRENCY = "BRL"
 
 # Sinônimos já normalizados (minúsculas, sem acento, separador "_").
 COLUMN_SYNONYMS: dict[str, list[str]] = {

@@ -275,7 +275,7 @@ function renderClasses(body, r) {
     s.class, el("span", { class: "count", text: num(s.count) }))));
   const rows = r.rows.filter((x) => x.class === state.classTab);
   const hasConf = r.rows.some((x) => x.class_confidence != null);
-  body.append(el("div", { class: "card-pad" }, tabs),
+  body.append(...[el("div", { class: "card-pad" }, tabs),
     el("div", { class: "table-scroll" }, el("table", { class: "table" },
       el("thead", {}, el("tr", {}, ["Campanha", "Investimento", "ROAS", "CPA", "Por quê", ...(hasConf ? ["Confiança"] : []), ...(ml.status === "ok" ? ["Modelo"] : [])].map((h, i) => el("th", { class: [1, 2, 3].includes(i) ? "num" : null, text: h })))),
       el("tbody", {}, rows.slice(0, state.classShown).map((x) => el("tr", {},
@@ -290,7 +290,7 @@ function renderClasses(body, r) {
     rows.length > state.classShown ? el("div", { class: "more" }, el("button", { class: "btn btn-secondary btn-sm", type: "button",
       onclick: () => { state.classShown += 20; renderClasses(clear(body), r); } }, `Mostrar mais (${num(rows.length - state.classShown)} restantes)`)) : null,
     r.confidence_method ? el("p", { class: "method-note", text: r.confidence_method }) : null,
-    el("p", { class: "method-note", text: "Pausar usa limites relativos à sua conta. Uma campanha com ROAS acima de 1x pode dar lucro, dependendo da sua margem; confirme antes de pausar." }));
+    el("p", { class: "method-note", text: "Pausar usa limites relativos à sua conta. Uma campanha com ROAS acima de 1x pode dar lucro, dependendo da sua margem; confirme antes de pausar." })].filter(Boolean));
 }
 
 // --------------------------------------------------------------------------- //
