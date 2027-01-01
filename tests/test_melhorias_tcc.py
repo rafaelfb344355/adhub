@@ -139,3 +139,27 @@ def test_seed_demo_warms_alerts_and_model_cache(app, monkeypatch):
     out = app.test_cli_runner().invoke(args=["seed-demo"]).output
     for step in ("alertas", "previsão", "classificação", "anomalias", "recomendações"):
         assert f"Cache pronto: {step}" in out, out
+
+
+def test_render_start_uses_the_database_prepared_at_build(tmp_path):
+    # No plano gratuito, recalcular a demonstração a cada subida deixava o app minutos fora do ar.
+    import os
+    import subprocess
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "scripts" / "render_start.sh"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "flask").write_text("#!/bin/sh\necho RECALCULOU\n")
+    (bin_dir / "flask").chmod(0o755)
+    (tmp_path / "startup.sh").write_text("echo SERVIDOR\n")
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "DEMO_DB": str(tmp_path / "app.db")}
+
+    def start():
+        return subprocess.run(["sh", str(script)], cwd=tmp_path, env=env, capture_output=True, text=True).stdout.split()
+
+    assert start() == ["RECALCULOU", "SERVIDOR"]          # sem a base do build: cria na hora
+    demo = tmp_path / "instance" / "demo"
+    demo.mkdir(parents=True)
+    (demo / "adhub.db").write_bytes(b"pronta")
+    assert start() == ["SERVIDOR"]
+    assert (tmp_path / "app.db").read_bytes() == b"pronta"

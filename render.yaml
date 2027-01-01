@@ -1,6 +1,6 @@
 # Deploy gratuito no Render (https://render.com) a partir deste repositório: New > Blueprint.
-# Plano Free: o serviço dorme após 15 min sem acesso (acorda em ~1 min) e o disco é temporário.
-# Por isso o banco é SQLite em /tmp e a conta de demonstração é recriada a cada subida (flask seed-demo).
+# Plano Free: o serviço dorme após 15 min sem acesso e o disco é temporário. Por isso o banco é SQLite em
+# /tmp, e a base de demonstração é calculada no build e copiada para lá a cada subida.
 # Nenhum dado real deve ser usado nesta hospedagem.
 services:
   - type: web
@@ -8,8 +8,8 @@ services:
     runtime: python
     plan: free
     region: oregon
-    buildCommand: pip install -r requirements.txt
-    startCommand: flask --app app seed-demo; sh startup.sh
+    buildCommand: sh scripts/render_build.sh
+    startCommand: sh scripts/render_start.sh
     # Sem healthCheckPath de propósito: no plano Free (0,1 CPU) uma tela pesada atrasava o /health
     # além de 5 s e o Render reiniciava o app (502). Sem ele, o Render só confere se a porta está aberta.
     envVars:
@@ -34,6 +34,6 @@ services:
       - key: DEMO_EMAIL
         value: demo@adhub.app
       - key: DEMO_PASSWORD
-        sync: false                  # o Render pede o valor no painel na criação; mínimo de 10 caracteres
+        sync: false                  # pedida no painel na criação; mínimo de 10 caracteres. Ao trocar: Save, rebuild, and deploy
       - key: GUNICORN_THREADS
         value: "8"                    # telas disparam várias chamadas ao mesmo tempo
