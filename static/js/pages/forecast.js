@@ -122,5 +122,5 @@ async function load() {
   }
 }
 
-filters.init().then(load);
+filters.init().then(load, (err) => clear(root).append(alertBox("error", "Não foi possível carregar os filtros.", err.message)));
 window.addEventListener("filters:changed", load);
