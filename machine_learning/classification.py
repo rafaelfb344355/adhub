@@ -146,14 +146,14 @@ def _ml(feats: pd.DataFrame, labels: pd.Series) -> dict:
     }
 
 
-def _why_not(r: pd.Series, min_spend: float) -> str:
+def _why_not(r: pd.Series, min_spend: float, cur: str = "") -> str:
     """Motivo, com os números, de uma campanha ter ficado sem classe."""
     missing = [label for col, label in (("roas", "receita"), ("cpa", "conversões"), ("ctr", "cliques ou impressões")) if pd.isna(r[col])]
     if missing:
         return f"sem {' e sem '.join(missing)}"
     reasons = []
     if r["ad_spend"] < min_spend:
-        reasons.append(f"investiu {pt(r['ad_spend'], 0)}, abaixo do mínimo para classificar ({pt(min_spend, 0)}, percentil 10 da conta)")
+        reasons.append(f"investiu {cur}{pt(r['ad_spend'], 0)}, abaixo do mínimo para classificar ({cur}{pt(min_spend, 0)}, percentil 10 da conta)")
     if r["conversions"] < MIN_CONVERSIONS:
         reasons.append(f"teve {pt(r['conversions'], 0)} conversões (mínimo {MIN_CONVERSIONS})")
     return " e ".join(reasons)
@@ -224,7 +224,7 @@ def classify(df: pd.DataFrame, key: str = "campaign") -> dict:
         "rows": rows,
         "classified": int(len(enough)),
         "not_classified": int(len(insufficient)),
-        "not_classified_rows": [{"campaign": str(name), "reason": _why_not(feats.loc[name], spend_p10)}
+        "not_classified_rows": [{"campaign": str(name), "reason": _why_not(feats.loc[name], spend_p10, cur)}
                                 for name in feats.loc[insufficient].sort_values("ad_spend", ascending=False).index],
         "not_classified_reason": (f"Investimento abaixo de {cur}{pt(spend_p10, 2)} (percentil 10) ou menos de "
                                   f"{MIN_CONVERSIONS} conversões, ou sem receita, cliques ou impressões."),
