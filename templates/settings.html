@@ -8,15 +8,16 @@
     <header class="card-head"><div><h2>Perfil</h2><p class="card-sub">{{ g.user.email }}</p></div></header>
     <form method="post" action="{{ url_for('settings.update_profile') }}" novalidate>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="field"><label for="name">Nome</label><input id="name" name="name" value="{{ g.user.name }}" maxlength="120" required></div>
-      <div class="field"><label for="company">Empresa</label><input id="company" name="company" value="{{ g.user.company or '' }}" maxlength="120"></div>
-      <div><button class="btn btn-secondary" type="submit">Salvar perfil</button></div>
+      <div class="field"><label for="name">Nome</label><input id="name" name="name" value="{{ g.user.name }}" maxlength="120" required{{ ' disabled' if is_guest }}></div>
+      <div class="field"><label for="company">Empresa</label><input id="company" name="company" value="{{ g.user.company or '' }}" maxlength="120"{{ ' disabled' if is_guest }}></div>
+      {% if not is_guest %}<div><button class="btn btn-secondary" type="submit">Salvar perfil</button></div>{% endif %}
     </form>
     <dl class="kv">
-      <dt>Workspace atual</dt><dd>{{ access.workspace.name }} ({{ role_labels[access.role] }})</dd>
-      <dt>Último acesso</dt><dd>{{ g.user.last_login_at.strftime('%d/%m/%Y %H:%M') ~ ' UTC' if g.user.last_login_at else '—' }}</dd>
+      <dt>Workspace atual</dt><dd>{{ access.workspace.name }} ({{ access.role_label }})</dd>
+      <dt>Último acesso</dt><dd id="last-login"{% if g.user.last_login_at %} data-utc="{{ g.user.last_login_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}"{% endif %}>{{ g.user.last_login_at.strftime('%d/%m/%Y %H:%M') ~ ' UTC' if g.user.last_login_at else '—' }}</dd>
     </dl>
   </section>
+  {% if not is_guest %}
   <section class="card">
     <header class="card-head"><div><h2>Alterar senha</h2><p class="card-sub">Use pelo menos {{ min_len }} caracteres.</p></div></header>
     <form method="post" action="{{ url_for('settings.change_password') }}" novalidate>
@@ -39,6 +40,7 @@
       <div><button class="btn btn-danger" type="submit">{{ icon('trash-2', 'icon-sm') }} Excluir minha conta</button></div>
     </form>
   </section>
+  {% endif %}
 </div>
 {% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/pages/settings.js') }}"></script>{% endblock %}

@@ -224,6 +224,6 @@ async function loadHistory() {
 }
 
 if (canImport) root.append(uploader());
-else root.append(alertBox("info", "Seu papel não permite importar.", "Você pode consultar o histórico deste workspace."));
+else root.append(alertBox("info", document.body.dataset.guest === "true" ? "O visitante não importa arquivos." : "Seu papel não permite importar.", "Você pode consultar o histórico deste workspace."));
 root.append(reportHost, historyHost);
 loadHistory();

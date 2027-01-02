@@ -45,7 +45,7 @@ function alertCard(a, reload) {
     el("p", { class: "alert-reco" }, icon("lightbulb", "icon-sm"), el("span", { text: a.recommendation })),
     el("footer", { class: "alert-foot" },
       el("span", { class: "dim small", text: a.period.start ? `Período avaliado: ${a.period.start.split("-").reverse().join("/")} a ${a.period.end.split("-").reverse().join("/")}` : "" }),
-      el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: async () => {
+      document.body.dataset.guest === "true" ? null : el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: async () => {
         try {
           await api(`/api/alerts/${a.id}/${a.status === "open" ? "resolve" : "reopen"}`, { method: "POST" });
           toast(a.status === "open" ? "Alerta marcado como resolvido." : "Alerta reaberto."); reload();

@@ -51,7 +51,7 @@ function form(data, extra) {
   const hint = el("span");
   const sync = () => {
     hint.textContent = { roas_min: "Receita ÷ investimento. Ex.: 3,5 = R$ 3,50 por real investido.",
-      cpa_max: `Custo por conversão, em ${data.base_currency}.`, acos_max: "Investimento ÷ vendas, em %. Usado em marketplaces.",
+      cpa_max: `Custo por conversão, em ${data.base_currency}.`, acos_max: "Investimento ÷ vendas, em %. É o inverso do ROAS.",
       budget_monthly: `Investimento máximo no mês, em ${data.base_currency}.`,
       roi_min: "(Receita − investimento) ÷ investimento, em %. Ex.: 200 = a receita é 3x o investimento.",
       cac_max: `Investimento ÷ novos clientes, em ${data.base_currency}. Exige a coluna de novos clientes.` }[metric.value];

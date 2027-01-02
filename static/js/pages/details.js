@@ -21,7 +21,7 @@ let filters;
 let seq = 0;
 let firstLoad = true;
 let state = { g1: pageParam("g", "platform"), g2: pageParam("g2", ""), sort: "ad_spend", dir: -1, shown: PAGE_SIZE, query: "",
-  segTab: "clusters", entity: "campaign", highlight: null, classTab: "Escalar", classShown: 10 };
+  segTab: "classes", entity: "campaign", highlight: null, classTab: "Escalar", classShown: 10 };
 if (!DIMS[state.g1]) state.g1 = "platform";
 if (!DIMS[state.g2] || state.g2 === state.g1) state.g2 = "";
 
@@ -190,7 +190,7 @@ function segHeader() {
   return el("header", { class: "card-head" },
     el("div", {}, el("h2", {}, "Segmentação inteligente"),
       el("p", { class: "card-sub", text: "Grupos de comportamento parecido (K-Means) e recomendação por campanha" })),
-    el("div", { class: "tabs", role: "tablist" }, tab("clusters", "Agrupamentos", "chart-scatter"), tab("classes", "Classificação", "layers")));
+    el("div", { class: "tabs", role: "tablist" }, tab("classes", "Classificação", "layers"), tab("clusters", "Agrupamentos", "chart-scatter")));
 }
 
 let segSeq = 0;

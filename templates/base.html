@@ -13,7 +13,7 @@
   <script src="{{ url_for('static', filename='js/theme-init.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
-<body data-user-id="{{ g.user.id }}" data-role="{{ access.role }}" data-workspace="{{ access.id }}" data-workspace-name="{{ access.workspace.name }}" data-core="{{ 'true' if core_mode else 'false' }}" data-can-import="{{ 'true' if ws_perms['import'] else 'false' }}" data-icons="{{ url_for('static', filename='assets/icons.svg') }}">
+<body data-user-id="{{ g.user.id }}" data-role="{{ access.role }}" data-workspace="{{ access.id }}" data-workspace-name="{{ access.workspace.name }}" data-guest="{{ 'true' if is_guest else 'false' }}" data-core="{{ 'true' if core_mode else 'false' }}" data-can-import="{{ 'true' if ws_perms['import'] else 'false' }}" data-icons="{{ url_for('static', filename='assets/icons.svg') }}">
 {% set initials = (g.user.name.split()[0][0] ~ (g.user.name.split()[-1][0] if g.user.name.split()|length > 1 else '')).upper() %}
 <div class="shell" id="shell">
   <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
@@ -25,7 +25,7 @@
     <div class="ws-switcher">
       <button class="ws-current" id="ws-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="ws-menu" title="Workspace atual: {{ access.workspace.name }}">
         <span class="ws-avatar ws-{{ access.workspace.kind }}" aria-hidden="true">{{ access.workspace.name[:1]|upper }}</span>
-        <span class="ws-meta nav-text"><strong>{{ access.workspace.name }}</strong><span>{{ 'Pessoal' if access.workspace.kind == 'personal' else 'Compartilhado' }} · {{ role_labels[access.role] }}</span></span>
+        <span class="ws-meta nav-text"><strong>{{ access.workspace.name }}</strong><span>{{ 'Pessoal' if access.workspace.kind == 'personal' else 'Compartilhado' }} · {{ access.role_label }}</span></span>
         {{ icon('chevron-down', 'icon-sm nav-text') }}
       </button>
       <div class="ws-menu" id="ws-menu" role="menu" hidden>
@@ -33,13 +33,13 @@
         {% for w, r in user_workspaces %}
         <button class="ws-item {{ 'is-current' if w.id == access.id }}" type="button" role="menuitemradio" aria-checked="{{ 'true' if w.id == access.id else 'false' }}" data-ws="{{ w.id }}">
           <span class="ws-avatar ws-{{ w.kind }}" aria-hidden="true">{{ w.name[:1]|upper }}</span>
-          <span class="ws-meta"><strong>{{ w.name }}</strong><span>{{ 'Pessoal' if w.kind == 'personal' else 'Compartilhado' }} · {{ role_labels[r] }}</span></span>
+          <span class="ws-meta"><strong>{{ w.name }}</strong><span>{{ 'Pessoal' if w.kind == 'personal' else 'Compartilhado' }} · {{ 'Visitante' if is_guest else role_labels[r] }}</span></span>
           {% if w.id == access.id %}{{ icon('circle-check', 'icon-sm ws-check') }}{% endif %}
         </button>
         {% endfor %}
         <div class="ws-menu-foot">
           <a class="ws-link" href="{{ url_for('workspaces.page') }}" role="menuitem">{{ icon('settings', 'icon-sm') }} Gerenciar workspaces{% if pending_invites %} <span class="filter-count">{{ pending_invites }}</span>{% endif %}</a>
-          <a class="ws-link" href="{{ url_for('workspaces.page') }}#novo" role="menuitem">{{ icon('square-pen', 'icon-sm') }} Novo workspace compartilhado</a>
+          {% if not is_guest %}<a class="ws-link" href="{{ url_for('workspaces.page') }}#novo" role="menuitem">{{ icon('square-pen', 'icon-sm') }} Novo workspace compartilhado</a>{% endif %}
         </div>
       </div>
     </div>
@@ -73,6 +73,7 @@
   <div class="scrim" id="scrim" hidden></div>
 
   <div class="main">
+    {% if is_guest %}<p class="guest-bar">{{ icon('eye', 'icon-sm') }}<span>Você está como visitante: veja tudo à vontade. Importar e salvar ficam desativados.</span></p>{% endif %}
     <header class="header">
       <div class="header-row">
         <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Abrir menu">{{ icon('menu') }}</button>

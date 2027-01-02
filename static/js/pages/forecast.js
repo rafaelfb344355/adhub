@@ -1,6 +1,6 @@
 // Previsões diárias (7 a 90 dias) com intervalo, comparação, validação dos modelos e fatores.
 import { api } from "../api.js";
-import { chartCard, METRIC_COLORS, seriesForecastChart } from "../charts.js";
+import { chartCard, dataTable, FORECAST_BAND, METRIC_COLORS, seriesForecastChart } from "../charts.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
 import { date as fmtDate, dateTime, money, moneyCompact, num, pct, roas } from "../format.js";
@@ -31,6 +31,7 @@ function targetCard(key, t, cur) {
       el("p", { class: "dim small", text: t.message || "Indisponível." }));
   }
   const up = t.change_pct > 0;
+  const tone = t.change_pct == null || key === "ad_spend" ? "" : up ? "is-up" : "is-down";   // gastar menos não é bom nem ruim
   return el("article", { class: `card kpi fc-card ${key === target ? "is-selected" : ""}`, role: "button", tabindex: "0",
     "aria-pressed": String(key === target), onclick: () => { target = key; render(last); },
     onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); target = key; render(last); } } },
@@ -38,7 +39,7 @@ function targetCard(key, t, cur) {
       el("span", { class: `badge ${REL[t.reliability] || "badge-muted"}`, title: "Confiabilidade estimada pelo erro do total no backtest" }, `Confiabilidade ${t.reliability}`)),
     el("p", { class: "kpi-value", text: fmtShort(key, t.total, cur) }),
     el("p", { class: "dim small", text: `Faixa de 80%: ${fmtShort(key, t.low, cur)} a ${fmtShort(key, t.high, cur)}` }),
-    el("p", { class: `kpi-delta ${t.change_pct == null ? "" : up ? "is-up" : "is-down"}` },
+    el("p", { class: `kpi-delta ${tone}` },
       t.change_pct == null ? "Sem período anterior comparável" : `${up ? "+" : ""}${pct(t.change_pct, 1)} vs. ${horizon} dias anteriores · ${t.trend}`));
 }
 
@@ -89,8 +90,9 @@ function render(data) {
   if (data.targets[target]?.status !== "ok") target = "ad_spend";
   const t = data.targets[target];
   parts.push(el("div", { class: "grid-4" }, ["revenue", "ad_spend", "conversions", "new_customers"].map((k) => targetCard(k, data.targets[k], cur))));
-  const { card, chartHost } = chartCard({ title: `${t.label}: últimos dias e próximos ${horizon} dias`,
-    subtitle: `Histórico de ${fmtDate(data.first_date)} a ${fmtDate(data.last_date)} · ${t.model_label}`, size: "chart-tall" });
+  const { card, chartHost, tableHost } = chartCard({ title: `${t.label}: últimos dias e próximos ${horizon} dias`,
+    subtitle: `Histórico de ${fmtDate(data.first_date)} a ${fmtDate(data.last_date)} · ${t.model_label}`, size: "chart-tall",
+    legend: [{ label: "Histórico", color: COLORS[target] }, { label: "Previsão (tracejado)", color: COLORS[target], shape: "dash" }, { label: "Faixa de 80%", color: FORECAST_BAND, shape: "band" }] });
   parts.push(card);
   parts.push(derivedCard(data.derived, cur));
   parts.push(el("section", { class: "card" }, el("header", { class: "card-head" }, el("h2", { text: "O que influenciou a previsão" })),
@@ -100,6 +102,11 @@ function render(data) {
   data.notes.forEach((n) => parts.push(el("p", { class: "method-note", text: n })));
   clear(root).append(...parts);
   const hist = data.history.filter((h) => h[target] != null);
+  dataTable(tableHost, [
+    { label: "Dia", value: (r) => fmtDate(r.date) }, { label: "Tipo", value: (r) => (r.low == null ? "Real" : "Previsão") },
+    { label: t.label, numeric: true, value: (r) => fmtVal(target, r.value, cur) },
+    { label: "Faixa de 80%", numeric: true, value: (r) => (r.low == null ? "—" : `${fmtVal(target, r.low, cur)} a ${fmtVal(target, r.high, cur)}`) },
+  ], [...t.daily, ...hist.map((h) => ({ date: h.date, value: h[target] })).reverse()]);
   seriesForecastChart(chartHost, {
     history: { labels: hist.map((h) => h.date), values: hist.map((h) => h[target]) }, future: t.daily,
     color: COLORS[target], label: t.label, yFormat: (v) => fmtShort(target, v, cur), tooltipFormat: (v) => fmtVal(target, v, cur) });

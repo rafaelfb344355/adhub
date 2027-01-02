@@ -72,4 +72,8 @@ async function render() {
     clear(host).append(alertBox("error", "Não foi possível carregar as notificações.", err.message));
   }
 }
-render();
+if (host) render();       // o visitante não tem preferências próprias
+
+// O servidor grava o último acesso em UTC; a tela mostra no fuso do navegador, como as outras datas.
+const lastLogin = document.getElementById("last-login");
+if (lastLogin?.dataset.utc) lastLogin.textContent = dateTime(lastLogin.dataset.utc);

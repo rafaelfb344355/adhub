@@ -6,6 +6,7 @@ from database.repositories import ChatRepository
 from extensions import limiter
 from security.workspaces import workspace_required
 from services.filters import FilterError, FilterSpec
+from services.times import iso_utc
 
 bp = Blueprint("ai_agent", __name__, url_prefix="/api/agent")
 MAX_QUESTION = 1000
@@ -14,7 +15,7 @@ MAX_QUESTION = 1000
 def _msg(m) -> dict:
     return {"id": m.id, "role": m.role, "content": m.content, "provider": m.provider, "filters": m.filters_json,
             "verification": m.verification_json, "notice": m.notice,
-            "created_at": m.created_at.isoformat() if m.created_at else None}
+            "created_at": iso_utc(m.created_at)}
 
 
 def _find_session(session_id: int):
@@ -37,10 +38,10 @@ def sessions():
     page, per_page = page_args(30)
     if g.guest:
         own = [s for s in map(_find_session, reversed(session.get("guest_chats", []))) if s is not None]
-        return jsonify(sessions=[{"id": s.id, "title": s.title, "updated_at": s.updated_at.isoformat()} for s in own],
+        return jsonify(sessions=[{"id": s.id, "title": s.title, "updated_at": iso_utc(s.updated_at)} for s in own],
                        pagination=page_meta(1, per_page, len(own)))
     items = ChatRepository.list_sessions(g.access.id, g.user.id, limit=per_page, offset=(page - 1) * per_page)
-    return jsonify(sessions=[{"id": s.id, "title": s.title, "updated_at": s.updated_at.isoformat()} for s in items],
+    return jsonify(sessions=[{"id": s.id, "title": s.title, "updated_at": iso_utc(s.updated_at)} for s in items],
                    pagination=page_meta(page, per_page, ChatRepository.count_sessions(g.access.id, g.user.id)))
 
 

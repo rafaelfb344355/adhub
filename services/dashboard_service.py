@@ -94,8 +94,8 @@ def _platform_rows(workspace_id: int, df) -> list[dict]:
     return top + [other]
 
 
-def _last_month_comparison(df) -> dict | None:
-    """Sem período explícito: último mês COMPLETO contra o mês anterior."""
+def last_full_months(df):
+    """Linhas do último mês COMPLETO e do mês anterior, com os dois períodos; None se faltar um deles."""
     last = df["date"].max()
     months = df["date"].dt.to_period("M")
     end = last.to_period("M")
@@ -104,9 +104,23 @@ def _last_month_comparison(df) -> dict | None:
     cur, prev = df[months == end], df[months == end - 1]
     if cur.empty or prev.empty:
         return None
-    a, b = metrics.aggregate(cur), metrics.aggregate(prev)
+    return cur, prev, end
+
+
+def month_label(end) -> str:
+    """"dez/25 vs. nov/25"."""
     lab = lambda p: f"{metrics.MONTHS_PT[p.month - 1]}/{str(p.year)[2:]}"
-    return {"kind": "last_month", "label": f"{lab(end)} vs. {lab(end - 1)}",
+    return f"{lab(end)} vs. {lab(end - 1)}"
+
+
+def _last_month_comparison(df) -> dict | None:
+    """Sem período explícito: último mês completo contra o mês anterior."""
+    months = last_full_months(df)
+    if months is None:
+        return None
+    cur, prev, end = months
+    a, b = metrics.aggregate(cur), metrics.aggregate(prev)
+    return {"kind": "last_month", "label": month_label(end),
             "period": {"start": str(end - 1), "end": str(end)},
             "current": {k: a[k] for k in KPI_KEYS}, "values": {k: b[k] for k in KPI_KEYS},
             "change_pct": {k: metrics.pct_change(a[k], b[k]) for k in KPI_KEYS}}
