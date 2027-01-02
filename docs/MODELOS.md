@@ -15,7 +15,8 @@ Usam scikit-learn, scipy e numpy, sem serviço pago.
 ## 1. Desgaste de campanha
 
 O detector de anomalias compara cada semana com as oito anteriores. Se a campanha piora um pouco por semana, a
-referência piora junto e nada dispara. O modelo de desgaste procura a tendência:
+referência piora junto e o aviso demora ou não vem. No gabarito, ele achou a queda do TikTok só pelo CPA, quatro semanas
+depois do início, e não diz desde quando a campanha piora. O modelo de desgaste procura a tendência:
 
 1. calcula CTR, taxa de conversão e CPC por semana e por campanha;
 2. desconta a mediana das outras campanhas na mesma semana, para não confundir sazonalidade com problema;

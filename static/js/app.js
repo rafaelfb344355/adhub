@@ -76,7 +76,7 @@ function renderPop() {
       el("span", { class: `list-icon ${tone}` }, icon(a.kind === "risk" ? "trending-down" : "triangle-alert")),
       el("span", {}, el("p", { text: a.title }), el("small", { text: `${a.kind === "risk" ? "Risco" : "Problema"} · prioridade ${a.priority_label.toLowerCase()}` }))));
   }
-  pop.append(el("a", { class: "popover-item", href: "/alertas" }, el("span"), el("small", { text: openTotal > alerts.length ? `Ver todos os ${openTotal} alertas e oportunidades` : "Abrir a página de alertas" })));
+  pop.append(el("a", { class: "popover-item", href: "/alertas" }, el("span"), el("small", { text: openTotal > alerts.length ? `Ver os ${openTotal} problemas e riscos` : "Abrir a página de alertas" })));
 }
 
 notifBtn?.addEventListener("click", (e) => {

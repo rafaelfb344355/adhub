@@ -271,8 +271,8 @@ def build(workspace_id: int, spec: FilterSpec) -> dict:
 
     df, _ = add_campaign_key(load_context(workspace_id, spec)["frame"])
     df["sobra"] = df["revenue"] - df["cogs"] - df["ad_spend"]      # vazia nas linhas sem custo dos produtos
-    recent, last30 = finance_service._default_window(spec, df)
-    recent = recent if last30 else None
+    # Sem período no filtro, as fichas também mostram os últimos 30 dias dos dados, o recorte do resumo financeiro.
+    recent = None if spec.start and spec.end else df[df["date"] > df["date"].max() - pd.Timedelta(days=30)]
     cls = ml_service.classify(workspace_id, spec)
     ins = recommendation_service.insights(workspace_id, spec)
     clusters = ml_service.clusters(workspace_id, spec)

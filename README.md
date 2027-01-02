@@ -24,7 +24,7 @@ desse problema ainda é uma hipótese da equipe: as entrevistas do [plano de val
 
 1. **Importa a planilha** que cada plataforma já exporta (CSV, XLSX ou JSON, em português ou inglês) e mostra o que foi descartado e por quê.
 2. **Calcula os indicadores** (ROAS, CPA, ACoS, lucro) como razão das somas, sem misturar moedas.
-3. **Avisa o que mudou**, com evidência, impacto estimado e ação sugerida.
+3. **Avisa o que mudou**, com evidência, impacto estimado e ação sugerida. Se as conversões somem e os cliques continuam, avisa que pode ser falha na medição, e não manda cortar a verba.
 4. **Classifica as campanhas com volume suficiente** em Escalar, Manter, Otimizar ou Pausar, mostrando os fatores da decisão. É preciso ter ao menos 8 campanhas.
 5. **Sugere como dividir a mesma verba** entre as campanhas, com a faixa de incerteza do ganho.
 6. **Responde perguntas** em português. Os números citados pela IA são conferidos com os dados; sem chave de IA, o agente responde por regras.
@@ -38,9 +38,12 @@ A base de demonstração tem três problemas plantados de propósito, para medir
 
 | Problema plantado | Alerta de anomalia | Alerta de desgaste | Classificação da campanha |
 | --- | --- | --- | --- |
-| Pixel de conversão quebrado por uma semana | Encontrado, na semana certa | Não se aplica | Pausar |
+| Pixel de conversão quebrado por uma semana | Encontrado, na semana certa | Não se aplica | Pausar (sem classe esperada) |
 | Clique 60% mais caro no Google Shopping | Encontrado | Encontrado | Otimizar (esperado) |
-| Criativo cansado no TikTok, com queda gradual | Não encontrado | Encontrado, com início na data certa | Pausar (esperado) |
+| Criativo cansado no TikTok, com queda gradual | Encontrado pelo CPA, quatro semanas depois do início | Encontrado, com início na data certa | Pausar (esperado) |
+
+O detector original achava 1 dos 3. Esse resultado tem dois limites: a mesma base serviu para corrigir o detector, e dos 22
+alertas negativos por campanha só 8 são de problema plantado. Os outros 14 não correspondem a nenhum.
 
 Os modelos também foram medidos em 100 lojas simuladas, sempre contra uma alternativa simples:
 

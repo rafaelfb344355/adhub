@@ -63,7 +63,7 @@ def page(server):
 
 @pytest.mark.parametrize("path,ready", [
     ("/dashboard", ".ai-card .ai-title"),          # recomendação vinda dos modelos
-    ("/detalhamento?g=country", ".cluster-card"),   # segmentação inteligente renderizada
+    ("/detalhamento?g=country", "th:has-text('Por quê')"),   # a aba Classificação abre primeiro
     ("/comparativo", ".metric-card"),
     ("/importacao", ".dropzone"),
     ("/configuracoes", "form[action$='/configuracoes/senha']"),

@@ -158,6 +158,16 @@ def _recent_anomalies(anom: dict, cur: str, last_day: date) -> list[dict]:
     return out
 
 
+def _seasonal_peaks(anom: dict) -> list[dict]:
+    """Altas de receita ou investimento em datas fortes do varejo, uma linha por data, da mais recente para a mais antiga."""
+    events: dict[str, dict] = {}
+    for a in anom.get("alerts", []):                     # já vêm da mais recente para a mais antiga
+        if a.get("calendar_event"):
+            e = events.setdefault(a["calendar_event"], {"event": a["calendar_event"], "count": 0, "label": a["period"]["label"]})
+            e["count"] += 1
+    return list(events.values())
+
+
 def _ctr_fatigue(cls: dict, cur: str) -> dict | None:
     rows = [r for r in cls.get("rows", []) if r["class"] == "Otimizar" and any("CTR" in f for f in r["factors"])]
     if len(rows) < 3:
@@ -231,6 +241,9 @@ def insights(workspace_id: int, spec: FilterSpec) -> dict:
         "worst_campaigns": rk.get("worst", [])[:3],
         "ranking_rule": rk.get("rule"), "ranking_min_spend": rk.get("min_spend"),
         "anomalies": negative_alerts,
+        "anomaly_seasonal": _seasonal_peaks(anom),
+        # sem histórico o detector não roda: a tela precisa dizer isso, em vez de "nenhuma anomalia"
+        "anomaly_status": anom.get("status"), "anomaly_message": anom.get("message"),
         "anomaly_granularity": anom.get("granularity"),
         "anomaly_total": anom.get("counts", {}).get("total", 0),
     }

@@ -22,6 +22,17 @@ function value(a, v) {
   return num(v, 2);
 }
 
+const br = (iso) => iso.split("-").reverse().join("/");
+const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
+
+// A mesma campanha pode ter vários alertas sobre o mesmo dinheiro: somar os impactos contaria duas vezes.
+function overlapNote(alerts) {
+  const byEntity = {};
+  for (const a of alerts) if (a.entity_type === "campaign" && a.impact != null) byEntity[a.entity] = (byEntity[a.entity] || 0) + 1;
+  const repeated = Object.entries(byEntity).filter(([, n]) => n > 1).map(([name, n]) => `${name} (${n})`);
+  return repeated.length ? alertBox("info", "Os valores se sobrepõem, não some.", `Campanhas com mais de um alerta sobre o mesmo dinheiro: ${repeated.join(", ")}.`) : null;
+}
+
 function alertCard(a, reload) {
   const kindLabel = { problem: "Problema", risk: "Risco (projeção)", opportunity: "Oportunidade" }[a.kind];
   const impactTone = a.impact == null ? "" : a.impact < 0 ? "neg" : "pos";
@@ -37,14 +48,14 @@ function alertCard(a, reload) {
     el("h3", { class: "alert-title", text: a.title }),
     el("div", { class: "alert-metrics" },
       el("div", {}, el("span", { text: "Afetado" }), el("strong", { text: a.entity })),
-      el("div", {}, el("span", { text: "Valor atual" }), el("strong", { text: value(a, a.current_value) })),
-      el("div", {}, el("span", { text: a.reference_label || "Referência" }), el("strong", { text: value(a, a.reference_value) })),
+      el("div", {}, el("span", { text: a.kind === "risk" ? "Previsto (próximos 30 dias)" : "Valor atual" }), el("strong", { text: value(a, a.current_value) })),
+      el("div", {}, el("span", { text: capital(a.reference_label) || "Referência" }), el("strong", { text: value(a, a.reference_value) })),
       el("div", {}, el("span", { text: "Impacto estimado" }), el("strong", { class: impactTone, text: a.impact == null ? "—" : money(a.impact, a.currency) }),
         a.impact_text ? el("small", { text: a.impact_text }) : null)),
     a.evidence ? el("p", { class: "alert-evidence", text: a.evidence }) : null,
     el("p", { class: "alert-reco" }, icon("lightbulb", "icon-sm"), el("span", { text: a.recommendation })),
     el("footer", { class: "alert-foot" },
-      el("span", { class: "dim small", text: a.period.start ? `Período avaliado: ${a.period.start.split("-").reverse().join("/")} a ${a.period.end.split("-").reverse().join("/")}` : "" }),
+      el("span", { class: "dim small", text: a.period.start ? (a.kind === "risk" ? `Previsão feita com os dados até ${br(a.period.end)}` : `Período avaliado: ${br(a.period.start)} a ${br(a.period.end)}`) : "" }),
       document.body.dataset.guest === "true" ? null : el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: async () => {
         try {
           await api(`/api/alerts/${a.id}/${a.status === "open" ? "resolve" : "reopen"}`, { method: "POST" });
@@ -116,7 +127,8 @@ async function load() {
     counts = r.open_counts;
     const empty = { problems: "Nenhum problema ou risco aberto nos dados atuais.", opportunities: "Nenhuma oportunidade identificada nos dados atuais.",
       history: "Nenhum alerta resolvido ainda." }[tab];
-    clear(root).append(tabsBar(),
+    const overlap = tab === "history" ? null : overlapNote(r.alerts);
+    clear(root).append(tabsBar(), ...(overlap ? [overlap] : []),
       ...(r.alerts.length ? r.alerts.map((a) => alertCard(a, load)) : [alertBox("info", empty, tab === "history" ? "" : "O AdHub reavalia quando os dados mudam e a cada 15 minutos.")]),
       el("p", { class: "method-note", text: `Avaliado em ${dateTime(r.last_run.ran_at)}. Problemas são situações que já aconteceram nos dados; riscos são projeções da previsão diária e não representam prejuízo confirmado. Impactos são estimativas.` }));
   } catch (err) {
