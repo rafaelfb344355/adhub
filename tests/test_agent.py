@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from ai import fallback, guardrails, llm_service
-from ai.context import build, sanitize
+from ai.context import build, fit, sanitize, to_json
 from services.filters import FilterSpec
 from services.variance import decompose, monthly_drivers
 from tests.conftest import api_token, csrf_token, login
@@ -210,6 +210,29 @@ def test_demo_margins_match_profitability_screen(demo_ctx, app):
     assert total == pytest.approx(sum(c["sobra"] for c in demo_ctx["campanhas"]), rel=1e-6)
     v = demo_ctx["rentabilidade_30_dias"]["valores"]
     assert v["after_media"] == pytest.approx(sum(p["ultimos_30_dias"]["sobra"] for p in demo_ctx["por_plataforma"]), abs=0.1)
+
+
+# O que a versão 4b0d16c perdia com estes dados, antes das fichas e séries por mês de cada campanha e plataforma.
+LOST_AT_24K = {"agrupamentos_kmeans", "por_setor", "por_tipo_de_campanha", "por_pais", "variacao_mensal_do_roas", "anomalias",
+               "previsao_3_meses", "mensal"}
+LOST_AT_14K = LOST_AT_24K | {"campanhas_perdendo_forca", "classificacao_campanhas", "plano_de_verba", "recomendacoes"}
+NEW_SECTIONS = {"campanhas", "mensal_por_campanha", "mensal_por_plataforma"}
+
+
+@pytest.mark.parametrize("limit,lost_before", [(40000, set()), (24000, LOST_AT_24K), (14000, LOST_AT_14K)])
+def test_new_sections_do_not_push_the_old_ones_out(demo_ctx, limit, lost_before):
+    small = fit(demo_ctx, limit)
+    assert len(to_json(small)) <= limit                          # a lista do que saiu também conta
+    lost = set(demo_ctx) - set(small)
+    assert lost <= lost_before | NEW_SECTIONS and lost <= set(small["secoes_omitidas_por_limite"])
+
+
+def test_shortened_context_keeps_every_month_and_the_largest_campaigns(demo_ctx):
+    small = fit(demo_ctx, 40000)
+    months = lambda c: [m["mes"] for m in c["variacao_mensal_do_roas"]["meses"]]
+    assert months(small) == months(demo_ctx) and "variacao_mensal_do_roas (segundo segmento)" in small["secoes_omitidas_por_limite"]
+    names = [c["campanha"] for c in demo_ctx["campanhas"]]
+    assert [c["campanha"] for c in small["campanhas"]] == names[:10] and all("classe" in c and "sobra" in c for c in small["campanhas"])
 
 
 def test_budget_plan_in_context_is_complete(demo_ctx):

@@ -242,12 +242,14 @@ def _finance(fin: dict) -> dict:
 def _alerts(workspace_id: int) -> dict:
     alert_service.refresh(workspace_id)       # reavalia só se a última avaliação tiver mais de 15 minutos
     data = alert_service.listing(workspace_id, "open", None, 1, MAX_ALERTS)
-    keys = ("kind", "priority", "category_label", "title", "entity", "metric", "current_value", "reference_value", "reference_label",
+    keys = ("kind", "title", "entity", "metric", "current_value", "reference_value", "reference_label",
             "impact", "impact_text", "priority_label", "confidence", "recommendation", "evidence")
-    return {"total_abertos": data["total"],
-            "legenda": "kind: problem=já aconteceu nos dados; risk=projeção (não confirmado); opportunity=oportunidade",
-            "itens": sorted([{k: a.get(k) for k in keys} | {"periodo": a.get("period")} for a in data.get("alerts", [])],
-                            key=lambda a: (-_PRIO.get(a.get("priority"), 0), a.get("kind") == "opportunity"))}
+    found = sorted(data.get("alerts", []), key=lambda a: (-_PRIO.get(a.get("priority"), 0), a.get("kind") == "opportunity"))
+    periods = [a.get("period") for a in found]
+    same = {"periodo": periods[0]} if periods and all(p == periods[0] for p in periods) else {}     # quase sempre é o mesmo: uma vez basta
+    return {"total_abertos": data["total"],                       # a categoria não vai: o título já a diz
+            "legenda": "kind: problem=já aconteceu nos dados; risk=projeção (não confirmado); opportunity=oportunidade", **same,
+            "itens": [{k: a[k] for k in keys if a.get(k) is not None} | ({} if same else {"periodo": p}) for a, p in zip(found, periods)]}
 
 
 _PRIO = {"low": 0, "medium": 1, "high": 2, "critical": 3}
@@ -360,42 +362,97 @@ def _hash(ctx: dict) -> str:
     return hashlib.sha256(json.dumps(ctx, sort_keys=True, default=str).encode()).hexdigest()[:32]
 
 
-# Ordem de corte quando o provedor gratuito tem limite de tamanho: do menos para o mais essencial.
-TRIM_ORDER = ("agrupamentos_kmeans", "por_setor", "por_tipo_de_campanha", "por_pais", "mensal_por_campanha", "mensal_por_plataforma",
-              "variacao_mensal_do_roas", "anomalias", "previsao_3_meses", "mensal", "campanhas", "campanhas_perdendo_forca",
-              "classificacao_campanhas", "plano_de_verba", "recomendacoes")
+# Quando o provedor gratuito tem limite de tamanho, primeiro as seções mais longas são encurtadas; só depois saem inteiras.
+SHORT_LIST = 10                                                  # campanhas e anomalias que ficam nas listas encurtadas
+SHORT_CAMPAIGN = ("campanha", "investimento", "receita", "roas", "sobra", "receita_com_custo_pct", "classe", "ultimos_30_dias")
+
+
+def _fewer_digits(value):
+    """Dinheiro sem centavos a partir de 1.000 e duas casas no resto: o que a resposta escreve."""
+    if isinstance(value, float):
+        value = round(value) if abs(value) >= 1000 else round(value, 2)
+        return int(value) if value == int(value) else value
+    if isinstance(value, dict):
+        return {k: _fewer_digits(v) for k, v in value.items()}
+    return [_fewer_digits(v) for v in value] if isinstance(value, list) else value
+
+
+def _short_row(row: dict, keys) -> dict:
+    last = row.get("ultimos_30_dias")
+    return {k: v for k, v in row.items() if k in keys} | (
+        {"ultimos_30_dias": {k: last[k] for k in ("investimento", "roas", "sobra")}} if last else {})
+
+
+def _short_anomalies(a: dict) -> dict:
+    if "negativas_por_campanha" not in a:
+        return a
+    return {**a, "negativas_por_campanha": [{k: v for k, v in x.items() if k not in ("inicio", "fim")}
+                                            for x in a["negativas_por_campanha"][:SHORT_LIST]]}
+
+
+def _main_segment(v: dict) -> dict:
+    return {**v, "meses": [{**m, "responsaveis": {dim: top[:1] for dim, top in m["responsaveis"].items()}} for m in v["meses"]]}
+
+
+def _short_classes(c: dict) -> dict:
+    return {**c, "maiores_por_classe": {name: rows[:3] for name, rows in c["maiores_por_classe"].items()}}
+
+
+# Nesta ordem, do menos para o mais essencial. (seção, o que sai, como encurtar) ou o nome da seção que sai inteira.
+# As séries por mês de cada campanha e plataforma saem antes de perder qualquer resposta de causa, previsão ou recomendação.
+REDUCE = (
+    ("por_plataforma", "detalhes dos últimos 30 dias", lambda rows: [_short_row(r, r) for r in rows]),
+    ("campanhas", "detalhes", lambda rows: [_short_row(r, SHORT_CAMPAIGN) for r in rows]),
+    ("anomalias", "as mais antigas", _short_anomalies),
+    ("mensal_por_campanha", "as menores", lambda m: {**m, "series": m["series"][:5]}),
+    ("campanhas", "as menores", lambda rows: rows[:SHORT_LIST]),
+    "mensal_por_campanha", "mensal_por_plataforma",
+    ("variacao_mensal_do_roas", "segundo segmento", _main_segment),
+    ("variacao_mensal_do_roas", "meses antigos", lambda v: {**v, "meses": v["meses"][-3:]}),
+    "agrupamentos_kmeans", "por_setor", "por_tipo_de_campanha", "por_pais", "variacao_mensal_do_roas", "anomalias", "previsao_3_meses",
+    "mensal", "campanhas", ("classificacao_campanhas", "as menores", _short_classes),
+    "campanhas_perdendo_forca", "classificacao_campanhas", "plano_de_verba", "recomendacoes")
 
 
 def fit(ctx: dict, max_chars: int | None) -> dict:
-    """Reduz o contexto até caber no limite, removendo seções na ordem acima e registrando o que saiu.
+    """Reduz o contexto até caber no limite: encurta, tira seções na ordem acima e registra o que saiu.
     Seções essenciais (escopo, KPIs, rentabilidade, previsão diária, alertas, metas) nunca são removidas."""
     if not max_chars or len(to_json(ctx)) <= max_chars:
         return ctx
-    out = dict(ctx)
-    removed = []
-    if isinstance(out.get("variacao_mensal_do_roas"), dict):            # primeiro encurta: só os 3 meses mais recentes
-        v = dict(out["variacao_mensal_do_roas"])
-        v["meses"] = (v.get("meses") or [])[-3:]
-        out["variacao_mensal_do_roas"] = v
-    for key in TRIM_ORDER:
-        if len(to_json(out)) <= max_chars:
+    out, removed, notes = _fewer_digits(ctx), [], []
+
+    def result(extra=()):
+        kept = {k: v for k, v in out.items() if k not in removed or k in extra}
+        gone = [k for k in removed if k not in extra] + [n for n in notes if n.split(" (")[0] in kept]
+        return {**kept, "secoes_omitidas_por_limite": gone} if gone else kept
+    fits = lambda extra=(): len(to_json(result(extra))) <= max_chars
+
+    for step in REDUCE:
+        if fits():
             break
-        if key in out:
-            out.pop(key)
-            removed.append(key)
+        if isinstance(step, str):
+            removed += [step] if step in out else []
+            continue
+        key, what, short = step
+        if out.get(key) and "status" not in out[key]:
+            less = short(out[key])
+            notes += [f"{key} ({what})"] if less != out[key] else []
+            out[key] = less
     al = out.get("alertas_abertos_do_workspace")
-    if len(to_json(out)) > max_chars and isinstance(al, dict) and al.get("itens"):   # por fim, só os 5 alertas mais prioritários
+    if not fits() and isinstance(al, dict) and al.get("itens"):   # por fim, só os 5 alertas mais prioritários
         out["alertas_abertos_do_workspace"] = {**al, "itens": [{k: v for k, v in a.items() if k not in ("evidence", "impact_text")}
                                                                 for a in al["itens"][:5]]}
-        removed.append("alertas_abertos_do_workspace (detalhes)")
+        notes.append("alertas_abertos_do_workspace (detalhes)")
     fc = out.get("previsao_diaria_30_dias")
-    if len(to_json(out)) > max_chars and isinstance(fc, dict) and isinstance(fc.get("metricas"), dict):
+    if not fits() and isinstance(fc, dict) and isinstance(fc.get("metricas"), dict):
         out["previsao_diaria_30_dias"] = {**fc, "metricas": {k: {kk: vv for kk, vv in m.items() if kk != "fatores"}
                                                               for k, m in fc["metricas"].items()}}
-        removed.append("previsao_diaria_30_dias (fatores)")
-    if removed:
-        out["secoes_omitidas_por_limite"] = removed
-    return out
+        notes.append("previsao_diaria_30_dias (fatores)")
+    back = []
+    for key in reversed(removed):                       # a última a sair pode ser grande: volta o que ainda couber no espaço livre
+        if fits((*back, key)):
+            back.append(key)
+    return result(back)
 
 
 def to_json(ctx: dict) -> str:
