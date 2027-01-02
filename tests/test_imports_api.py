@@ -132,10 +132,25 @@ def test_overlapping_period_asks_before_adding_twice(admin):
     assert spend() == 100 + 59 * 110 + 31
 
 
-def test_replacing_everything_removes_the_old_import(admin):
+def test_replacing_everything_removes_the_old_import_and_its_file(admin, tmp_path):
+    files = lambda: sorted(p.name.split("_", 1)[1] for p in (tmp_path / "uploads").rglob("*.csv"))
+    upload(admin, daily(["2025-01-01", "2025-01-02"]), "a.csv")
+    second = daily(["2025-01-01"], spend=70)
+    assert upload(admin, second, "b.csv", overlap="replace").status_code == 201
+    assert files() == ["a.csv", "b.csv"]                                  # a.csv ainda tem o dia 2
+    assert upload(admin, daily(["2025-01-02"], spend=70), "c.csv", overlap="replace").status_code == 201
+    assert [i["filename"] for i in admin.get("/api/imports").get_json()["imports"]] == ["c.csv", "b.csv"]
+    assert files() == ["b.csv", "c.csv"]
+    assert upload(admin, second, "b2.csv", replace="true").status_code == 201     # o mesmo arquivo de novo
+    assert files() == ["b2.csv", "c.csv"]
+
+
+def test_failed_replace_keeps_the_old_file(admin, tmp_path, monkeypatch):
+    from database.repositories import CampaignRepository
     upload(admin, daily(["2025-01-01"]), "a.csv")
-    assert upload(admin, daily(["2025-01-01"], spend=70), "b.csv", overlap="replace").status_code == 201
-    assert [i["filename"] for i in admin.get("/api/imports").get_json()["imports"]] == ["b.csv"]
+    monkeypatch.setattr(CampaignRepository, "bulk_insert", staticmethod(lambda *a: 1 / 0))
+    assert upload(admin, daily(["2025-01-01"], spend=70), "b.csv", overlap="replace").status_code == 500
+    assert [p.name.split("_", 1)[1] for p in (tmp_path / "uploads").rglob("*.csv")] == ["a.csv"]
 
 
 def test_same_period_of_other_campaign_or_platform_is_not_overlap(admin):
