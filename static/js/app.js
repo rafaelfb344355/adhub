@@ -96,6 +96,16 @@ document.addEventListener("keydown", (e) => {
 });
 if (notifBtn) { loadAlerts(); window.addEventListener("alerts:changed", loadAlerts); }   // metas e alertas mudam o sino
 
+// A página recarregou porque o workspace era outro (ver api.js).
+try {
+  const changed = sessionStorage.getItem("adhub:ws-changed");
+  sessionStorage.removeItem("adhub:ws-changed");
+  if (changed) {
+    toast(`Agora você está em "${document.body.dataset.workspaceName}": o workspace mudou em outra aba ou seu acesso ao anterior acabou.${
+      changed === "write" ? " O que você enviou não foi salvo." : ""}`, "error");
+  }
+} catch { /* ignora */ }
+
 // Seletor de workspace: a troca é validada no servidor; depois recarrega a página inteira.
 const wsBtn = document.getElementById("ws-btn");
 const wsMenu = document.getElementById("ws-menu");
