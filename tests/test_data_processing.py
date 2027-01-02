@@ -431,3 +431,16 @@ def test_mixed_decimal_marks_are_read_right_and_reported():
     assert parse_number("1.23.4", ",") == "__invalid__"
     _, r = process_file(csv.replace("200.10", "200,10").encode(), "x.csv")
     assert not any("mistura" in w for w in r.warnings)
+
+
+def test_total_row_with_date_and_platform_is_not_a_campaign():
+    head = "date,platform,campaign,ad_spend,revenue\n"
+    csv = head + "2025-01-01,Google,A,100,1\n2025-01-01,Google,B,50,1\n2025-01-31,Google,Total,150,2\n"
+    df, r = process_file(csv.encode(), "x.csv")
+    assert df["ad_spend"].sum() == 150 and r.status == "success" and any("linha 4" in w for w in r.warnings)
+    daily = head + "".join(f"2025-01-{d:02d},Google,A,100,1\n2025-01-{d:02d},Google,B,{d},1\n2025-01-{d:02d},Google,Total,{100 + d},2\n"
+                           for d in range(1, 21))                            # um total por dia, no meio do arquivo
+    df, r = process_file(daily.encode(), "x.csv")
+    assert df["ad_spend"].sum() == 20 * 100 + 210 and set(df["campaign_name"]) == {"A", "B"}
+    df, r = process_file((head + "2025-01-01,Google,A,100,1\n2025-01-01,Google,Total,70,2\n").encode(), "x.csv")
+    assert len(df) == 2 and "Linha 3" in r.highlights[0]["text"]             # não é a soma: entra, mas avisa

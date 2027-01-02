@@ -765,12 +765,12 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
 
     # 2) Datas. Linhas de total e rodapé saem antes de qualquer contagem.
     out["date"] = parse_dates(src["date"], report)
-    summary = _summary_rows(src, out)
+    summary = _summary_rows(src, out, report)
     if summary.any():
         found = [str(int(r)) for r in rows[summary]]
         report.rows_total -= len(found)
         report.warnings.append(("A linha " + found[0] + " é de total ou rodapé e não entrou na conta.") if len(found) == 1
-                               else ("As linhas " + ", ".join(found) + " são de total ou rodapé e não entraram na conta."))
+                               else ("As linhas " + ", ".join(found[:10]) + (" e outras" if len(found) > 10 else "") + " são de total ou rodapé e não entraram na conta."))
         src, out, invalid_number, rows = src[~summary], out[~summary].copy(), invalid_number[~summary], rows[~summary]
         swapped = swapped[~summary]
     if swapped.any():
@@ -879,10 +879,11 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
 
 
 _TOTAL_LABEL = re.compile(r"\s*(sub\s*|grand\s+)?tota(l|is|ls)\b", re.IGNORECASE)
+_TOTAL_ONLY = re.compile(r"\s*((sub|grand)\s*-?\s*)?tota(l|is|ls)(\s+(geral|do dia|da conta))?\s*:?\s*", re.IGNORECASE)
 
 
-def _summary_rows(src: pd.DataFrame, out: pd.DataFrame) -> pd.Series:
-    """Linhas de total e de rodapé, que dobrariam a conta. Só olha as pontas do arquivo.
+def _summary_rows(src: pd.DataFrame, out: pd.DataFrame, report: ImportReport) -> pd.Series:
+    """Linhas de total e de rodapé, que dobrariam a conta. Sem data, só nas pontas do arquivo.
 
     Uma campanha pode se chamar "Total Fit": com data válida, a linha só sai se os números
     forem mesmo a soma das outras."""
@@ -895,7 +896,19 @@ def _summary_rows(src: pd.DataFrame, out: pd.DataFrame) -> pd.Series:
             mask[i] = not dated or _is_sum_of_others(out, i, mask)
         elif not dated and pd.isna(out.at[i, "ad_spend"]):
             mask[i] = len(cols) > 2 and sum(not _is_missing(src.at[i, c]) for c in cols) == 1
-    if "campaign_name" in src.columns:       # total sem rótulo: só a campanha vem vazia
+    if "campaign_name" in src.columns:       # subtotal de cada dia: campanha "Total" com data, em qualquer linha
+        named = src["campaign_name"].astype(str).str.fullmatch(_TOTAL_ONLY) & ~mask & out["date"].notna()
+        if named.any():
+            sums = out[~named & ~mask].groupby("date")["ad_spend"].agg(["sum", "size"]).reindex(out.loc[named, "date"])
+            spend = out.loc[named, "ad_spend"].to_numpy()
+            mask[named[named].index[(sums["size"] > 0) & (abs(sums["sum"] - spend) <= 0.01 * (sums["size"] + 1))]] = True
+            left = [str(int(r)) for r in src.loc[named & ~mask, "__row"]]
+            if left:
+                report.highlights.append({
+                    "title": "Há linhas chamadas \"Total\" na conta.",
+                    "text": (f"Linha {', '.join(left[:10])}{' e outras' if len(left) > 10 else ''}: o valor não é a soma das "
+                             "demais, então entrou como campanha. Se for um total, apague do arquivo e envie de novo.")})
+        # total sem rótulo: só a campanha vem vazia
         for i in {src.index[0], src.index[-1]}:
             others = src["campaign_name"].drop(i)[~mask.drop(i)]
             if not mask[i] and _is_missing(src.at[i, "campaign_name"]) and len(others) and not others.map(_is_missing).any():
