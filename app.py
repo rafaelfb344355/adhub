@@ -1,3 +1,6 @@
+import math
+import time
+
 import click
 from flask import Flask, flash, g, jsonify, redirect, render_template, request, session, url_for
 from flask_wtf.csrf import CSRFError
@@ -210,10 +213,13 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
 
     @app.errorhandler(429)
     def too_many(e):
+        # Há limites por minuto e por hora. O reset_at da biblioteca vem com 1 segundo a mais.
+        limit = limiter.current_limit
+        minutes = max(1, math.ceil((limit.reset_at - 1 - time.time()) / 60)) if limit else 1
+        message = f"Muitas tentativas. Aguarde {'um minuto' if minutes == 1 else f'{minutes} minutos'} e tente de novo."
         if request.path.startswith("/api/"):
-            return jsonify(error="Muitas tentativas. Aguarde um instante."), 429
-        return render_template("error.html", code=429,
-                               message="Muitas tentativas. Aguarde um minuto e tente de novo."), 429
+            return jsonify(error=message), 429
+        return render_template("error.html", code=429, message=message), 429
 
     @app.errorhandler(Exception)
     def unhandled(e):
@@ -302,7 +308,6 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
 
         No plano gratuito (0,1 CPU) esse cálculo leva dezenas de segundos; feito aqui, o primeiro
         visitante encontra o resultado pronto no cache em vez de esperar com a tela carregando."""
-        import time
         from ai import context as agent_context
         from database.repositories import CampaignRepository
         from services import alert_service, ml_service, recommendation_service

@@ -46,7 +46,7 @@ async function render() {
         result.append(r.status === "accepted" ? alertBox("success", "E-mail aceito pelo provedor.", `Destino: ${r.to}. Identificador: ${r.message_id || "—"}. A entrega na caixa de entrada depende do servidor do destinatário.`)
           : alertBox("warning", "Nada foi enviado.", "O servidor está em modo console: o e-mail foi apenas escrito no log."));
       } catch (err) {
-        result.append(alertBox("error", "O provedor recusou ou falhou ao enviar.", err.body?.error || err.message));
+        result.append(alertBox("error", err.status === 429 ? "Nada foi enviado." : "O provedor recusou ou falhou ao enviar.", err.body?.error || err.message));
       } finally { testBtn.disabled = false; logs.replaceChildren(await logsTable()); }
     } }, icon("send", "icon-sm"), "Enviar e-mail de teste");
     const logs = el("div", {}, await logsTable());
