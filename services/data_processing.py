@@ -420,6 +420,10 @@ _PER_UNIT = re.compile(r"\s*/\s*(?=(conv|custo|cost|cli|compra|purchase|result|p
 # Médias, taxas e valores por unidade nunca são investimento, receita ou contagem.
 _RATE_WORDS = re.compile(r"(^|_)(por|per|avg|average|medio|media|med|taxa|rate)(_|$)")
 
+# "Network (with search partners)" e "Rede (com parceiros de pesquisa)" dividem o Google por rede; não dizem qual é a
+# plataforma do arquivo.
+_SEARCH_PARTNERS = re.compile(r"^(network|rede)_.*(partner|parceir)")
+
 
 def _split_currency(col) -> tuple[str, str | None]:
     """'Valor usado (BRL)' -> ('Valor usado', 'BRL'). '($)' sai do nome, mas não diz qual é o dólar ou peso."""
@@ -451,13 +455,14 @@ def _known_target(col) -> tuple[str | None, tuple]:
     if full in _SYNONYM_INDEX:
         return _SYNONYM_INDEX[full], (0, _SYNONYM_ORDER[full])
     target = _SYNONYM_INDEX.get(short)
-    # "Network (with search partners)" divide o Google por rede; não diz qual é a plataforma do arquivo.
-    if target and target != "platform":
+    if target and target != "platform":      # "Plataforma (origem)" só entra por semelhança, com aviso
         return target, (1, _SYNONYM_ORDER[short])
     return None, ()
 
 
 def _similar_target(col) -> str | None:
+    if _SEARCH_PARTNERS.search(_column_keys(col)[0]):
+        return None
     for key in dict.fromkeys(_column_keys(col)):
         for close in difflib.get_close_matches(key, _SYNONYM_INDEX.keys(), n=1, cutoff=0.86):
             target = _SYNONYM_INDEX[close]
@@ -500,6 +505,9 @@ def map_columns(columns: list[str], report: ImportReport) -> dict[str, str]:
                                        "Confira se está certo.")
         elif target not in DERIVED:           # outra versão de CTR, CPC... também é só recalculada
             report.columns_ignored.append(str(col))
+            if _SEARCH_PARTNERS.search(_column_keys(col)[0]):
+                report.warnings.append(f'A coluna "{col}" divide os resultados dentro do Google e não diz qual é a '
+                                       "plataforma do arquivo. Ela não foi usada.")
 
     report.derived_recalculated = [t for t in DERIVED if t in used]
     for item in report.columns_identified:

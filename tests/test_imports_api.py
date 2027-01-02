@@ -194,6 +194,18 @@ def test_file_without_platform_column_asks_which_one(admin):
     assert body["report"]["platforms"] == {"Meta Ads": 2} and body["report"]["highlights"]   # sem receita: avisa
 
 
+@pytest.mark.parametrize("column,values", [("Network (with search partners)", ("Google search", "Search partners")),
+                                           ("Rede (com parceiros de pesquisa)", ("Pesquisa Google", "Parceiros de pesquisa"))])
+def test_google_network_column_is_not_the_platform(admin, column, values):
+    raw = (f"Day,Campaign,{column},Cost,Conversions\n" + "".join(
+        f"2025-03-0{d},Marca,{v},{d}0.5,{d}\n" for d, v in enumerate(values, 1))).encode()
+    body = upload(admin, raw).get_json()
+    assert body["code"] == "file_platform_required" and body["rows"] == 2                 # e não "Search partners"?
+    report = upload(admin, raw, platform="Google Ads").get_json()["report"]
+    assert report["platforms"] == {"Google Ads": 2} and report["columns_ignored"] == [column]
+    assert any(f'"{column}"' in w and "não foi usada" in w for w in report["warnings"])
+
+
 def test_file_platform_can_be_a_new_one(admin):
     body = upload(admin, META_EXPORT, platform="Orkut Ads").get_json()
     assert body["code"] == "platform_mapping_required" and body["unknown"] == [{"value": "Orkut Ads", "rows": 2}]
