@@ -28,7 +28,6 @@ PER_CLASS = 5
 MAX_ANOMALIES = 10
 MAX_CAMPAIGNS = 20       # maiores em investimento: ficha e série mensal
 MAX_SERIES_MONTHS = 13   # permite comparar com o mesmo mês do ano anterior
-MAX_ANOMALY_CAMPAIGNS = 60   # o detector roda uma vez por campanha: com centenas delas, a pergunta levaria segundos
 MAX_ALERTS = 12
 _CTRL = re.compile(r"[\x00-\x1f\x7f<>`]")
 
@@ -291,7 +290,7 @@ def build(workspace_id: int, spec: FilterSpec) -> dict:
     clusters = ml_service.clusters(workspace_id, spec)
     anom = ml_service.anomalies(workspace_id, spec)
     # Por plataforma, a falha de uma campanha só se dilui no total (ex.: o pixel quebrado da demonstração).
-    anom_campaign = ml_service.anomalies(workspace_id, spec, by="campaign") if df["campaign"].nunique() <= MAX_ANOMALY_CAMPAIGNS else None
+    anom_campaign = ml_service.anomalies(workspace_id, spec, by="campaign") if df["campaign"].nunique() <= ml_service.MAX_ANOMALY_CAMPAIGNS else None
     fc = ml_service.forecast(workspace_id, spec)
     rk = ranking(df)
     platforms = _with_money(_seg(ov["by_platform"], "platform"), "platform", df, recent)

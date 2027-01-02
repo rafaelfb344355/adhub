@@ -130,6 +130,9 @@ def _negative_anomalies(workspace_id: int, spec: FilterSpec, last_day, window_da
 
     def negatives(by):
         res = ml_service.anomalies(workspace_id, spec, by=by)
+        if res.get("skipped"):
+            log.info("Anomalias por campanha no workspace %s: avaliadas as %s de maior investimento; %s ficaram de fora",
+                     workspace_id, ml_service.MAX_ANOMALY_CAMPAIGNS, res["skipped"])
         return [a for a in res.get("alerts", []) if a["is_negative"]] if res.get("status") == "ok" else []
 
     # "Recente" conta do último dia dos dados, não da última anomalia: sem isso, uma anomalia de

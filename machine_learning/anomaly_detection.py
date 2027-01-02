@@ -191,15 +191,18 @@ def _period_label(p, freq: str) -> dict:
             "label": f"semana de {p.start_time.strftime('%d/%m')} a {p.end_time.strftime('%d/%m/%Y')}"}
 
 
-def detect(df: pd.DataFrame, by: str | None = "platform") -> dict:
-    """Detecta anomalias no total da conta e (opcional) em cada valor de `by`."""
+def detect(df: pd.DataFrame, by: str | None = "platform", limit: int | None = None) -> dict:
+    """Detecta anomalias no total da conta e (opcional) em cada valor de `by`; com `limit`, só nos de maior investimento."""
     if df.empty:
         return {"status": "insufficient", "message": "Sem dados no recorte.", "alerts": []}
     freq = choose_granularity(df)
     first, last = df["date"].min(), df["date"].max()
-    scopes = [("Total da conta", df)]
+    scopes, skipped = [("Total da conta", df)], 0
     if by and by in df and df[by].nunique() > 1:
-        scopes += [(str(v), part) for v, part in df.groupby(by)]
+        spend = df.groupby(by)["ad_spend"].sum()
+        kept = spend.index if limit is None else spend.nlargest(limit).index
+        skipped = len(spend) - len(kept)
+        scopes += [(str(v), part) for v, part in df[df[by].isin(kept)].groupby(by)]
 
     alerts, evaluated = [], 0
     min_periods = WINDOW + 4
@@ -247,7 +250,7 @@ def detect(df: pd.DataFrame, by: str | None = "platform") -> dict:
                 })
     alerts.sort(key=lambda a: (a["period"]["start"], abs(a["z"] or 0)), reverse=True)
     return {
-        "status": "ok", "granularity": "diária" if freq == "D" else "semanal",
+        "status": "ok", "granularity": "diária" if freq == "D" else "semanal", "skipped": skipped,
         "method": f"Mediana dos {WINDOW} períodos anteriores e desvio robusto (MAD); alerta quando |z| ≥ {pt(Z_THRESHOLD, 1)}. "
                   f"CPA e ROAS só são avaliados em períodos com {MIN_CONVERSIONS}+ conversões (observadas ou esperadas), "
                   f"e o CTR com {MIN_CLICKS}+ cliques. Altas de receita ou investimento em datas fortes do varejo são marcadas como sazonais. "
