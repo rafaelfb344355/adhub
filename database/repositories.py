@@ -199,6 +199,10 @@ class DatasetRepository:
         return get_session().scalar(select(Dataset).where(Dataset.id == dataset_id, Dataset.workspace_id == workspace_id))
 
     @staticmethod
+    def has_demo(workspace_id: int) -> bool:
+        return get_session().scalar(select(Dataset.id).where(Dataset.workspace_id == workspace_id, Dataset.is_demo.is_(True)).limit(1)) is not None
+
+    @staticmethod
     def find_active_by_hash(workspace_id: int, sha256: str) -> Dataset | None:
         return get_session().scalar(select(Dataset).where(
             Dataset.workspace_id == workspace_id, Dataset.file_sha256 == sha256, Dataset.rows_imported > 0))

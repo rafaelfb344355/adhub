@@ -1,6 +1,6 @@
 """O que as telas mostram: mesmo período em todas, hora com fuso, empate sem vencedor e visitante só de consulta."""
 from services.times import iso_utc
-from tests.conftest import csrf_token, login
+from tests.conftest import api_token, csrf_token, login
 from tests.test_imports_api import upload
 
 CSV = ("data;plataforma;campanha;investimento;receita;conversoes;custo_produtos\n"
@@ -52,3 +52,34 @@ def test_guest_pages_have_no_write_actions(app):
     owner = app.test_client()
     login(owner)
     assert "Você está como visitante" not in owner.get("/configuracoes").get_data(as_text=True)
+
+
+def test_screens_do_not_promise_email_when_sending_is_off(app, client):
+    app.config["MAIL_BACKEND"] = "console"
+    off = "O envio de e-mails está desligado neste servidor"
+    forgot = client.post("/esqueci-senha", data={"csrf_token": csrf_token(client), "email": "ana@orga.com"}, follow_redirects=True)
+    assert off in forgot.get_data(as_text=True) and "vai receber um link" not in forgot.get_data(as_text=True)
+    login(client)
+    h = {"X-CSRFToken": api_token(client)}
+    assert client.post("/api/workspaces", json={"name": "Equipe"}, headers=h).status_code == 201
+    r = client.post("/api/workspaces/current/invitations", json={"email": "nova@exemplo.com", "role": "member"}, headers=h)
+    assert r.status_code == 201 and r.get_json()["email_sent"] is False
+
+
+def test_password_error_names_the_field(client):
+    login(client)
+    page = client.post("/configuracoes/senha", data={"csrf_token": csrf_token(client, "/configuracoes"), "current": "errada", "new": "x", "confirm": "x"},
+                       follow_redirects=True).get_data(as_text=True)
+    assert 'data-kind="error:current"' in page
+
+
+def test_model_texts_write_money_with_symbol():
+    import pandas as pd
+    from machine_learning.classification import rule_label
+    from machine_learning.daily_forecast import _factors
+    t = {"roas_p20": 1, "roas_p40": 2, "roas_p75": 3, "cpa_p50": 50, "cpa_p80": 80, "ctr_p25": 1, "conv_p25": 5}
+    row = pd.Series({"roas": 4.0, "cpa": 30.0, "ctr": 2.0, "conversions": 20})
+    assert "R$ 30,00" in rule_label(row, t, "R$ ")[1][1]
+    days = pd.Series(range(1, 61), index=pd.date_range("2024-01-01", periods=60), dtype=float)
+    text = " ".join(_factors("revenue", days, "ridge", {"coefs": {"investimento": 7.35, "tendencia": -2.0}}, "BRL"))
+    assert "BRL" not in text and "Cada R$ 1 a mais" in text and "R$ 7,35 de receita" in text and "cai R$ 60,00 por mês" in text

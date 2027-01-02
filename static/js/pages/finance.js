@@ -3,7 +3,7 @@ import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
 import { date as fmtDate, money, moneyCompact, num, pct, roas } from "../format.js";
-import { alertBox, skeleton } from "../ui.js";
+import { alertBox, demoBanner, skeleton } from "../ui.js";
 
 const root = document.getElementById("page");
 const filters = new GlobalFilters();
@@ -84,7 +84,7 @@ async function load() {
     }
     const period = s.current.period ? `${s.current.period.label} (${fmtDate(s.current.period.start)} a ${fmtDate(s.current.period.end)})` : "período dos filtros";
     clear(root).append(...[
-      s.meta.is_demo ? alertBox("warning", "Dados de demonstração.", "Conjunto sintético, não representa uma conta real.") : null,
+      s.meta.is_demo ? demoBanner() : null,
       el("section", { class: "card" },
         el("header", { class: "card-head" }, el("div", {}, el("h2", { text: "Indicadores financeiros" }),
           el("p", { class: "card-sub", text: `${period}${s.comparison?.period ? ` · comparado a ${fmtDate(s.comparison.period.start)} a ${fmtDate(s.comparison.period.end)}` : ""} · valores em ${s.meta.currency}` }))),

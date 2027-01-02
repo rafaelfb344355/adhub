@@ -13,6 +13,7 @@ from services import email_service
 from services.auth_service import MIN_PASSWORD_LEN, authenticate, create_user, hash_password
 
 bp = Blueprint("auth", __name__)
+NO_EMAIL = "O envio de e-mails está desligado neste servidor: fale com o administrador."
 
 
 def _safe_next(target: str | None) -> str:
@@ -91,9 +92,9 @@ def signup():
             else:
                 _start_session(user)
                 AuditRepository.log("signup", None, user.id, ip=request.remote_addr)
-                send_verification_email(user)
+                sent = send_verification_email(user) and email_service.delivers()
                 pending = len(InvitationRepository.for_email(user.email))
-                flash(f"Conta criada. Enviamos um link de confirmação para {user.email}." +
+                flash((f"Conta criada. Enviamos um link de confirmação para {user.email}." if sent else f"Conta criada. {NO_EMAIL}") +
                       (f" Depois de confirmar, você verá {pending} convite(s) pendente(s) em Workspaces." if pending else ""),
                       "success")
                 return redirect(url_for("dashboard.overview"))
@@ -139,6 +140,8 @@ def verify_email(token):
 def resend_verification():
     if g.user.email_verified_at is not None:
         flash("Seu e-mail já está confirmado.", "success")
+    elif not email_service.delivers():
+        flash(NO_EMAIL, "error")
     elif send_verification_email(g.user):
         flash(f"Enviamos um novo link para {g.user.email}.", "success")
     else:
@@ -159,7 +162,10 @@ def forgot_password():
             email_service.send_password_reset(user, link)
             AuditRepository.log("password_reset_requested", None, user.id, ip=request.remote_addr)
         # Mesma resposta exista ou não a conta: não revela quem tem cadastro.
-        flash("Se este e-mail estiver cadastrado, você vai receber um link em instantes. Confira também o spam.", "success")
+        if email_service.delivers():
+            flash("Se este e-mail estiver cadastrado, você vai receber um link em instantes. Confira também o spam.", "success")
+        else:
+            flash(NO_EMAIL, "error")
         return redirect(url_for("auth.forgot_password"))
     return render_template("forgot.html", email="")
 

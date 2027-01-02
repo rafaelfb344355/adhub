@@ -3,7 +3,7 @@ import { chartCard, COMPARE, dataTable, lineChart, platformColor } from "../char
 import { clear, el } from "../dom.js";
 import { GlobalFilters, pageParam, setPageParams } from "../filters.js";
 import { KPI_DEFS, num, roas } from "../format.js";
-import { alertBox, emptyState, icon } from "../ui.js";
+import { alertBox, demoBanner, emptyState, icon } from "../ui.js";
 
 const root = document.getElementById("page");
 const DIMS = { platform: "Plataforma", campaign_type: "Tipo de campanha", country: "País", industry: "Setor", campaign: "Campanha" };
@@ -113,7 +113,7 @@ function renderResult(data) {
   const c = colors(data.meta.dimension, data.a.name, data.b.name);
   const m = data.meta;
   const cur = m.currency;
-  if (m.is_demo) result.append(alertBox("demo", "Dados de demonstração.", "Conjunto sintético de exemplo; os números não representam uma conta real."));
+  if (m.is_demo) result.append(demoBanner());
   if (m.ignored_filters.length) result.append(alertBox("info", "Filtro não aplicado:", `${m.ignored_filters.join(", ")}, porque é a própria dimensão comparada.`));
   if (m.dimension === "campaign") result.append(alertBox("info", "Como as campanhas são definidas:", `${m.campaign_rule} Na comparação de campanhas vale só o filtro de período.`));
   for (const n of m.notes) result.append(alertBox("warning", "Atenção:", n));

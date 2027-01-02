@@ -1,7 +1,7 @@
 // Comportamentos globais: sidebar (recolher/abrir), notificações e mensagens flash.
 import { api } from "./api.js";
 import { clear, el } from "./dom.js";
-import { icon, toast } from "./ui.js";
+import { fieldError, icon, toast } from "./ui.js";
 
 const shell = document.getElementById("shell");
 const sidebar = document.getElementById("sidebar");
@@ -114,7 +114,13 @@ if (wsBtn && wsMenu) {
 }
 
 // Mensagens flash do servidor viram toasts.
-document.querySelectorAll("#flashes li").forEach((li) => toast(li.textContent, li.dataset.kind === "error" ? "error" : "success"));
+// "error:campo" mostra o erro junto do campo com esse id.
+document.querySelectorAll("#flashes li").forEach((li) => {
+  const [kind, field] = li.dataset.kind.split(":");
+  const input = field && document.getElementById(field);
+  if (input) fieldError(input, li.textContent);
+  else toast(li.textContent, kind === "error" ? "error" : "success");
+});
 
 
 // ---------------------------------------------------------------- tema claro/escuro

@@ -25,7 +25,7 @@ const historyHost = el("div");
 // --------------------------------------------------------------------------- //
 function uploader() {
   const input = el("input", { type: "file", accept: ACCEPT, id: "file-input", class: "visually-hidden" });
-  const currency = el("select", { id: "currency" }, el("option", { value: "" }, "Detectar no arquivo (padrão: moeda do workspace)"),
+  const currency = el("select", { id: "currency" }, el("option", { value: "" }, "Detectar no arquivo"),
     ["BRL", "USD", "EUR", "GBP", "ARS", "CLP", "COP", "MXN", "CAD", "AUD", "INR", "AED"].map((c) => el("option", { value: c }, c)));
   const pick = el("button", { class: "btn btn-primary", type: "button", onclick: (e) => { e.preventDefault(); input.click(); } }, icon("file-spreadsheet", "icon-sm"), "Selecionar arquivo");
   const zone = el("div", { class: "dropzone", role: "button", tabindex: "0", "aria-label": "Área para soltar o arquivo ou selecionar do computador",

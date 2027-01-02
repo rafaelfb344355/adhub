@@ -13,7 +13,7 @@
   <script src="{{ url_for('static', filename='js/theme-init.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
-<body data-user-id="{{ g.user.id }}" data-role="{{ access.role }}" data-workspace="{{ access.id }}" data-workspace-name="{{ access.workspace.name }}" data-guest="{{ 'true' if is_guest else 'false' }}" data-core="{{ 'true' if core_mode else 'false' }}" data-can-import="{{ 'true' if ws_perms['import'] else 'false' }}" data-icons="{{ url_for('static', filename='assets/icons.svg') }}">
+<body data-user-id="{{ g.user.id }}" data-role="{{ access.role }}" data-workspace="{{ access.id }}" data-workspace-name="{{ access.workspace.name }}" data-demo="{{ 'true' if has_demo else 'false' }}" data-guest="{{ 'true' if is_guest else 'false' }}" data-core="{{ 'true' if core_mode else 'false' }}" data-can-import="{{ 'true' if ws_perms['import'] else 'false' }}" data-icons="{{ url_for('static', filename='assets/icons.svg') }}">
 {% set initials = (g.user.name.split()[0][0] ~ (g.user.name.split()[-1][0] if g.user.name.split()|length > 1 else '')).upper() %}
 <div class="shell" id="shell">
   <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
@@ -96,12 +96,12 @@
     <main class="content">
       {% if email_unverified %}
       <div class="alert alert-warning verify-banner" role="status">{{ icon('mail') }}
-        <div><strong>Confirme seu e-mail.</strong> Enviamos um link para {{ g.user.email }}. Convites para workspaces compartilhados só aparecem depois da confirmação.</div>
-        <form method="post" action="{{ url_for('auth.resend_verification') }}">
+        <div><strong>Confirme seu e-mail.</strong> {% if email_delivers %}Enviamos um link para {{ g.user.email }}.{% else %}O envio de e-mails está desligado neste servidor: fale com o administrador.{% endif %} Convites para workspaces compartilhados só aparecem depois da confirmação.</div>
+        {% if email_delivers %}<form method="post" action="{{ url_for('auth.resend_verification') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="next" value="{{ request.path }}">
           <button class="btn btn-ghost btn-sm" type="submit">Reenviar link</button>
-        </form>
+        </form>{% endif %}
       </div>
       {% endif %}
       {% block content %}{% endblock %}</main>

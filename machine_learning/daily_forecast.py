@@ -31,6 +31,7 @@ from sklearn.linear_model import Ridge
 from statsmodels.tsa.holtwinters import ExponentialSmoothing
 
 from machine_learning.common import clean, pt
+from services.metrics import symbol
 
 HORIZONS = (7, 15, 30, 60, 90)
 MIN_DAYS = 56                 # 8 semanas: mínimo para estimar o padrão semanal com segurança
@@ -178,12 +179,12 @@ def _factors(key: str, y: pd.Series, model: str, info: dict, unit: str) -> list[
         if "investimento" in coefs and key in SPEND_DRIVEN:
             c = coefs["investimento"]
             label = {"revenue": "de receita", "conversions": "conversões", "new_customers": "novos clientes"}[key]
-            out.append(f"Cada 1 {unit} a mais de investimento diário esteve associado a {pt(c, 2 if key != 'revenue' else 2)} {label} "
+            out.append(f"Cada {symbol(unit)} 1 a mais de investimento diário esteve associado a {f'{symbol(unit)} ' if key == 'revenue' else ''}{pt(c, 2)} {label} "
                        "no mesmo dia (associação histórica, não causalidade comprovada).")
         if "tendencia" in coefs:
             t = coefs["tendencia"] * 30
-            out.append(f"Tendência estimada: o valor diário varia {'+' if t >= 0 else ''}{pt(t, 2)}"
-                       f"{' ' + unit if key in ('ad_spend', 'revenue') else ''} por mês, descontado o efeito do investimento e do calendário.")
+            out.append(f"Tendência estimada: o valor diário {'sobe' if t >= 0 else 'cai'} "
+                       f"{symbol(unit) + ' ' if key in ('ad_spend', 'revenue') else ''}{pt(abs(t), 2)} por mês, descontado o efeito do investimento e do calendário.")
     elif model == "gbr":
         imp = sorted(info.get("importances", {}).items(), key=lambda t: -t[1])[:3]
         names = {"investimento": "investimento do dia"}

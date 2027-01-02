@@ -4,7 +4,7 @@ import { chartCard, dataTable, FORECAST_BAND, METRIC_COLORS, seriesForecastChart
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
 import { date as fmtDate, dateTime, money, moneyCompact, num, pct, roas } from "../format.js";
-import { alertBox, icon, skeleton } from "../ui.js";
+import { alertBox, demoBanner, icon, skeleton } from "../ui.js";
 
 const root = document.getElementById("page");
 const filters = new GlobalFilters();
@@ -80,7 +80,7 @@ function render(data) {
   const cur = data.currency || data.meta?.currency;
   const parts = [el("div", { class: "page-tools" }, horizonBar(),
     el("span", { class: "dim small", text: `Modelo atualizado em ${dateTime(data.generated_at)}${data.cached ? " (resultado salvo)" : ""}` }))];
-  if (data.meta?.is_demo) parts.push(alertBox("warning", "Dados de demonstração.", "As previsões usam a base sintética de exemplo."));
+  if (data.meta?.is_demo) parts.push(demoBanner());
   if (data.status !== "ok") {
     parts.push(alertBox("info", "Dados insuficientes para esta previsão.", data.message,
       "info"));
@@ -99,6 +99,7 @@ function render(data) {
     el("ul", { class: "card-pad factor-list" }, t.factors.map((f) => el("li", {}, icon("info", "icon-sm"), f)))));
   parts.push(validationCard(t, cur, target));
   parts.push(el("p", { class: "method-note", text: `${data.method} Previsões são estimativas estatísticas, não garantia de resultado.` }));
+  parts.push(el("p", { class: "method-note", text: "Cada prazo é calculado em separado, com o modelo que menos errou nos testes daquele prazo. Por isso os primeiros 30 dias da previsão de 90 não repetem a previsão de 30, nem o modelo mensal da Visão geral." }));
   data.notes.forEach((n) => parts.push(el("p", { class: "method-note", text: n })));
   clear(root).append(...parts);
   const hist = data.history.filter((h) => h[target] != null);

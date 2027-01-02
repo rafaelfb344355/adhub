@@ -22,7 +22,10 @@ export function toast(message, kind = "success", ms = 4500) {
   const node = el("div", { class: `toast toast-${kind}`, role: kind === "error" ? "alert" : "status" },
     icon(TOAST_ICONS[kind] || "info"), el("span", { text: message }));
   host.append(node);
-  setTimeout(() => { node.classList.add("is-leaving"); setTimeout(() => node.remove(), 220); }, ms);
+  const leave = () => { node.classList.add("is-leaving"); setTimeout(() => node.remove(), 220); };
+  // Erro fica até a pessoa fechar; os outros avisos somem sozinhos.
+  if (kind === "error") node.append(el("button", { class: "toast-close", type: "button", "aria-label": "Fechar aviso", onclick: leave }, icon("x")));
+  else setTimeout(leave, ms);
 }
 
 /** Modal de confirmação acessível. Resolve true/false. */
@@ -42,10 +45,26 @@ export function confirmDialog({ title, text, confirmLabel = "Confirmar", danger 
   });
 }
 
+/** Marca o campo com erro: mensagem fixa embaixo dele, ligada ao campo, e foco nele. Some quando a pessoa corrige. */
+export function fieldError(input, message) {
+  const id = `${input.id}-error`;
+  document.getElementById(id)?.remove();
+  input.closest(".field").append(el("p", { class: "field-error", id, role: "alert", text: message }));
+  input.setAttribute("aria-invalid", "true");
+  input.setAttribute("aria-describedby", id);
+  input.focus();
+  input.addEventListener("input", () => { document.getElementById(id)?.remove(); input.removeAttribute("aria-invalid"); input.removeAttribute("aria-describedby"); }, { once: true });
+}
+
 export function alertBox(kind, title, text, iconName) {
   const icons = { info: "info", warning: "triangle-alert", error: "circle-x", demo: "database" };
   return el("div", { class: `alert alert-${kind}`, role: kind === "error" ? "alert" : null },
     icon(iconName || icons[kind] || "info"), el("div", {}, el("strong", { text: title }), text ? " " + text : null));
+}
+
+/** Aviso único de base de demonstração, igual em todas as telas. */
+export function demoBanner() {
+  return alertBox("demo", "Dados de demonstração.", "Conjunto sintético de exemplo; os números não representam uma conta real.");
 }
 
 export function emptyState({ iconName = "database", title, text, actions = [] }) {
