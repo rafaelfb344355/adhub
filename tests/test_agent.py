@@ -189,6 +189,7 @@ def demo_ctx(client, app):
     ("Como estão minhas metas?", ["Nenhuma meta cadastrada"], ["Meta Ads"]),
     ("Estou dentro da meta de ROAS?", ["Nenhuma meta cadastrada"], ["Meta Ads"]),
     ("Quais países apresentam maior potencial de crescimento?", ["um país só (Brasil)"], ["100,0%"]),
+    ("Quais campanhas devo escalar?", ["investidos no período"], ["investidos hoje"]),   # V-63: era o total do ano
     # N6: o pixel quebrado e as outras quedas aparecem
     ("Houve alguma anomalia?", ["são negativas", "Prospecção - Cozinha (Meta Ads)", "+481%"], ["Nenhuma anomalia"]),
     # N17

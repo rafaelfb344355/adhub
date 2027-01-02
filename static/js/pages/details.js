@@ -4,7 +4,7 @@ import { downloadCsv } from "../csv.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters, pageParam, setPageParams } from "../filters.js";
 import { date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas } from "../format.js";
-import { alertBox, demoBanner, emptyState, icon, skeleton } from "../ui.js";
+import { alertBox, demoBanner, emptyState, icon, noResults, skeleton } from "../ui.js";
 
 const root = document.getElementById("page");
 const DIMS = { platform: "Plataforma", campaign_type: "Tipo de campanha", country: "País", industry: "Setor", campaign: "Campanha" };
@@ -119,16 +119,16 @@ function evolution(monthly, cur) {
 }
 
 function ranking(rk, cur) {
-  const list = (title, items, tone) => el("section", { class: "card" },
-    el("header", { class: "card-head" }, el("div", {}, el("h2", { text: title }))),
-    el("ol", { class: "rank-list" }, items.map((c) => el("li", {},
+  const list = (title, side, items, tone) => el("section", { class: "card" },
+    el("header", { class: "card-head" }, el("div", {}, el("h2", { text: title }), el("p", { class: "card-sub", text: `Só campanhas ${side} da média do recorte` }))),
+    !items.length ? el("p", { class: "card-pad muted", text: `Nenhuma campanha com investimento relevante ficou ${side} da média.` }) : el("ol", { class: "rank-list" }, items.map((c) => el("li", {},
       el("span", { class: "rank-name", text: c.campaign }), el("span", { class: `rank-roas text-${tone}`, text: roas(c.roas) }),
       el("span", { class: "rank-meta", text: `${money(c.ad_spend, cur)} investidos · CPA ${money(c.cpa, cur, 2)}` })))));
   const wrap = el("div", { class: "span-all page" }, el("div", { class: "section-title" }, el("div", {},
     el("h2", { text: "Campanhas com melhor e pior retorno" }),
     el("p", { text: rk.insufficient ? "Há poucas campanhas com investimento relevante para montar um ranking confiável."
       : `Entre as ${num(rk.eligible)} campanhas com investimento a partir de ${money(rk.min_spend, cur)} (a mediana do recorte), de ${num(rk.total)}.` }))));
-  if (!rk.insufficient) wrap.append(el("div", { class: "grid-2" }, list("Maiores ROAS", rk.best, "success"), list("Menores ROAS", rk.worst, "error")));
+  if (!rk.insufficient) wrap.append(el("div", { class: "grid-2" }, list("Maiores ROAS", "acima", rk.best, "success"), list("Menores ROAS", "abaixo", rk.worst, "error")));
   return wrap;
 }
 
@@ -303,8 +303,7 @@ function render(data, overviewMonthly) {
   if (m.is_demo) root.append(demoBanner());
   if (data.empty) {
     root.append(m.has_any_data
-      ? emptyState({ iconName: "search", title: "Nenhum dado para estes filtros", text: "Amplie o período ou remova algum filtro.",
-          actions: [el("button", { class: "btn btn-secondary", type: "button", onclick: () => filters.reset() }, "Limpar filtros")] })
+      ? noResults(() => filters.reset())
       : emptyState({ iconName: "table-2", title: "Nenhum dado para detalhar", text: "Depois da primeira importação, você poderá agrupar por plataforma, tipo, país, setor e campanha.",
           actions: [el("a", { class: "btn btn-primary", href: "/importacao" }, "Importar dados")] }));
     return;

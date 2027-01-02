@@ -74,6 +74,12 @@ export function emptyState({ iconName = "database", title, text, actions = [] })
     actions.length ? el("div", { class: "empty-actions" }, actions) : null);
 }
 
+/** A conta tem dados, mas os filtros não devolvem nada. */
+export function noResults(onReset) {
+  return emptyState({ iconName: "search", title: "Nenhum dado para estes filtros", text: "Amplie o período ou remova algum filtro.",
+    actions: [el("button", { class: "btn btn-secondary", type: "button", onclick: onReset }, "Limpar filtros")] });
+}
+
 export function skeleton(...classes) {
   return classes.map((c) => el("div", { class: `skeleton ${c}`, "aria-hidden": "true" }));
 }

@@ -25,7 +25,8 @@ function filterLabel(f) {
   for (const [k, label] of [["platform", "Plataforma"], ["campaign_type", "Tipo"], ["country", "País"], ["industry", "Setor"]]) {
     if (f[k]?.length) parts.push(`${label}: ${f[k].join(", ")}`);
   }
-  return parts.length ? parts.join(" · ") : "Sem filtros (todos os dados do workspace)";
+  if (parts.length) return parts.join(" · ");
+  return f.start || f.end ? "Todas as plataformas" : "Sem filtros (todos os dados do workspace)";
 }
 
 function render(ov, ins, goals) {

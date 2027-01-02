@@ -208,3 +208,15 @@ def test_best_campaigns_are_above_the_average(client):
     upload(client, raw.encode())
     rk = client.get("/api/analytics/breakdown?group_by=campaign").get_json()["ranking"]
     assert [c["campaign"] for c in rk["best"]] == ["A (Google Ads)", "B (Google Ads)"] and len(rk["worst"]) == 3
+
+
+def test_worst_campaigns_are_below_the_average(client):
+    """V-52: campanha acima da média aparecia em vermelho no ranking e em verde na tabela do Detalhamento."""
+    login(client)
+    raw = "data;plataforma;campanha;investimento;receita\n" + "".join(
+        f"2026-01-01;Google;{name};{spend};{spend * roas_}\n"
+        for name, spend, roas_ in (("A", 500, 2), ("B", 400, 10), ("C", 400, 9), ("D", 400, 8)))
+    upload(client, raw.encode())
+    r = client.get("/api/analytics/breakdown?group_by=campaign").get_json()
+    worst = [c["campaign"] for c in r["ranking"]["worst"]]
+    assert worst == ["A (Google Ads)"] and r["totals"]["roas"] < 8

@@ -3,7 +3,7 @@ import { chartCard, dataTable, FORECAST_BAND, forecastChart, METRIC_COLORS, OTHE
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
 import { date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas } from "../format.js";
-import { alertBox, demoBanner, emptyState, icon, skeleton, toast } from "../ui.js";
+import { alertBox, demoBanner, emptyState, icon, noResults, skeleton, toast } from "../ui.js";
 
 const root = document.getElementById("page");
 // Sem histórico o detector não roda: "nenhuma anomalia" seria um falso "está tudo bem".
@@ -206,7 +206,7 @@ function alertsBlock(ins, cur) {
   const gran = checked ? `Detecção ${ins.anomaly_granularity}; ${num(ins.anomaly_total)} anomalias no total` : null;
   return el("section", { class: "grid-2", id: "alertas" },
     listCard("Melhores campanhas", rule && `${rule} e ROAS acima da média`, best, "Poucas campanhas com investimento relevante para montar um ranking."),
-    listCard("Campanhas com baixo desempenho", rule, worst, "Poucas campanhas com investimento relevante para montar um ranking."),
+    listCard("Campanhas com baixo desempenho", rule && `${rule} e ROAS abaixo da média`, worst, best.length ? "Nenhuma campanha com investimento relevante está abaixo da média." : "Poucas campanhas com investimento relevante para montar um ranking."),
     listCard("Anomalias", gran, [...anomalies, ...peaks], checked ? "Nenhuma anomalia negativa no recorte." : anomaliesNotChecked(ins)),
     listCard("Oportunidades de otimização", "Ordenadas pelo impacto estimado", opps, "Nenhuma outra oportunidade identificada.", "oportunidades"));
 }
@@ -224,9 +224,7 @@ function renderEmpty(meta) {
         el("button", { class: "btn btn-secondary", type: "button", onclick: loadDemo }, "Usar dados de demonstração")]
         : [el("p", { class: "muted", text: "Peça a um administrador ou analista para importar os dados." })] }));
   } else {
-    root.append(emptyState({ iconName: "search", title: "Nenhum dado para estes filtros",
-      text: "Amplie o período ou remova algum filtro.",
-      actions: [el("button", { class: "btn btn-secondary", type: "button", onclick: () => filters.reset() }, "Limpar filtros")] }));
+    root.append(noResults(() => filters.reset()));
   }
 }
 

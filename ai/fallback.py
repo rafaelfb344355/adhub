@@ -386,7 +386,7 @@ def invest_more(ctx, q, f: Fmt) -> str:
     s = {x["classe"]: x for x in cls["resumo"]}
     esc = s.get("Escalar", {})
     lines = [f"As **{esc.get('campanhas', 0)} campanhas classificadas como Escalar** são o melhor destino para mais verba: "
-             f"ROAS de {f.roas(esc.get('roas'))} com {f.big(esc.get('investimento'))} investidos hoje.", "",
+             f"ROAS de {f.roas(esc.get('roas'))} com {f.big(esc.get('investimento'))} investidos no período.", "",
              "### Maiores campanhas para escalar"] + _class_list(ctx, "Escalar", f)
     recs = [r for r in ctx["recomendacoes"] if "verba" in r["title"].lower()]
     if recs:

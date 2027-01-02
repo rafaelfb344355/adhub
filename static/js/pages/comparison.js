@@ -3,7 +3,7 @@ import { chartCard, COMPARE, dataTable, lineChart, platformColor } from "../char
 import { clear, el } from "../dom.js";
 import { GlobalFilters, pageParam, setPageParams } from "../filters.js";
 import { KPI_DEFS, num, roas } from "../format.js";
-import { alertBox, demoBanner, emptyState, icon } from "../ui.js";
+import { alertBox, demoBanner, emptyState, icon, noResults } from "../ui.js";
 
 const root = document.getElementById("page");
 const DIMS = { platform: "Plataforma", campaign_type: "Tipo de campanha", country: "País", industry: "Setor", campaign: "Campanha" };
@@ -44,7 +44,7 @@ function toolbar() {
       el("select", { id: "dim", onchange: (e) => { state = { dim: e.target.value, a: "", b: "" }; persist(); loadEntities(); } },
         Object.entries(DIMS).map(([k, v]) => el("option", { value: k, selected: k === state.dim }, v)))),
     picker("a", "Elemento A"),
-    el("button", { class: "btn btn-secondary", type: "button", "aria-label": "Trocar A e B",
+    el("button", { class: "btn btn-secondary", type: "button", "aria-label": "Trocar A e B", disabled: entities.length < 2,
       onclick: () => { state = { ...state, a: state.b, b: state.a }; persist(); render(); loadCompare(); } }, icon("arrow-left-right", "icon-sm"), "Trocar"),
     picker("b", "Elemento B"));
 }
@@ -154,6 +154,7 @@ async function loadEntities() {
   } catch (err) { clear(root).append(alertBox("error", "Não foi possível carregar as opções.", err.message)); return; }
   finally { root.classList.remove("is-loading"); }
   const values = entities.map((e) => e.value);
+  if (!values.length && filters.hasActive()) { clear(root).append(toolbar(), noResults(() => filters.reset())); return; }
   if (values.length < 2) {
     clear(root).append(toolbar(), emptyState({ iconName: "git-compare-arrows",
       title: values.length ? "Só há um elemento para comparar" : "Nada para comparar ainda",
