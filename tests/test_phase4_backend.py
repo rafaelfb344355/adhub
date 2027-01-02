@@ -72,3 +72,15 @@ def test_report_has_preview_and_size(client):
     assert rep["file_size"] == len(SAMPLE.read_bytes()) and len(rep["preview"]) == 8
     first = pd.read_csv(SAMPLE, nrows=1).iloc[0]
     assert rep["preview"][0]["source_row"] == 2 and rep["preview"][0]["ad_spend"] == pytest.approx(first.ad_spend)
+
+
+def test_no_comparison_when_data_does_not_cover_the_previous_period(client):
+    """B-09: mar a dez contra 306 dias anteriores, com dados só desde janeiro, dava "+549,5%"."""
+    login(client)
+    upload(client, SAMPLE.read_bytes(), SAMPLE.name)                     # jan a dez de 2024
+    q = "?start=2024-03-01&end=2024-12-31"
+    assert client.get("/api/dashboard/overview" + q).get_json()["comparison"]["kind"] == "last_month"
+    assert client.get("/api/finance/summary" + q).get_json()["comparison"] is None
+    q = "?start=2024-07-01&end=2024-12-31"                               # faltam só 2 dos 184 dias: compara
+    assert client.get("/api/dashboard/overview" + q).get_json()["comparison"]["kind"] == "previous_period"
+    assert client.get("/api/finance/summary" + q).get_json()["comparison"]["values"]["revenue"] > 0
