@@ -175,6 +175,7 @@ def recommend(df: pd.DataFrame, key: str = "campaign", max_change: float = MAX_C
         "basis": basis, "days": RECENT_DAYS, "fit_days": history, "max_change_pct": clean(max_change * 100),
         "total_spend": clean(spend.sum()), "moved": clean(np.maximum(new - spend, 0).sum()),
         "gain": clean(gain.mean()), "gain_low": clean(lo), "gain_high": clean(hi), "gain_revenue": clean(gain_rev.mean()),
+        "gain_pct": clean(gain.mean() / value.sum() * 100) if value.sum() > 0 else None,
         "probability": clean(prob), "account_elasticity": clean(fit["pooled"].iloc[0]), "rows": rows,
         "history_end": end.date().isoformat(), "new_customers_note": _few_new_customers(recent, rows, key) if ok else None,
         "left_out": int(recent[recent["ad_spend"] > 0][key].nunique() - len(g)),

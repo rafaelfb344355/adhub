@@ -138,6 +138,12 @@ def test_guardrails_type_awareness(sample_ctx):
 # Modo de reserva (sem LLM)
 # --------------------------------------------------------------------------- #
 
+def test_guardrails_read_every_change_as_percentage():
+    index = guardrails.build_index({"kpis": {"roas": 5.18}, "change_pct": {"revenue": -24.9, "roas": -14.7, "cpa": 15.5}})
+    assert guardrails.check("A receita caiu 24,9%, o ROAS caiu 14,7% e o CPA subiu 15,5%.", index=index)["ok"]
+    assert not guardrails.check("O ROAS caiu 5,18%.", index=index)["ok"]
+
+
 def test_fallback_answers_suggested_questions_with_verified_numbers(loaded, app):
     with app.app_context():
         from tests.conftest import personal_ws

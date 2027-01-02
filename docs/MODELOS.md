@@ -66,6 +66,10 @@ margem em 28 dias) é uma estimativa do modelo. Um teste em uma loja pequena nã
 experimentos grandes de publicidade, o intervalo de confiança mediano do retorno passou de 100 pontos percentuais
 ([Lewis e Rao, 2015](https://ideas.repec.org/a/oup/qjecon/v130y2015i4p1941-1973.html)). Confirmar exige medir em muitas lojas.
 
+**A demonstração promete mais do que a simulação mediu.** R$ 23.750 são 10,2% da margem de 28 dias, acima dos 6,6% medidos
+nas lojas simuladas. E a base de demonstração foi gerada com retorno constante: cada real a mais rende o mesmo. Ela mostra
+como o plano funciona, não a vantagem dele sobre seguir o ROAS médio. Por isso a tela traz os 6,6% ao lado da estimativa.
+
 **O plano não mede a venda que só aconteceu por causa do anúncio.** Ele usa a venda que a plataforma atribui. Na
 demonstração, no ano, só 15% a 16% das vendas de busca da própria marca e de remarketing são de clientes novos, contra 59%
 a 62% nas outras campanhas (a tela do plano mostra só os últimos 28 dias, e por isso os percentuais mudam um pouco). Sem mexer nessas duas, o ganho estimado cai de R$ 23.750 para R$ 16.113 (faixa de 80%: R$ 13.785 a

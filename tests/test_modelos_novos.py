@@ -143,6 +143,9 @@ def test_campaign_drop_that_follows_the_account_is_not_an_alert():
 def test_demo_end_to_end(demo, app):
     ins = demo.get("/api/ml/insights").get_json()
     assert ins["budget_plan"]["status"] == "ok" and "budget_plan" in {r["id"] for r in ins["recommendations"]}
+    # a estimativa vem em % da margem, ao lado do que a simulação mediu, e não como "chance de mais de 99%"
+    plan_card = next(r for r in ins["recommendations"] if r["id"] == "budget_plan")
+    assert plan_card["indicator"]["value"] == "+10%" and "6,6%" in plan_card["caveat"]
     assert not {"pause_to_scale", "platform_shift"} & {r["id"] for r in ins["recommendations"]}      # não se contradizem
     assert "Vídeo - Organizadores (TikTok Ads)" in {i["scope"] for i in ins["fatigue"]}
 

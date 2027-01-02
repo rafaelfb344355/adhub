@@ -80,11 +80,12 @@ def _budget_plan(plan: dict, cur: str) -> dict | None:
                    "em vez de supor que o ROAS médio se mantém."),
         "action": (f"Mova {_money(plan['moved'], cur)} sem mudar o total. Aumente {', '.join(change(r) for r in up[:3])}; "
                    f"reduza {', '.join(change(r) for r in down[:3])}. Reavalie em duas semanas."),
-        "indicator": {"label": "Chance de ganho segundo o modelo", "value": f"{'mais de 99' if plan['probability'] > .99 else pt(plan['probability'] * 100, 0)}%"},
+        "indicator": {"label": f"Ganho estimado, em relação à {what} de {plan['days']} dias", "value": f"+{pt(plan['gain_pct'], 0)}%"},
         "impact": {"value": plan["gain"], "text": (f"cerca de {_money(plan['gain'], cur)} de {what} a mais em {plan['days']} dias "
                                                     f"(faixa de 80%: {_money(plan['gain_low'], cur)} a {_money(plan['gain_high'], cur)})")},
         "caveat": ("Estimativa a partir do histórico, não de um experimento: supõe que as condições recentes se mantêm e usa a "
-                   "atribuição de cada plataforma. Mude aos poucos."),
+                   "atribuição de cada plataforma. Em 100 lojas simuladas, o ganho médio de margem foi de 6,6%; em conta real "
+                   "ainda não foi testado. Mude aos poucos."),
         "link": "/dashboard#plano",
     }
 

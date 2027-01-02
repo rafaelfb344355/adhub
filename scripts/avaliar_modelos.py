@@ -4,7 +4,8 @@ Em dados reais não se sabe qual campanha "de fato" estava em desgaste nem quant
 traria. Por isso cada modelo é testado em lojas simuladas com o mesmo calendário de varejo da base de
 demonstração, sempre contra alternativas simples.
 
-  1. Desgaste:       recall, atraso até o aviso e alarmes falsos, contra a regra "caiu 30% em 4 semanas".
+  1. Desgaste:       recall, atraso até o aviso e alarmes falsos, contra a regra "caiu 30% em 4 semanas", com e
+                     sem os filtros de volume e de sazonalidade do modelo.
   2. Verba:          ganho real da recomendação contra a regra antiga, ROAS médio e o ótimo teórico.
   3. Classificação:  a confiança informada corresponde à estabilidade da classe?
   4. Risco futuro:   um classificador supervisionado bate as referências simples? (experimento)
@@ -82,15 +83,26 @@ def shop(rng, *, fade=None, beta=None, budget_sd=0.0, drift_sd=0.0, phi=0.0):
     return df, expected
 
 
-def simple_rule(df: pd.DataFrame) -> set[tuple]:
-    """Alternativa simples ao modelo de desgaste: CTR ou conversão das últimas 4 semanas 30% abaixo das 4 anteriores."""
+def simple_rule(df: pd.DataFrame, filters: bool = False) -> set[tuple]:
+    """Alternativa simples ao modelo de desgaste: CTR ou conversão das últimas 4 semanas 30% abaixo das 4 anteriores.
+
+    filters=True dá à regra as duas proteções que o modelo tem: ignora campanhas com pouco volume e desconta a
+    mudança mediana das outras campanhas. Sem isso, parte da vantagem do modelo viria só dos filtros."""
     end = df["date"].max()
     ago = (end - df["date"]).dt.days
     four = lambda lo: df[(ago >= lo) & (ago < lo + 28)].groupby("campaign")[["clicks", "impressions", "conversions"]].sum()
     now, before = four(0), four(28)
-    ratio = lambda a, b: (now[a] / now[b]) / (before[a] / before[b]) - 1
-    return {(c, m) for m, v in (("ctr", ratio("clicks", "impressions")), ("conv_rate", ratio("conversions", "clicks")))
-            for c in v.index[v <= -td.MIN_CHANGE]}
+    ratio = lambda a, b: (now[a] / now[b]) / (before[a] / before[b])
+    found = set()
+    for metric, r in (("ctr", ratio("clicks", "impressions")), ("conv_rate", ratio("conversions", "clicks"))):
+        if filters:
+            r = r / pd.Series({c: r.drop(c).median() for c in r.index})
+            enough = before["clicks"] / 4 >= td.MIN_CLICKS
+            if metric == "conv_rate":
+                enough &= before["conversions"] / 4 >= td.MIN_CONVERSIONS
+            r = r[enough]
+        found |= {(c, metric) for c in r.index[r - 1 <= -td.MIN_CHANGE]}
+    return found
 
 
 def eval_trend(n: int) -> dict:
@@ -99,13 +111,14 @@ def eval_trend(n: int) -> dict:
     out = {}
     for label, kw in (("ruído independente", {}), ("oscilação persistente (estresse)", {"drift_sd": .12, "phi": .6})):
         rng = np.random.default_rng(101)
-        res = {k: {"fim": 0, "ano": 0, "atrasos": []} for k in ("modelo", "regra_simples")}
+        res = {k: {"fim": 0, "ano": 0, "atrasos": []} for k in ("modelo", "regra_simples", "regra_com_filtros")}
         for _ in range(n):
             clean, _ = shop(rng, **kw)
             # desgaste plantado: só em campanhas com volume, início entre abril e agosto, 30 a 90 dias até cair 35 a 65%
             c, start = int(rng.choice([1, 2, 4, 5, 6, 7, 8])), int(rng.integers(100, 240))
             bad, _ = shop(rng, fade=(c, start, int(rng.integers(30, 90)), float(rng.uniform(.35, .65))), **kw)
-            for name, detect in (("modelo", model), ("regra_simples", simple_rule)):
+            for name, detect in (("modelo", model), ("regra_simples", simple_rule),
+                                 ("regra_com_filtros", lambda d: simple_rule(d, filters=True))):
                 checks = [bool(detect(clean[clean["date"] <= DAYS[d]])) for d in range(len(DAYS) - 1, 83, -28)]
                 res[name]["fim"] += checks[0]
                 res[name]["ano"] += any(checks)
