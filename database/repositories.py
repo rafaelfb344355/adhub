@@ -449,6 +449,10 @@ class RateRepository:
                                                              ExchangeRate.id == rate_id))
         return r.rowcount > 0
 
+    @staticmethod
+    def delete_all(workspace_id: int) -> None:
+        get_session().execute(delete(ExchangeRate).where(ExchangeRate.workspace_id == workspace_id))
+
 
 class GoalRepository:
     @staticmethod

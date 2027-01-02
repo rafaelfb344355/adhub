@@ -16,6 +16,7 @@ import pandas as pd
 
 from database.repositories import RateRepository, WorkspaceRepository
 from services import metrics
+from services.numbers import parse_number
 
 MONEY = ("ad_spend", "revenue", "cogs", "other_costs")
 SUPPORTED = ("BRL", "USD", "EUR", "GBP", "ARS", "CLP", "COP", "MXN", "CAD", "AUD", "INR", "AED")
@@ -95,9 +96,13 @@ def summary(workspace_id: int) -> dict:
 
 
 def set_base(workspace_id: int, code: str) -> None:
+    """Troca a moeda principal. As cotações foram dadas na moeda antiga (1 EUR = 6,50 BRL) e não valem
+    para a nova: são apagadas, e as linhas em outra moeda saem dos totais até haver cotação nova."""
     code = (code or "").strip().upper()
     if code not in SUPPORTED:
         raise Invalid("Moeda não suportada.")
+    if code != base_currency(workspace_id):
+        RateRepository.delete_all(workspace_id)
     WorkspaceRepository.get(workspace_id).base_currency = code
 
 
@@ -109,8 +114,8 @@ def add_rate(workspace_id: int, user_id: int, currency: str, rate, valid_from: s
     if currency == base_currency(workspace_id):
         raise Invalid("Esta já é a moeda principal do workspace.")
     try:
-        rate = float(str(rate).replace(",", "."))
-    except ValueError:
+        rate = parse_number(rate)
+    except (ValueError, OverflowError):
         raise Invalid("Cotação inválida.")
     if not (0 < rate < 1_000_000):
         raise Invalid("A cotação precisa ser maior que zero.")
