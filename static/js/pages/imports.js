@@ -1,6 +1,6 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
-import { date as fmtDate, dateTime, num } from "../format.js";
+import { date as fmtDate, dateTime, money, num } from "../format.js";
 import { alertBox, confirmDialog, icon, toast } from "../ui.js";
 
 const root = document.getElementById("page");
@@ -53,7 +53,7 @@ function uploader() {
       el("p", { class: "muted" }, "Sem arquivo à mão? ", el("button", { class: "btn-link", type: "button", onclick: loadDemo }, "Carregar dados de demonstração"))));
 }
 
-// opts: { currency, replace, platform, platformMap }, acumuladas a cada resposta que o usuário dá.
+// opts: { currency, replace, platform, platformMap, overlap }, acumuladas a cada resposta que o usuário dá.
 async function upload(file, opts, zone) {
   const ext = file.name.split(".").pop().toLowerCase();
   if (!ACCEPT.split(",").includes("." + ext)) { toast("Formato não suportado. Use CSV, TSV, TXT, XLSX ou JSON.", "error"); return; }
@@ -64,6 +64,7 @@ async function upload(file, opts, zone) {
   if (opts.replace) fd.append("replace", "true");
   if (opts.platform) fd.append("platform", opts.platform);
   if (opts.platformMap) fd.append("platform_map", JSON.stringify(opts.platformMap));
+  if (opts.overlap) fd.append("overlap", opts.overlap);
   const again = (more) => upload(file, { ...opts, ...more }, zone);
   zone.classList.add("is-busy");
   clear(reportHost).append(alertBox("info", "Processando", `${file.name} (${size(file.size)})…`, "loader-circle"));
@@ -74,7 +75,9 @@ async function upload(file, opts, zone) {
     toast(batch.status === "success" ? `${num(batch.rows_imported)} linhas importadas.${noticed ? " Veja o aviso no relatório." : ""}`
       : `Importação parcial: ${num(batch.rows_imported)} linhas aproveitadas.`, batch.status === "success" && !noticed ? "success" : "warning");
   } catch (err) {
-    if (err.status === 409) {
+    if (err.status === 409 && err.body.code === "period_overlap") {
+      clear(reportHost).append(overlapPanel(err.body, again));
+    } else if (err.status === 409) {
       const prev = err.body.duplicate_of;
       clear(reportHost).append(el("div", { class: "alert alert-warning" }, icon("triangle-alert"),
         el("div", {}, el("strong", { text: "Este arquivo já foi importado." }),
@@ -128,6 +131,22 @@ function filePlatformPanel(file, info, again) {
       el("div", { class: "map-value" }, el("strong", { text: file.name }), el("span", { class: "dim small", text: `${num(info.rows)} ${info.rows === 1 ? "linha" : "linhas"}` })),
       select, extra.box)),
     el("div", { class: "card-pad" }, go));
+}
+
+// Dias que a mesma campanha já tem gravados: somar de novo dobraria os valores.
+function overlapPanel(info, again) {
+  const names = info.files.map((f) => `"${f.filename}"`).join(", ");
+  const button = (cls, text, onclick) => el("button", { class: `btn ${cls}`, type: "button", onclick }, text);
+  return el("section", { class: "card mapping-card" },
+    el("header", { class: "card-head" }, el("div", {}, el("h2", { text: "Parte deste arquivo já foi importada" }),
+      el("p", { class: "card-sub", text: "Nada foi gravado ainda." }))),
+    el("div", { class: "card-pad" }, alertBox("warning", `${money(info.ad_spend, info.currency, 2)} de investimento seriam somados duas vezes.`,
+      `${info.platforms.join(", ")} já tem ${num(info.rows)} ${info.rows === 1 ? "linha" : "linhas"} das mesmas campanhas e dias, de ${fmtDate(info.period_start)} a ${fmtDate(info.period_end)} (${names}).`
+      + (info.can_replace ? " Substituir troca só essas linhas pelas do arquivo novo." : " Só quem importou ou um administrador do workspace pode substituir."))),
+    el("div", { class: "card-pad map-detail" },
+      info.can_replace ? button("btn-primary", "Substituir o trecho repetido", () => again({ overlap: "replace" })) : null,
+      button("btn-secondary", "Somar mesmo assim", () => again({ overlap: "keep" })),
+      button("btn-ghost", "Cancelar", () => clear(reportHost))));
 }
 
 // Plataformas que o workspace ainda não conhece: o usuário decide antes de gravar.

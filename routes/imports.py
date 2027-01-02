@@ -9,8 +9,8 @@ from security.workspaces import can_delete_dataset, can_import, workspace_requir
 from services.data_processing import KNOWN_CURRENCIES, SUPPORTED_EXTENSIONS
 from routes.common import page_args, page_meta
 from services import platform_service
-from services.import_service import (DuplicateImport, NeedsFilePlatform, NeedsPlatformMapping, dataset_to_dict,
-                                     delete_import, import_demo, import_file)
+from services.import_service import (DuplicateImport, NeedsFilePlatform, NeedsPlatformMapping, PeriodOverlap,
+                                     ReplaceNotAllowed, dataset_to_dict, delete_import, import_demo, import_file)
 from services.platform_service import Invalid as PlatformInvalid
 from services.platforms import CATEGORIES
 
@@ -76,7 +76,9 @@ def upload():
     try:
         d = import_file(workspace_id=g.access.id, user_id=g.user.id, raw=raw, filename=file.filename,
                         storage=_storage(), currency=currency or None, replace=replace, platform_map=platform_map,
-                        file_platform=" ".join(request.form.get("platform", "").split())[:60] or None)
+                        file_platform=" ".join(request.form.get("platform", "").split())[:60] or None,
+                        overlap=request.form.get("overlap"),
+                        may_replace=lambda uploaded_by: can_delete_dataset(g.access, uploaded_by))
     except NeedsFilePlatform as need:
         return jsonify(code="file_platform_required", rows=need.rows, error=str(need),
                        platforms=platform_service.known_names(g.access.id), categories=CATEGORIES), 422
@@ -84,6 +86,11 @@ def upload():
         return jsonify(code="platform_mapping_required", unknown=need.unknown,
                        error="O arquivo tem plataformas que este workspace ainda não conhece.",
                        platforms=platform_service.known_names(g.access.id), categories=CATEGORIES), 422
+    except PeriodOverlap as again:
+        return jsonify(code="period_overlap", error=str(again), **again.info), 409
+    except ReplaceNotAllowed:
+        return jsonify(error="Parte destes dados foi importada por outra pessoa. Só quem importou ou um administrador "
+                             "do workspace pode substituí-los."), 403
     except PlatformInvalid as exc:
         return jsonify(error=str(exc)), 400
     except DuplicateImport as dup:
