@@ -452,3 +452,12 @@ def test_currency_written_in_words_and_unreadable_currency():
     df, r = process_file(csv.encode(), "x.csv")
     assert df["currency"].tolist() == ["BRL", "BRL", "USD", "BRL", "BRL"]
     assert '2 de 5 linhas' in r.highlights[0]["text"] and '"xx1"' in r.highlights[0]["text"]
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("Amazonas FM", None), ("Bingo Ads", None), ("Metabase", None), ("Google Orgânico", None), ("Instagram orgânico", None),
+    ("facebook_feed", "Meta Ads"), ("Google Ads - Search", "Google Ads"), ("FacebookAds", "Meta Ads"),
+    ("Amazon Sponsored Products", "Amazon Ads"),
+])
+def test_similar_platform_names_are_not_absorbed(raw, expected):
+    assert normalize_platform(raw) == expected
