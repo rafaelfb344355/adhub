@@ -124,7 +124,7 @@ function ranking(rk, cur) {
     el("ol", { class: "rank-list" }, items.map((c) => el("li", {},
       el("span", { class: "rank-name", text: c.campaign }), el("span", { class: `rank-roas text-${tone}`, text: roas(c.roas) }),
       el("span", { class: "rank-meta", text: `${money(c.ad_spend, cur)} investidos · CPA ${money(c.cpa, cur, 2)}` })))));
-  const wrap = el("div", { class: "span-all" }, el("div", { class: "section-title" }, el("div", {},
+  const wrap = el("div", { class: "span-all page" }, el("div", { class: "section-title" }, el("div", {},
     el("h2", { text: "Campanhas com melhor e pior retorno" }),
     el("p", { text: rk.insufficient ? "Há poucas campanhas com investimento relevante para montar um ranking confiável."
       : `Entre as ${num(rk.eligible)} campanhas com investimento a partir de ${money(rk.min_spend, cur)} (a mediana do recorte), de ${num(rk.total)}.` }))));

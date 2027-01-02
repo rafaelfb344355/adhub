@@ -17,6 +17,7 @@
 {% set initials = (g.user.name.split()[0][0] ~ (g.user.name.split()[-1][0] if g.user.name.split()|length > 1 else '')).upper() %}
 <div class="shell" id="shell">
   <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
+    <button class="icon-btn menu-close" id="menu-close" type="button" aria-label="Fechar menu">{{ icon('x') }}</button>
     <a class="brand" href="{{ url_for('dashboard.overview') }}" title="AdHub">
       {{ logo() }}
       <span class="brand-text"><span class="brand-name">AdHub</span><span class="brand-sub">Marketing Intelligence</span></span>
