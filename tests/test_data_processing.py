@@ -461,3 +461,24 @@ def test_currency_written_in_words_and_unreadable_currency():
 ])
 def test_similar_platform_names_are_not_absorbed(raw, expected):
     assert normalize_platform(raw) == expected
+
+
+def workbook(**sheets):
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf) as writer:
+        for name, rows in sheets.items():
+            pd.DataFrame(rows).to_excel(writer, sheet_name=name, index=False, header=False)
+    return buf.getvalue()
+
+
+def test_sheet_that_was_read_is_reported():
+    head = ["Data", "Plataforma", "Investimento", "Receita"]
+    jan, feb = ([head, [pd.Timestamp(f"2025-0{m}-01"), "Google", 100 * m, 300]] for m in (1, 2))
+    df, r = process_file(workbook(Janeiro=jan, Fevereiro=feb), "x.xlsx")
+    assert df["ad_spend"].tolist() == [100]
+    assert "Janeiro" in r.highlights[0]["title"] and "Fevereiro" in r.highlights[0]["text"]
+    df, r = process_file(workbook(Capa=[["Relatório da loja"], ["Janeiro"]], Dados=jan), "x.xlsx")       # capa antes dos dados
+    assert df["ad_spend"].tolist() == [100] and r.highlights == []
+    assert any('"Dados"' in w and '"Capa"' in w for w in r.warnings)
+    _, r = process_file(workbook(Dados=jan), "x.xlsx")
+    assert r.highlights == [] and not any("aba" in w for w in r.warnings)

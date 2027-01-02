@@ -233,6 +233,19 @@ def _decode(raw: bytes) -> tuple[str, str]:
 NOT_A_TEXT_TABLE = ("O arquivo não parece ser um CSV. Exporte de novo pela plataforma, em CSV ou Excel (.xlsx), "
                     "e envie sem mudar a extensão.")
 HEADER_SCAN_ROWS = 25
+MAX_SHEETS = 30
+
+
+def _report_sheets(report: ImportReport, read: str, others: list[str], with_data: list[str]) -> None:
+    def names(items):
+        return ", ".join(f'"{n}"' for n in items[:10]) + (" e outras" if len(items) > 10 else "")
+    if with_data:
+        report.highlights.append({
+            "title": f'Só a aba "{read}" foi lida.',
+            "text": (f"Também parece haver dados em: {names(with_data)}. Se forem dados diferentes, salve cada aba em um "
+                     "arquivo e envie um por vez.")})
+    elif others:
+        report.warnings.append(f'Foi lida a aba "{read}". Ficaram de fora: {names(others)}.')
 
 
 def _looks_binary(raw: bytes, text: str) -> bool:
@@ -322,9 +335,14 @@ def read_raw(raw: bytes, filename: str, report: ImportReport) -> pd.DataFrame:
         _check_xlsx_safety(raw)
         try:
             with pd.ExcelFile(io.BytesIO(raw), engine="openpyxl") as book:
-                head = book.parse(header=None, nrows=HEADER_SCAN_ROWS, dtype=object)
-                skipped = _find_header(head.values.tolist())[0]
-                df = book.parse(skiprows=skipped, dtype=object)
+                heads = {name: _find_header(book.parse(name, header=None, nrows=HEADER_SCAN_ROWS, dtype=object)
+                                            .values.tolist()) for name in book.sheet_names[:MAX_SHEETS]}
+                # A primeira aba com cabeçalho conhecido: a capa não impede a leitura.
+                sheet = next((n for n, (_, known) in heads.items() if known >= 2), book.sheet_names[0])
+                skipped = heads[sheet][0]
+                df = book.parse(sheet, skiprows=skipped, dtype=object)
+                _report_sheets(report, sheet, [n for n in book.sheet_names if n != sheet],
+                               [n for n, (_, known) in heads.items() if known >= 2 and n != sheet])
         except Exception as exc:  # openpyxl lança vários tipos
             raise ImportError_("Não foi possível ler a planilha. Abra no Excel, salve de novo como .xlsx ou CSV "
                                "e envie outra vez.") from exc
