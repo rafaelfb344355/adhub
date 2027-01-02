@@ -1,7 +1,7 @@
 // Alertas: problemas e riscos, oportunidades, histórico e regras do workspace.
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
-import { dateTime, money, num, pct } from "../format.js";
+import { dateTime, goalValue, money, num, pct } from "../format.js";
 import { alertBox, demoBanner, icon, skeleton, toast } from "../ui.js";
 
 const root = document.getElementById("page");
@@ -15,6 +15,7 @@ let counts = { problem: 0, risk: 0, opportunity: 0 };
 
 function value(a, v) {
   if (v == null) return "—";
+  if (a.category === "goal_breach") return goalValue(a.metric, v, a.currency);
   if (a.metric === "roas") return `${num(v, 2)}x`;
   if (a.metric === "roi" || a.category === "spend_up_no_revenue") return pct(v, 1);
   if (["conversions", "new_customers"].includes(a.metric)) return num(v);
@@ -56,7 +57,7 @@ function alertCard(a, reload) {
     a.evidence ? el("p", { class: "alert-evidence", text: a.evidence }) : null,
     el("p", { class: "alert-reco" }, icon("lightbulb", "icon-sm"), el("span", { text: a.recommendation })),
     el("footer", { class: "alert-foot" },
-      el("span", { class: "dim small", text: a.period.start ? (a.kind === "risk" ? `Previsão feita com os dados até ${br(a.period.end)}` : `Período avaliado: ${br(a.period.start)} a ${br(a.period.end)}`) : "" }),
+      el("span", { class: "dim small", text: a.period.start && a.category !== "goal_breach" ? (a.kind === "risk" ? `Previsão feita com os dados até ${br(a.period.end)}` : `Período avaliado: ${br(a.period.start)} a ${br(a.period.end)}`) : "" }),
       document.body.dataset.guest === "true" ? null : el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: async () => {
         try {
           await api(`/api/alerts/${a.id}/${a.status === "open" ? "resolve" : "reopen"}`, { method: "POST" });
