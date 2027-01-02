@@ -256,6 +256,7 @@ export function forecastChart(host, { history, forecast, yFormat, tooltipFormat 
 /** Barras horizontais, cor pela entidade, com rótulo no fim e linha de referência opcional. */
 export function barChart(host, { labels, values, colors, format, ariaLabel, reference, labelWidth = 30 }) {
   const o = base();
+  if (host.clientWidth < 420) labelWidth = Math.min(labelWidth, 17);   // no celular o eixo tem metade da largura
   o.indexAxis = "y";
   o.interaction = { mode: "nearest", intersect: true, axis: "y" };
   o.scales.x = { grid: { color: INK.grid }, border: { display: false }, beginAtZero: true, grace: "18%",
