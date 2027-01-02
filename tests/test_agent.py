@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from ai import fallback, guardrails, llm_service
-from ai.context import build, sanitize
+from ai.context import build, fit, sanitize, to_json
 from services.filters import FilterSpec
 from services.variance import decompose, monthly_drivers
 from tests.conftest import api_token, csrf_token, login
@@ -227,11 +227,63 @@ def test_rules_mode_answers_demo_questions(demo_ctx, question, expected, forbidd
     (2, "As **2 campanhas classificadas como Escalar** são", "**2 campanhas** estão classificadas como Pausar: consomem"),
 ])
 def test_rules_mode_agrees_in_number(n, scale, pause):
-    from ai import fallback
     row = {"campanhas": n, "investimento": 100.0 * n, "roas": 2.0 if n else None}
     ctx = {"classificacao_campanhas": {"resumo": [{"classe": c, **row} for c in ("Escalar", "Pausar")]}, "recomendacoes": []}
     f = fallback.Fmt({"escopo": {"moeda": "BRL"}})
     assert fallback.invest_more(ctx, "", f).startswith(scale) and fallback.pause(ctx, "", f).startswith(pause)
+
+
+@pytest.mark.parametrize("question,start,expected", [
+    # ordena pela métrica pedida
+    ("Qual plataforma vendeu mais?", "**Google Ads** tem a maior receita: **R$ 1.836.433**", ["receita R$ 1.511.630"]),
+    ("Qual plataforma gastou mais?", "**Google Ads** tem o maior investimento: **R$ 316.995**", []),
+    ("Qual plataforma vendeu menos?", "**TikTok Ads** tem a menor receita", []),
+    ("Qual plataforma tem o melhor CPA?", "**Shopee Ads** tem o menor CPA: **R$ 14,00**", []),
+    ("Qual campanha gastou mais?", "A campanha com o maior investimento de 01/01 a 31/12/2025 é **Prospecção - Cozinha (Meta Ads)**", []),
+    ("Qual a melhor plataforma para investir?", "**Mercado Ads** tem o melhor retorno: ROAS de 7,96x", []),
+    # atende o mês da comparação
+    ("Compare Google e Meta em novembro", "Em nov/25, **Google Ads** teve o melhor retorno: ROAS de 5,86x", ["receita R$ 78.019", "ROAS 2,88x"]),
+    ("Qual plataforma vendeu mais em novembro?", "Em nov/25, **Google Ads** teve a maior receita: **R$ 231.849**", []),
+    # diz quando não tem a métrica ou a plataforma
+    ("CPA do Google em dezembro", "Não tenho o CPA em **Google Ads** por mês.", ["filtro de período", "O que tenho é o ROAS", "4,61x"]),
+    ("Qual o CPA do Google?", "O CPA de **Google Ads** de 01/01 a 31/12/2025 foi de **R$ 27,62**", []),
+    ("Qual meu CTR nos últimos 30 dias?", "O CTR de 01/01 a 31/12/2025", ["não tenho o CTR só dos últimos 30 dias"]),
+    ("Compare Google e LinkedIn", "**Google Ads**", ["Não há dados de LinkedIn Ads neste recorte"]),
+    # qual mês
+    ("Em que mês vendi mais?", "**nov/25** foi o mês com a maior receita: **R$ 635.093**", ["**mai/25**: R$ 501.970"]),
+    ("Em que mês o Google vendeu mais?", "**nov/25** foi o mês com a maior receita em **Google Ads**", []),
+    ("Qual foi o pior mês?", "**dez/25** foi o mês com o menor ROAS: **4,44x**", []),
+    ("Em que mês o CPA do Google foi menor?", "Não tenho o CPA em **Google Ads** por mês.", []),
+])
+def test_rules_mode_answers_what_was_asked(demo_ctx, question, start, expected):
+    text, state = fallback.respond(demo_ctx, question)
+    assert state == "rules" and text.startswith(start) and all(x in text for x in expected), text
+    assert guardrails.check(text, demo_ctx)["ok"]
+
+
+@pytest.mark.parametrize("question", ["Quanto gastei ontem?", "Quanto vendi na semana passada?", "Quanto gastei nos últimos 7 dias?",
+                                      "Quanto faturei em 2024?", "Como foi a Meta em 10/11?", "Por que o ROAS caiu essa semana?"])
+def test_rules_mode_does_not_answer_another_period(demo_ctx, question):
+    text, state = fallback.respond(demo_ctx, question)
+    assert state == "not_understood" and text.startswith(fallback.UNKNOWN_PERIOD) and "R$" not in text
+
+
+def test_anomalies_of_a_week_say_the_list_is_wider(demo_ctx):
+    assert fallback.answer(demo_ctx, "Teve algo estranho na semana passada?").startswith("Não separo por dia ou semana aqui")
+
+
+def test_open_ended_filter_does_not_mix_dates(client, app):
+    """Só com a data de início, a ficha vale para o recorte inteiro: as datas da Rentabilidade não são as dos últimos 30 dias."""
+    login(client)
+    assert upload(client, DEMO.read_bytes(), DEMO.name).status_code == 201
+    with app.app_context():
+        from tests.conftest import personal_ws
+        ctx = build(personal_ws("ana@orga.com"), FilterSpec(start=pd.Timestamp("2025-06-01").date()))["context"]
+    assert "ultimos_30_dias" not in ctx["por_plataforma"][0]
+    text = fallback.answer(ctx, "Como está a Meta Ads?")
+    assert "de 01/06 a 31/12/2025" in text and "30 dias" not in text
+    fin = {**ctx["rentabilidade_30_dias"], "periodo_anterior": "dez/25 vs. nov/25"}
+    assert "Comparando dez/25 vs. nov/25: receita" in fallback.answer({**ctx, "rentabilidade_30_dias": fin}, "Estou tendo lucro?")
 
 
 def test_demo_margins_match_profitability_screen(demo_ctx, app):
@@ -241,6 +293,29 @@ def test_demo_margins_match_profitability_screen(demo_ctx, app):
     assert total == pytest.approx(sum(c["sobra"] for c in demo_ctx["campanhas"]), rel=1e-6)
     v = demo_ctx["rentabilidade_30_dias"]["valores"]
     assert v["after_media"] == pytest.approx(sum(p["ultimos_30_dias"]["sobra"] for p in demo_ctx["por_plataforma"]), abs=0.1)
+
+
+# O que a versão 4b0d16c perdia com estes dados, antes das fichas e séries por mês de cada campanha e plataforma.
+LOST_AT_24K = {"agrupamentos_kmeans", "por_setor", "por_tipo_de_campanha", "por_pais", "variacao_mensal_do_roas", "anomalias",
+               "previsao_3_meses", "mensal"}
+LOST_AT_14K = LOST_AT_24K | {"campanhas_perdendo_forca", "classificacao_campanhas", "plano_de_verba", "recomendacoes"}
+NEW_SECTIONS = {"campanhas", "mensal_por_campanha", "mensal_por_plataforma"}
+
+
+@pytest.mark.parametrize("limit,lost_before", [(40000, set()), (24000, LOST_AT_24K), (14000, LOST_AT_14K)])
+def test_new_sections_do_not_push_the_old_ones_out(demo_ctx, limit, lost_before):
+    small = fit(demo_ctx, limit)
+    assert len(to_json(small)) <= limit                          # a lista do que saiu também conta
+    lost = set(demo_ctx) - set(small)
+    assert lost <= lost_before | NEW_SECTIONS and lost <= set(small["secoes_omitidas_por_limite"])
+
+
+def test_shortened_context_keeps_every_month_and_the_largest_campaigns(demo_ctx):
+    small = fit(demo_ctx, 40000)
+    months = lambda c: [m["mes"] for m in c["variacao_mensal_do_roas"]["meses"]]
+    assert months(small) == months(demo_ctx) and "variacao_mensal_do_roas (segundo segmento)" in small["secoes_omitidas_por_limite"]
+    names = [c["campanha"] for c in demo_ctx["campanhas"]]
+    assert [c["campanha"] for c in small["campanhas"]] == names[:10] and all("classe" in c and "sobra" in c for c in small["campanhas"])
 
 
 def test_budget_plan_in_context_is_complete(demo_ctx):
@@ -401,3 +476,84 @@ def test_azure_settings_from_env(monkeypatch):
     assert s.deployment == "gpt-4o" and s.api_version == llm_service.DEFAULT_API_VERSION
     provider = llm_service.AzureProvider(s)                     # cria o cliente sem chamar a rede
     assert provider.deployment == "gpt-4o"
+
+
+# --------------------------------------------------------------------------- #
+# Custo dos produtos em só uma parte da receita
+# --------------------------------------------------------------------------- #
+
+def _partial_cost_csv(share):
+    """Meta com ROAS de 9,60x, em que só o produto que perde (`share` da receita) tem custo; Google sem custo nenhum."""
+    lines = ["date,platform,campaign_name,product,ad_spend,revenue,conversions,cogs"]
+    for d in pd.date_range("2025-10-01", periods=90):
+        lines += [f"{d.date()},Meta Ads,Panelas,Bom,50,{960 * (1 - share):.1f},10,",
+                  f"{d.date()},Meta Ads,Panelas,Ruim,50,{960 * share:.1f},2,{960 * share * 2 / 3:.1f}",
+                  f"{d.date()},Google Ads,Busca,Bom,100,300,10,"]
+    return "\n".join(lines).encode()
+
+
+@pytest.fixture()
+def partial_cost(client, app):
+    login(client)
+    assert upload(client, _partial_cost_csv(0.06), "parcial.csv").status_code == 201
+    with app.app_context():
+        from tests.conftest import personal_ws
+        return build(personal_ws("ana@orga.com"), FilterSpec())["context"]
+
+
+@pytest.mark.parametrize("question,expected", [
+    ("Vale a pena a Meta?", "Só 6% da receita tem custo dos produtos, então não dá para dizer se houve lucro"),
+    ("A campanha Panelas está dando prejuízo?", "Só 6% da receita tem custo dos produtos"),
+    ("Qual a pior campanha?", "é **Busca (Google Ads)**: ROAS de 3,00x"),
+    ("Quais campanhas dão prejuízo?", "Falta o custo dos produtos em boa parte das vendas, então a comparação é pelo ROAS"),
+    ("Estou tendo lucro?", "Não dá para dizer se houve lucro: só 5% da receita"),
+])
+def test_little_cost_coverage_gives_no_profit_verdict(partial_cost, question, expected):
+    text = fallback.answer(partial_cost, question)
+    assert expected in text, text
+    assert not any(x in text for x in ("Não. ", "Perdeu", "perdeu", "já empata", "x empata", "não traz custo")), text
+    assert guardrails.check(text, partial_cost)["ok"]
+
+
+def test_context_tells_how_much_revenue_has_cost(partial_cost):
+    meta, google = (next(p for p in partial_cost["por_plataforma"] if p["platform"] == n) for n in ("Meta Ads", "Google Ads"))
+    assert meta["sobra"] is None and meta["roas_de_equilibrio"] is None and meta["receita_com_custo_pct"] == pytest.approx(6, abs=.1)
+    assert google["sobra"] is None and "receita_com_custo_pct" not in google
+    assert all(m["sobra"] is None for m in partial_cost["mensal"])
+    assert all(v is None for s in partial_cost["mensal_por_plataforma"]["series"] for v in s["sobra"])
+
+
+def test_most_revenue_with_cost_compares_the_same_rows(client, app):
+    """90% da receita com custo: dá para responder, com o ROAS e o equilíbrio das vendas que têm custo."""
+    login(client)
+    rows = ["date,platform,campaign_name,ad_spend,revenue,conversions,cogs"]
+    for d in pd.date_range("2025-10-01", periods=90):
+        rows += [f"{d.date()},Meta Ads,Kit,300,900,5,720", f"{d.date()},Meta Ads,Kit,10,100,5,"]
+    upload(client, "\n".join(rows).encode(), "quase.csv")
+    with app.app_context():
+        from tests.conftest import personal_ws
+        ctx = build(personal_ws("ana@orga.com"), FilterSpec())["context"]
+    text = fallback.answer(ctx, "Vale a pena a Meta?")
+    assert text.startswith("Não. ") and "chegar a 5,00x" in text and "90% da receita, com ROAS de 3,00x" in text, text
+    assert "90% da receita, com ROAS de 3,00x" in fallback.answer(ctx, "Estou tendo lucro?")
+
+
+def test_profitability_screen_hides_breakeven_without_enough_cost(client):
+    login(client)
+    upload(client, _partial_cost_csv(0.06), "parcial.csv")
+    s = client.get("/api/finance/summary").get_json()
+    assert s["current"]["after_media"] is None and s["current"]["breakeven_roas"] is None and s["current"]["gross_profit"] is not None
+    assert any("Só 5% da receita tem custo dos produtos" in n for n in s["notes"])
+    b = client.get("/api/finance/breakdown?group_by=campaign").get_json()
+    assert all(r["after_media"] is None and r["breakeven_roas"] is None for r in b["rows"]) and "80% da receita" in b["note"]
+
+
+def test_monthly_margin_follows_the_profitability_rule():
+    """A conta por grupo é a mesma de compute(), inclusive no corte de cobertura."""
+    from services.finance_service import after_media_by, compute
+    df = pd.DataFrame({"g": list("aabbccdd"), "revenue": [100.0, 900, 300, 700, 50, 50, 0, 0], "ad_spend": [10.0, 90, 30, None, 5, 5, 7, 8],
+                       "cogs": [None, 450, None, 300, None, None, 0, 0], "conversions": 1.0})
+    got = after_media_by(df, [df["g"]])
+    for k, part in df.groupby("g"):
+        want = compute(part)["after_media"]
+        assert pd.isna(got[k]) if want is None else got[k] == pytest.approx(want), k

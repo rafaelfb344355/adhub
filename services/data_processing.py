@@ -678,8 +678,9 @@ def parse_dates(series: pd.Series, report: ImportReport) -> pd.Series:
     other_order = (second if dayfirst else first) > 12
     if other_order.any():
         out[other_order] = pd.NaT
-        report.warnings.append(f"As datas foram lidas como {report.date_order}. Nesse formato, {int(other_order.sum())} "
-                               "linha(s) têm um mês que não existe e ficaram de fora. Deixe todas no mesmo formato.")
+        report.warnings.append(f"As datas foram lidas como {report.date_order}. Nesse formato, "
+                               + plural(int(other_order.sum()), "linha tem um mês que não existe e ficou", "linhas têm um mês que não existe e ficaram")
+                               + " de fora. Deixe todas no mesmo formato.")
     out[native] = _to_datetime(s[native])
     return out.dt.normalize()
 

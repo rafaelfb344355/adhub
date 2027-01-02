@@ -206,10 +206,12 @@ def _report_section(workspace_id: int, category: str) -> tuple[str, str] | None:
         c, cur = fs["current"], fs["meta"]["currency"]
         if c.get("revenue") is None:
             return None
+        covered = c.get("coverage", {}).get("gross_revenue_pct") or 0
         items = [("Receita", _money(c["revenue"], cur)), ("Investimento em mídia", _money(c["ad_spend"], cur)),
                  ("Resultado sobre a mídia (não é lucro)", _money(c["media_result"], cur)),
                  ("ROI de mídia", f"{c['media_roi_pct']:.1f}%" if c.get("media_roi_pct") is not None else "—"),
-                 ("Lucro bruto", _money(c.get("gross_profit"), cur) if c.get("gross_profit") is not None else "sem custos nos dados")]
+                 ("Lucro bruto" + (f" (só {covered:.0f}% da receita tem custo dos produtos)" if 0 < covered < 99.5 else ""),
+                  _money(c.get("gross_profit"), cur) if c.get("gross_profit") is not None else "sem custos nos dados")]
         title = f"Resumo financeiro ({(c.get('period') or {}).get('label', 'período')})"
     else:
         fc = ml_service.forecast_daily(workspace_id, spec, 30)

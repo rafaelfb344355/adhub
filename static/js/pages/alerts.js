@@ -72,7 +72,7 @@ function tabsBar() {
     el("div", { class: "tabs", role: "group", "aria-label": "Alertas a mostrar" }, Object.entries(TABS).map(([k, l]) => el("button", { type: "button", class: "tab",
       "aria-pressed": String(k === tab), onclick: () => { tab = k; history.replaceState(null, "", `#${k}`); load(); } },
       l, badge[k] ? el("span", { class: "count", text: String(badge[k]) }) : null))),
-    el("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async (e) => {
+    document.body.dataset.guest === "true" ? null : el("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async (e) => {
       const btn = e.currentTarget;                  // depois do await, e.currentTarget já é nulo
       btn.disabled = true;
       try { const r = await api("/api/alerts/refresh", { method: "POST" }); toast(`Reavaliado: ${r.created ? count(r.created, "alerta novo", "alertas novos") : "nenhum alerta novo"}${r.auto_resolved ? `, ${count(r.auto_resolved, "resolvido sozinho", "resolvidos sozinhos")}` : ""}.`); load(); window.dispatchEvent(new Event("alerts:changed")); }

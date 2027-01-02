@@ -127,22 +127,25 @@ def _seasonal_note(prev_start, prev_end, cur_start, cur_end) -> str | None:
 
 def _media_loss(etype: str, name: str, label: str, now: dict, part: pd.DataFrame, min_roi: float, W: int, currency: str) -> Finding | None:
     """Campanha (ou conta) que perdeu dinheiro na janela. Com custo dos produtos, o empate não é ROAS 1x: com margem
-    de 55% é 1,82x, e entre um e outro a campanha vende e perde. As contas são as da tela Rentabilidade."""
+    de 55% é 1,82x, e entre um e outro a campanha vende e perde. As contas são as da tela Rentabilidade: sem custo
+    em boa parte da receita não há sobra nem ROAS de equilíbrio, e vale a regra do ROI."""
     fin = finance_service.compute(part)
     left, breakeven = fin["after_media"], fin["breakeven_roas"]
-    covered = fin["coverage"].get("gross_revenue_pct")
+    covered, roas = fin["coverage"].get("gross_revenue_pct"), fin["coverage"].get("gross_roas")
+    whole = covered is None or covered >= 99.5
     if left is not None and left < 0:
-        need = f" Para empatar, precisa de ROAS de {_fmt(breakeven)}x e está em {_fmt(now['roas'])}x." if breakeven else ""
-        rest = "" if covered is None or covered >= 99.5 else f" O cálculo usa {covered:.0f}% da receita, a parte que tem custo dos produtos."
-        return Finding("media_loss", etype, name, "roas", f"Prejuízo {label}", now["roas"], breakeven, "ROAS para empatar",
+        need = f" Para empatar, precisa de ROAS de {_fmt(breakeven)}x e está em {_fmt(roas)}x." if breakeven else ""
+        rest = "" if whole else f" O cálculo usa {covered:.0f}% da receita, a parte que tem custo dos produtos."
+        return Finding("media_loss", etype, name, "roas", f"Prejuízo {label}", roas, breakeven, "ROAS para empatar",
                        "Reduza a verba ou reveja preço, oferta e público até o ROAS passar do ponto de empate.",
                        f"Nos últimos {W} dias, {'a conta' if etype == 'account' else 'esta campanha'} perdeu {_fmt(-left, currency)}: a margem dos "
                        f"produtos não pagou os anúncios.{need}{rest} O valor é antes de taxas, frete e impostos.",
                        impact=left, impact_text="sobra depois do custo dos produtos e dos anúncios")
     if now["roi"] >= min_roi:
         return None
-    known = (f"Depois do custo dos produtos e dos anúncios sobraram {_fmt(left, currency)}." if left is not None else
-             "É prejuízo sobre a mídia já realizado; sem custos dos produtos, o lucro real não é conhecido.")
+    known = (f"Depois do custo dos produtos e dos anúncios sobraram {_fmt(left, currency)}." if left is not None and whole else
+             "É prejuízo sobre a mídia já realizado; " + ("sem custos dos produtos" if not covered else
+             f"com custo dos produtos em só {covered:.0f}% da receita") + ", o lucro real não é conhecido.")
     return Finding("media_loss", etype, name, "roi", f"Receita abaixo do investimento {label}", now["roi"], min_roi, "ROI de mídia mínimo (%)",
                    "Reduza ou pause o investimento e revise público, oferta e página; compare com campanhas de ROAS acima de 1x.",
                    f"Nos últimos {W} dias: receita {_fmt(now['revenue'], currency)} contra investimento {_fmt(now['ad_spend'], currency)} "

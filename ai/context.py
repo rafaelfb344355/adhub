@@ -28,7 +28,6 @@ PER_CLASS = 5
 MAX_ANOMALIES = 10
 MAX_CAMPAIGNS = 20       # maiores em investimento: ficha e série mensal
 MAX_SERIES_MONTHS = 13   # permite comparar com o mesmo mês do ano anterior
-MAX_ANOMALY_CAMPAIGNS = 60   # o detector roda uma vez por campanha: com centenas delas, a pergunta levaria segundos
 MAX_ALERTS = 12
 _CTRL = re.compile(r"[\x00-\x1f\x7f<>`]")
 
@@ -60,19 +59,28 @@ def _seg(rows, key):
 
 
 def _money_view(df, key: str) -> dict:
-    """Por segmento: quanto sobra depois dos produtos e da mídia e o ROAS que empata (as contas da tela Rentabilidade)."""
+    """Por segmento: quanto sobra depois dos produtos e da mídia e o ROAS que empata (as contas da tela Rentabilidade).
+    Se só parte da receita tem custo dos produtos, diz quanto; se for pouca, a sobra vem vazia."""
     out = {}
     for k, part in df.groupby(key):
         c = finance_service.compute(part)
         out[str(k)] = {"investimento": c["ad_spend"], "receita": c["revenue"], "roas": c["roas"], "sobra": c["after_media"],
                        "roas_de_equilibrio": c["breakeven_roas"]}
+        share = c["coverage"].get("gross_revenue_pct") or 0
+        if 0 < share < 99.5:
+            out[str(k)]["receita_com_custo_pct"] = share
+            if c["after_media"] is not None:
+                out[str(k)]["roas_com_custo"] = c["coverage"].get("gross_roas")
     return out
+
+
+_MARGIN = ("sobra", "roas_de_equilibrio", "receita_com_custo_pct", "roas_com_custo")
 
 
 def _with_money(rows: list[dict], key: str, df, recent) -> list[dict]:
     """Junta a sobra a cada linha. `recent`: últimos 30 dias dos dados, só quando a tela não tem período escolhido."""
     total, last = _money_view(df, key), _money_view(recent, key) if recent is not None else {}
-    return [{**r, **{k: total[r[key]][k] for k in ("sobra", "roas_de_equilibrio")},
+    return [{**r, **{k: v for k, v in total[r[key]].items() if k in _MARGIN},
              **({"ultimos_30_dias": last.get(r[key])} if recent is not None else {})} for r in rows]
 
 
@@ -99,7 +107,7 @@ def _monthly_by(df, key: str, names: list[str]) -> dict:
     df = df[df[key].isin(names)].assign(mes=df["date"].dt.to_period("M"))
     months = sorted(df["mes"].unique())[-MAX_SERIES_MONTHS:]
     cells = {(r[key], r["mes"]): r for r in metrics.group(df, [key, "mes"])}
-    left = df["sobra"].groupby([df[key], df["mes"]]).sum(min_count=1)
+    left = finance_service.after_media_by(df, [df[key], df["mes"]])
     whole = lambda v: None if v is None or pd.isna(v) else round(v)
     pick = lambda n, col: [cells.get((n, m), {}).get(col) for m in months]
     return {"meses": [_mlabel(str(m)) for m in months],
@@ -217,25 +225,30 @@ def _finance(fin: dict) -> dict:
     keys = ("revenue", "ad_spend", "conversions", "media_result", "media_roi_pct", "roas", "cpa", "cac", "avg_ticket",
             "gross_profit", "gross_margin_pct", "after_media", "breakeven_roas", "net_profit", "net_margin_pct")
     comp = fin.get("comparison")
-    return {"periodo": cur.get("period"), "valores": {k: cur.get(k) for k in keys},
-            "cobertura_pct": cur.get("coverage"),
-            "periodo_anterior": comp and comp.get("period"),
+    cov = cur.get("coverage") or {}
+    partial = {"roas_com_custo": cov.get("gross_roas")} if 0 < (cov.get("gross_revenue_pct") or 0) < 99.5 else {}
+    return {"periodo": cur.get("period"), "valores": {k: cur.get(k) for k in keys} | partial,
+            "cobertura_pct": {k: v for k, v in cov.items() if k.endswith("_pct")},
+            "periodo_anterior": comp and (comp.get("period") or comp.get("label")),
             "variacao_pct_vs_anterior": comp and {f"{k}_pct": v for k, v in comp["change_pct"].items() if v is not None},
             "notas": fin.get("notes", [])[:4],
             "legenda": "media_result=receita−investimento (NÃO é lucro); media_roi_pct=ROI de mídia em %; "
                        "after_media=quanto sobra depois dos produtos e da mídia (sem taxas, frete e impostos); breakeven_roas=ROAS que empata; "
-                       "lucro/margem são null quando o arquivo não traz custos; cac é null sem a coluna de novos clientes"}
+                       "lucro/margem são null quando o arquivo não traz custos; after_media, breakeven_roas e net_profit também quando eles "
+                       "cobrem pouca receita (cobertura_pct); cac é null sem a coluna de novos clientes"}
 
 
 def _alerts(workspace_id: int) -> dict:
     alert_service.refresh(workspace_id)       # reavalia só se a última avaliação tiver mais de 15 minutos
     data = alert_service.listing(workspace_id, "open", None, 1, MAX_ALERTS)
-    keys = ("kind", "priority", "category_label", "title", "entity", "metric", "current_value", "reference_value", "reference_label",
+    keys = ("kind", "title", "entity", "metric", "current_value", "reference_value", "reference_label",
             "impact", "impact_text", "priority_label", "confidence", "recommendation", "evidence")
-    return {"total_abertos": data["total"],
-            "legenda": "kind: problem=já aconteceu nos dados; risk=projeção (não confirmado); opportunity=oportunidade",
-            "itens": sorted([{k: a.get(k) for k in keys} | {"periodo": a.get("period")} for a in data.get("alerts", [])],
-                            key=lambda a: (-_PRIO.get(a.get("priority"), 0), a.get("kind") == "opportunity"))}
+    found = sorted(data.get("alerts", []), key=lambda a: (-_PRIO.get(a.get("priority"), 0), a.get("kind") == "opportunity"))
+    periods = [a.get("period") for a in found]
+    same = {"periodo": periods[0]} if periods and all(p == periods[0] for p in periods) else {}     # quase sempre é o mesmo: uma vez basta
+    return {"total_abertos": data["total"],                       # a categoria não vai: o título já a diz
+            "legenda": "kind: problem=já aconteceu nos dados; risk=projeção (não confirmado); opportunity=oportunidade", **same,
+            "itens": [{k: a[k] for k in keys if a.get(k) is not None} | ({} if same else {"periodo": p}) for a, p in zip(found, periods)]}
 
 
 _PRIO = {"low": 0, "medium": 1, "high": 2, "critical": 3}
@@ -275,20 +288,19 @@ def _build(workspace_id: int, spec: FilterSpec) -> dict:
         return {"context": sanitize(ctx), "hash": _hash(ctx), "empty": True}
 
     df, _ = add_campaign_key(load_context(workspace_id, spec)["frame"])
-    df["sobra"] = df["revenue"] - df["cogs"] - df["ad_spend"]      # vazia nas linhas sem custo dos produtos
     # Sem período no filtro, as fichas também mostram os últimos 30 dias dos dados, o recorte do resumo financeiro.
-    recent = None if spec.start and spec.end else df[df["date"] > df["date"].max() - pd.Timedelta(days=30)]
+    recent = None if spec.start or spec.end else df[df["date"] > df["date"].max() - pd.Timedelta(days=30)]
     cls = ml_service.classify(workspace_id, spec)
     ins = recommendation_service.insights(workspace_id, spec)
     clusters = ml_service.clusters(workspace_id, spec)
     anom = ml_service.anomalies(workspace_id, spec)
     # Por plataforma, a falha de uma campanha só se dilui no total (ex.: o pixel quebrado da demonstração).
-    anom_campaign = ml_service.anomalies(workspace_id, spec, by="campaign") if df["campaign"].nunique() <= MAX_ANOMALY_CAMPAIGNS else None
+    anom_campaign = ml_service.anomalies(workspace_id, spec, by="campaign") if df["campaign"].nunique() <= ml_service.MAX_ANOMALY_CAMPAIGNS else None
     fc = ml_service.forecast(workspace_id, spec)
     rk = ranking(df)
     platforms = _with_money(_seg(ov["by_platform"], "platform"), "platform", df, recent)
     campaigns = _campaigns(df, recent, cls)
-    left = df["sobra"].groupby(df["date"].dt.strftime("%Y-%m")).sum(min_count=1)
+    left = finance_service.after_media_by(df, [df["date"].dt.strftime("%Y-%m")])
 
     ctx = {
         "escopo": {"filtros": spec.to_dict(), "periodo": meta["period"], "moeda": meta["currency"],
@@ -354,42 +366,97 @@ def _hash(ctx: dict) -> str:
     return hashlib.sha256(json.dumps(ctx, sort_keys=True, default=str).encode()).hexdigest()[:32]
 
 
-# Ordem de corte quando o provedor gratuito tem limite de tamanho: do menos para o mais essencial.
-TRIM_ORDER = ("agrupamentos_kmeans", "por_setor", "por_tipo_de_campanha", "por_pais", "mensal_por_campanha", "mensal_por_plataforma",
-              "variacao_mensal_do_roas", "anomalias", "previsao_3_meses", "mensal", "campanhas", "campanhas_perdendo_forca",
-              "classificacao_campanhas", "plano_de_verba", "recomendacoes")
+# Quando o provedor gratuito tem limite de tamanho, primeiro as seções mais longas são encurtadas; só depois saem inteiras.
+SHORT_LIST = 10                                                  # campanhas e anomalias que ficam nas listas encurtadas
+SHORT_CAMPAIGN = ("campanha", "investimento", "receita", "roas", "sobra", "receita_com_custo_pct", "classe", "ultimos_30_dias")
+
+
+def _fewer_digits(value):
+    """Dinheiro sem centavos a partir de 1.000 e duas casas no resto: o que a resposta escreve."""
+    if isinstance(value, float):
+        value = round(value) if abs(value) >= 1000 else round(value, 2)
+        return int(value) if value == int(value) else value
+    if isinstance(value, dict):
+        return {k: _fewer_digits(v) for k, v in value.items()}
+    return [_fewer_digits(v) for v in value] if isinstance(value, list) else value
+
+
+def _short_row(row: dict, keys) -> dict:
+    last = row.get("ultimos_30_dias")
+    return {k: v for k, v in row.items() if k in keys} | (
+        {"ultimos_30_dias": {k: last[k] for k in ("investimento", "roas", "sobra")}} if last else {})
+
+
+def _short_anomalies(a: dict) -> dict:
+    if "negativas_por_campanha" not in a:
+        return a
+    return {**a, "negativas_por_campanha": [{k: v for k, v in x.items() if k not in ("inicio", "fim")}
+                                            for x in a["negativas_por_campanha"][:SHORT_LIST]]}
+
+
+def _main_segment(v: dict) -> dict:
+    return {**v, "meses": [{**m, "responsaveis": {dim: top[:1] for dim, top in m["responsaveis"].items()}} for m in v["meses"]]}
+
+
+def _short_classes(c: dict) -> dict:
+    return {**c, "maiores_por_classe": {name: rows[:3] for name, rows in c["maiores_por_classe"].items()}}
+
+
+# Nesta ordem, do menos para o mais essencial. (seção, o que sai, como encurtar) ou o nome da seção que sai inteira.
+# As séries por mês de cada campanha e plataforma saem antes de perder qualquer resposta de causa, previsão ou recomendação.
+REDUCE = (
+    ("por_plataforma", "detalhes dos últimos 30 dias", lambda rows: [_short_row(r, r) for r in rows]),
+    ("campanhas", "detalhes", lambda rows: [_short_row(r, SHORT_CAMPAIGN) for r in rows]),
+    ("anomalias", "as mais antigas", _short_anomalies),
+    ("mensal_por_campanha", "as menores", lambda m: {**m, "series": m["series"][:5]}),
+    ("campanhas", "as menores", lambda rows: rows[:SHORT_LIST]),
+    "mensal_por_campanha", "mensal_por_plataforma",
+    ("variacao_mensal_do_roas", "segundo segmento", _main_segment),
+    ("variacao_mensal_do_roas", "meses antigos", lambda v: {**v, "meses": v["meses"][-3:]}),
+    "agrupamentos_kmeans", "por_setor", "por_tipo_de_campanha", "por_pais", "variacao_mensal_do_roas", "anomalias", "previsao_3_meses",
+    "mensal", "campanhas", ("classificacao_campanhas", "as menores", _short_classes),
+    "campanhas_perdendo_forca", "classificacao_campanhas", "plano_de_verba", "recomendacoes")
 
 
 def fit(ctx: dict, max_chars: int | None) -> dict:
-    """Reduz o contexto até caber no limite, removendo seções na ordem acima e registrando o que saiu.
+    """Reduz o contexto até caber no limite: encurta, tira seções na ordem acima e registra o que saiu.
     Seções essenciais (escopo, KPIs, rentabilidade, previsão diária, alertas, metas) nunca são removidas."""
     if not max_chars or len(to_json(ctx)) <= max_chars:
         return ctx
-    out = dict(ctx)
-    removed = []
-    if isinstance(out.get("variacao_mensal_do_roas"), dict):            # primeiro encurta: só os 3 meses mais recentes
-        v = dict(out["variacao_mensal_do_roas"])
-        v["meses"] = (v.get("meses") or [])[-3:]
-        out["variacao_mensal_do_roas"] = v
-    for key in TRIM_ORDER:
-        if len(to_json(out)) <= max_chars:
+    out, removed, notes = _fewer_digits(ctx), [], []
+
+    def result(extra=()):
+        kept = {k: v for k, v in out.items() if k not in removed or k in extra}
+        gone = [k for k in removed if k not in extra] + [n for n in notes if n.split(" (")[0] in kept]
+        return {**kept, "secoes_omitidas_por_limite": gone} if gone else kept
+    fits = lambda extra=(): len(to_json(result(extra))) <= max_chars
+
+    for step in REDUCE:
+        if fits():
             break
-        if key in out:
-            out.pop(key)
-            removed.append(key)
+        if isinstance(step, str):
+            removed += [step] if step in out else []
+            continue
+        key, what, short = step
+        if out.get(key) and "status" not in out[key]:
+            less = short(out[key])
+            notes += [f"{key} ({what})"] if less != out[key] else []
+            out[key] = less
     al = out.get("alertas_abertos_do_workspace")
-    if len(to_json(out)) > max_chars and isinstance(al, dict) and al.get("itens"):   # por fim, só os 5 alertas mais prioritários
+    if not fits() and isinstance(al, dict) and al.get("itens"):   # por fim, só os 5 alertas mais prioritários
         out["alertas_abertos_do_workspace"] = {**al, "itens": [{k: v for k, v in a.items() if k not in ("evidence", "impact_text")}
                                                                 for a in al["itens"][:5]]}
-        removed.append("alertas_abertos_do_workspace (detalhes)")
+        notes.append("alertas_abertos_do_workspace (detalhes)")
     fc = out.get("previsao_diaria_30_dias")
-    if len(to_json(out)) > max_chars and isinstance(fc, dict) and isinstance(fc.get("metricas"), dict):
+    if not fits() and isinstance(fc, dict) and isinstance(fc.get("metricas"), dict):
         out["previsao_diaria_30_dias"] = {**fc, "metricas": {k: {kk: vv for kk, vv in m.items() if kk != "fatores"}
                                                               for k, m in fc["metricas"].items()}}
-        removed.append("previsao_diaria_30_dias (fatores)")
-    if removed:
-        out["secoes_omitidas_por_limite"] = removed
-    return out
+        notes.append("previsao_diaria_30_dias (fatores)")
+    back = []
+    for key in reversed(removed):                       # a última a sair pode ser grande: volta o que ainda couber no espaço livre
+        if fits((*back, key)):
+            back.append(key)
+    return result(back)
 
 
 def to_json(ctx: dict) -> str:

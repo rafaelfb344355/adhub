@@ -22,6 +22,9 @@ RATIOS = {  # nome: (numerador, denominador, escala)
     "cpc": ("ad_spend", "clicks", 1.0),
     "acos": ("ad_spend", "revenue", 100.0),   # retail media: investimento ÷ vendas atribuídas (%)
 }
+# Com menos receita coberta que isto (%), a sobra falaria só de uma parte: um produto que perde, o único com custo
+# informado, faria a campanha inteira parecer no prejuízo. Vale para os alertas, o agente, a previsão e a tela.
+MIN_COST_COVERAGE = 80.0
 MONTHS_PT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 
 
