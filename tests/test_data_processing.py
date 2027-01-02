@@ -237,3 +237,152 @@ def test_sample_dataset_matches_source_totals():
     assert df["ad_spend"].sum() == pytest.approx(src["ad_spend"].sum())
     assert df["revenue"].sum() == pytest.approx(src["revenue"].sum())
     assert r.period_start == "2024-01-01" and r.period_end == "2024-12-30"
+
+
+# --------------------------------------------------------------------------- #
+# Relatórios como cada plataforma exporta (N7, B-01, B-02, V-49)
+# Os títulos do Meta em inglês foram conferidos em documentação de terceiro; os demais foram
+# montados de memória, pois ainda falta um arquivo real de cada plataforma.
+# --------------------------------------------------------------------------- #
+
+def targets(report):
+    return {c["target"]: c["source"] for c in report.columns_identified}
+
+
+EXPORTS = {
+    "Meta Ads (pt)": ("Nome da campanha,Dia,Resultados,Custo por resultados,Valor usado (BRL),Impressões,Cliques (todos),Cliques no link,"
+                      "CPM (custo por 1.000 impressões) (BRL),Compras,Valor de conversão da compra,Início dos relatórios\n"
+                      'P,2025-01-01,99,1,1234.56,12345,900,343,100,10,5000.50,2025-01-01\n'
+                      'P,2025-01-15,99,1,200.10,2000,900,50,100,4,800.00,2025-01-01\n'),
+    "Meta Ads (en)": ("Reporting starts,Reporting ends,Campaign name,Day,Amount spent (BRL),Impressions,Link clicks,Purchases,"
+                      "Cost per purchase,Purchases conversion value\n"
+                      "2025-01-01,2025-01-31,P,2025-01-01,1234.56,12345,343,10,1,5000.50\n"
+                      "2025-01-01,2025-01-31,P,2025-01-15,200.10,2000,50,4,1,800.00\n"),
+    "Google Ads": ("Relatório de campanhas\n1 de janeiro de 2025 - 31 de janeiro de 2025\n"
+                   "Dia,Campanha,Código da moeda,Custo / conv.,Valor / conv.,Custo,Impr.,Cliques,Conversões,Valor conv.,Valor conv. / custo\n"
+                   '2025-01-01,M,BRL,"123,46","500,05","1.234,56",12.345,343,"10,00","5.000,50","4,05"\n'
+                   '2025-01-15,M,BRL,"50,03","200,00","200,10",2.000,50,"4,00","800,00","4,00"\n'
+                   'Total: Campanhas, --,BRL,"102,48","414,32","1.434,66",14.345,393,"14,00","5.800,50","4,04"\n'),
+    "TikTok Ads": ("Campaign ID,Campaign name,By Day,Currency,Cost per conversion,Cost,Impressions,Clicks (destination),Conversions,Total purchase value\n"
+                   "1,V,2025-01-01,BRL,123.46,1234.56,12345,343,10,5000.50\n1,V,2025-01-15,BRL,50.03,200.10,2000,50,4,800\n"
+                   "Total of 2 results,-,-,BRL,102.48,1434.66,14345,393,14,5800.50\n"),
+    "Mercado Ads": ('Relatório de Product Ads;;;;;;\nData;Campanha;Impressões;Cliques;"Investimento\n(Moeda local)";"Receita\n(Moeda local)";'
+                    '"ROAS\n(Receitas / Investimento)";Vendas por Product Ads\n'
+                    "01/01/2025;P;12345;343;1234,56;5000,50;4,05;10\n15/01/2025;P;2000;50;200,10;800,00;4;4\n"),
+    "Shopee Ads": ("Todos os Anúncios - Shopee Brasil\nPeríodo,01/01/2025 - 31/01/2025\n\n"
+                   "Data,Nome do Anúncio,Impressões,Cliques,Conversões,Custo por Conversão,GMV,Despesas\n"
+                   "01/01/2025,Panela,12345,343,10,123.46,5000.50,1234.56\n15/01/2025,Panela,2000,50,4,50.03,800.00,200.10\n"),
+    "Magalu Ads": ("Data;Campanha;Impressões;Cliques;Investimento (R$);Pedidos;Receita (R$);ACOS\n"
+                   "01/01/2025;G;12345;343;1234,56;10;5000,50;24,7%\n15/01/2025;G;2000;50;200,10;4;800,00;25,0%\n"),
+}
+
+
+@pytest.mark.parametrize("name", EXPORTS)
+def test_single_platform_export_is_imported_with_file_platform(name):
+    platform = name.split(" (")[0]
+    df, r = process_file(EXPORTS[name].encode(), "export.csv", file_platform=platform)
+    assert r.status == "success" and r.errors == [] and r.highlights == []
+    assert r.rows_total == r.rows_imported == 2 and set(df["platform"]) == {platform}
+    sums = df[["ad_spend", "revenue", "impressions", "clicks", "conversions"]].sum().round(2).tolist()
+    assert sums == [1434.66, 5800.50, 14345, 393, 14]
+    assert df["date"].dt.day.tolist() == [1, 15] and r.currency == "BRL"
+
+
+def test_export_without_platform_says_what_is_missing():
+    _, r = process_file(b"Day,Amount spent (USD)\n2024-01-01,10\n", "x.csv")
+    assert r.missing_required == ["platform"]
+    assert "qual plataforma" in r.errors[0] and "Escolha a plataforma no envio" in r.errors[0]
+    _, r = process_file(b"Campaign,Results\nA,10\n", "x.csv", file_platform="Meta Ads")
+    assert "data (por exemplo" in r.errors[0] and "investimento (por exemplo" in r.errors[0]
+    assert "ad_spend" not in r.errors[0]
+
+
+def test_file_platform_does_not_replace_the_platform_column():
+    df, r = process_file(b"date,platform,ad_spend\n2024-01-01,Google,10\n", "x.csv", file_platform="Meta Ads")
+    assert df["platform"].tolist() == ["Google Ads"] and any("não foi usada" in w for w in r.warnings)
+
+
+def test_currency_in_column_title():
+    csv = "date,platform,Amount spent (USD),Purchases conversion value (USD)\n2024-01-01,Meta,10,40\n"
+    df, r = process_file(csv.encode(), "x.csv")
+    assert (r.currency, r.currency_assumed, df["currency"].tolist(), df["roas"].tolist()) == ("USD", False, ["USD"], [4.0])
+    _, r = process_file(csv.encode(), "x.csv", currency_override="EUR")      # a escolha no envio vale mais
+    assert r.currency == "EUR" and any("USD" in w and "EUR" in w for w in r.warnings)
+    _, r = process_file(b"date,platform,Cost (USD),currency\n2024-01-01,Meta,10,BRL\n", "x.csv")
+    assert r.currency == "BRL"                                               # e a coluna de moeda também
+    _, r = process_file(b"date,platform,Cost ($)\n2024-01-01,Meta,10\n", "x.csv")
+    assert r.rows_imported == 1 and r.currency_assumed                      # "$" não diz qual moeda é
+    _, r = process_file(b"date,platform,Cost (USD),Revenue (BRL)\n2024-01-01,Meta,10,40\n", "x.csv")
+    assert r.status == "failed" and "mesma moeda" in r.errors[0]
+
+
+def test_synonyms_do_not_steal_other_columns():
+    csv = ("Dia,Plataforma,Custo por compra,Custo do produto,Custo,Custo total,Taxa de conversão,Conversões,Valor por conversão,Valor conv.,Vendas\n"
+           "2024-01-01,Google,7,30,100,130,5,4,200,800,4\n")
+    df, r = process_file(csv.encode(), "x.csv")
+    assert df.iloc[0][["ad_spend", "cogs", "conversions", "revenue"]].tolist() == [100, 30, 4, 800]
+    assert targets(r)["cpa"] == "Custo por compra" and "Valor por conversão" in r.columns_ignored
+    _, r = process_file(b"Dia,Plataforma,Custo,Valor / conv.\n2024-01-01,Google,10,20\n", "x.csv")
+    assert "revenue" in r.missing_optional                                  # média por conversão não é receita
+
+
+def test_title_lines_before_header_keep_file_row_numbers():
+    csv = "Relatório de campanhas\n1 a 31 de janeiro\n\nDia,Plataforma,Custo\n2024-01-01,Google,10\nontem,Google,10\n"
+    df, r = process_file(csv.encode(), "x.csv")
+    assert df["source_row"].tolist() == [5] and r.drop_reasons[0]["rows"] == [6]
+    frame = pd.DataFrame([["Relatório de campanhas", None, None], [None, None, None], ["Dia", "Plataforma", "Custo"],
+                          [pd.Timestamp("2024-01-01"), "Google", 10], ["Total", None, 10]])
+    buf = io.BytesIO()
+    frame.to_excel(buf, index=False, header=False)
+    df, r = process_file(buf.getvalue(), "x.xlsx")
+    assert r.status == "success" and df["ad_spend"].tolist() == [10] and df["source_row"].tolist() == [4]
+
+
+def test_total_row_is_not_counted():
+    head = "Campanha,Dia,Plataforma,Custo,Impressões\n"
+    rows = "Total Fit,2024-01-01,Meta,10,100\nB,2024-01-02,Meta,20,200\n"
+    for total in ("Total,,,30,300\n", "Total geral,2024-01-02,Meta,30,300\n", ",2024-01-01,Meta,30,300\n", "© 2024 Empresa,,,,\n"):
+        df, r = process_file((head + rows + total).encode(), "x.csv")
+        assert (r.status, r.rows_total, df["ad_spend"].sum()) == ("success", 2, 30), total
+        assert any("linha 4" in w for w in r.warnings)
+    df, r = process_file((head + "B,2024-01-02,Meta,20,200\nTotal Fit,2024-01-01,Meta,10,100\n").encode(), "x.csv")
+    assert df["ad_spend"].sum() == 30 and r.rows_total == 2                 # campanha chamada "Total Fit" fica
+
+
+def test_unrecognized_revenue_is_highlighted_with_unused_columns():
+    df, r = process_file(b"date,platform,ad_spend,Dinheiro que entrou\n2024-01-01,Google,10,90\n", "x.csv")
+    assert df["revenue"].isna().all() and r.status == "success"
+    assert "Dinheiro que entrou" in r.highlights[0]["text"] and "sem receita" in r.highlights[0]["title"]
+    _, r = process_file(b"date,platform,ad_spend,revenue\n2024-01-01,Google,10,\n", "x.csv")
+    assert "está vazia" in r.highlights[0]["text"]
+    assert process_file(b"date,platform,ad_spend,revenue\n2024-01-01,Google,10,0\n", "x.csv")[1].highlights == []
+
+
+def test_period_totals_are_highlighted():
+    csv = "Reporting starts,Reporting ends,Amount spent (BRL),Purchases conversion value\n2025-01-01,2025-01-31,100,300\n"
+    _, r = process_file(csv.encode(), "x.csv", file_platform="Meta Ads")
+    assert r.rows_imported == 1 and "períodos" in r.highlights[0]["title"]
+
+
+def test_report_messages_have_no_internal_names_or_english():
+    texts = []
+    for name, raw in [("x.csv", bytes(range(256)) * 20), ("x.csv", b"PK\x03\x04abc"), ("x.csv", b"a,b\r\n1,2\n"),
+                      ("x.csv", b"date,platform,ad_spend\n2024-01-01,Google,10\n2024-01-02,Google,10,5\n"),
+                      ("x.csv", b"Campanha,Cliques\nA,1\n"),
+                      ("x.csv", b"date,platfrom,ad_spend,cliks\n2024-01-01,Google,10,1.5\n2024-01-02,Google,,1\n")]:
+        _, r = process_file(raw, name)
+        texts += r.errors + r.warnings + [d["reason"] for d in r.drop_reasons] + [h["text"] for h in r.highlights]
+    joined = " ".join(texts)
+    for internal in ("ad_spend", "impressions", "clicks'", "conversions", "(data)", "new-line", "Expected", "field"):
+        assert internal not in joined, internal
+    assert "não parece ser um CSV" in joined and "A linha 3 tem 4 colunas" in joined
+
+
+@pytest.mark.parametrize("name,rows,sums", [
+    ("demo_loja_brasil_2025.csv", 4380, [970183.17, 5027571.56, 112321759, 1512603, 35691]),
+    ("global_ads_performance_dataset.csv", 1800, [11108749.09, 54183330.81, 185254234, 7132816, 326812]),
+])
+def test_sample_files_import_as_before(name, rows, sums):
+    df, r = process_file(open(f"sample_data/{name}", "rb").read(), name)
+    assert r.status == "success" and len(df) == r.rows_total == rows and r.highlights == []
+    assert df[["ad_spend", "revenue", "impressions", "clicks", "conversions"]].sum().round(2).tolist() == sums

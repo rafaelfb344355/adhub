@@ -104,6 +104,29 @@ def test_mapping_alias_to_builtin(admin):
     assert upload(admin, b"date,platform,ad_spend\n2024-01-01,X,1\n", "b.csv", platform_map=json.dumps(bad)).status_code == 400
 
 
+META_EXPORT = (b"Campaign name,Reporting starts,Reporting ends,Amount spent (USD),Impressions,Clicks (all),Results\n"
+               b"Prospecting,2025-03-01,2025-03-01,120.50,10000,200,5\nProspecting,2025-03-02,2025-03-02,99.10,9000,180,4\n")
+
+
+def test_file_without_platform_column_asks_which_one(admin):
+    r = upload(admin, META_EXPORT)
+    body = r.get_json()
+    assert r.status_code == 422 and body["code"] == "file_platform_required" and body["rows"] == 2
+    assert "qual plataforma" in body["error"] and "Meta Ads" in body["platforms"]
+    assert admin.get("/api/imports").get_json()["imports"] == []          # nada gravado
+    r = upload(admin, META_EXPORT, platform="Meta Ads")
+    body = r.get_json()
+    assert r.status_code == 201 and body["rows_imported"] == 2 and body["currency"] == "USD"
+    assert body["report"]["platforms"] == {"Meta Ads": 2} and body["report"]["highlights"]   # sem receita: avisa
+
+
+def test_file_platform_can_be_a_new_one(admin):
+    body = upload(admin, META_EXPORT, platform="Orkut Ads").get_json()
+    assert body["code"] == "platform_mapping_required" and body["unknown"] == [{"value": "Orkut Ads", "rows": 2}]
+    m = {"Orkut Ads": {"action": "new", "name": "Orkut Ads", "category": "other"}}
+    assert upload(admin, META_EXPORT, platform="Orkut Ads", platform_map=json.dumps(m)).status_code == 201
+
+
 @pytest.mark.parametrize("name", ["x.exe", "x.pdf", "semextensao"])
 def test_unsupported_extension_rejected(admin, name):
     assert upload(admin, b"abc", name).status_code == 400
