@@ -60,8 +60,16 @@ e mostra uma faixa de 80% para o ganho.
 - A faixa de 80% conteve o ganho verdadeiro em 81% e 76% das lojas.
 
 **Limites.** A simulação usa a mesma forma de curva que o modelo supõe, o que o favorece. Em dados reais, quem aumenta a
-verba porque a campanha vai bem faz a elasticidade parecer maior do que é. Só um teste controlado confirma o ganho. O valor
-mostrado na demonstração (R$ 23.750 de margem em 28 dias) é uma estimativa do modelo.
+verba porque a campanha vai bem faz a elasticidade parecer maior do que é. O valor mostrado na demonstração (R$ 23.750 de
+margem em 28 dias) é uma estimativa do modelo. Um teste em uma loja pequena não enxergaria um ganho desse tamanho: em 25
+experimentos grandes de publicidade, o intervalo de confiança mediano do retorno passou de 100 pontos percentuais
+([Lewis e Rao, 2015](https://ideas.repec.org/a/oup/qjecon/v130y2015i4p1941-1973.html)). Confirmar exige medir em muitas lojas.
+
+**O plano não mede a venda que só aconteceu por causa do anúncio.** Ele usa a venda que a plataforma atribui. Na
+demonstração, só 15% a 16% das vendas de busca da própria marca e de remarketing são de clientes novos, contra 59% a 62%
+nas outras campanhas. Sem mexer nessas duas, o ganho estimado cai de R$ 23.750 para R$ 16.113 (faixa de 80%: R$ 13.785 a
+R$ 18.330). A tela avisa quando uma campanha que recebe aumento tem menos de 30% de clientes novos; esse corte é escolha
+da equipe.
 
 ## 3. Confiança da classificação
 
@@ -80,6 +88,10 @@ regras, o AdHub mede em quantas simulações a campanha fica na mesma classe. Ab
 Mais confiança significa classe mais estável, mas entre 70% e 90% o número é otimista. A confiança mede
 **estabilidade**, não se a decisão é certa. Na demonstração, "Vídeo - Organizadores" aparece como Pausar com 61%,
 porque até agosto ela rendia bem mais do que no fim do ano.
+
+**Limites.** As classes são relativas à conta: "Pausar" quer dizer as piores desta conta, não que a campanha dê prejuízo.
+Elas também comparam o ROAS de plataformas que contam vendas por prazos diferentes (no padrão, 30 dias após o clique no
+Google Ads, 14 no Mercado Ads e 7 na Shopee), sem corrigir essa diferença.
 
 ## 4. Testado e deixado de fora
 

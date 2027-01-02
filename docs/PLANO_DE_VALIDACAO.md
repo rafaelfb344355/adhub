@@ -63,7 +63,8 @@ Responder de 1 (discordo totalmente) a 5 (concordo totalmente), logo após o tes
 10. Eu precisei aprender muitas coisas antes de conseguir usar o sistema.
 
 **Cálculo:** itens ímpares valem (resposta − 1); itens pares valem (5 − resposta). Some e multiplique
-por 2,5 (escala de 0 a 100). Referência: 68 é a média; acima de 80 é excelente.
+por 2,5 (escala de 0 a 100). Referência: 68 é o meio da escala (percentil 50, Lewis e Sauro, 2018); "bom" fica perto de 71
+e "excelente", de 85 (Bangor, Kortum e Miller, 2009). Passar de 68 mostra usabilidade na média, não que o sistema é fácil.
 
 **Como reportar:** média, desvio padrão e intervalo de confiança de 95% (com 5 a 8 pessoas o intervalo é
 largo; diga isso nas limitações). Taxa de conclusão por tarefa e tempo mediano em tabela.
