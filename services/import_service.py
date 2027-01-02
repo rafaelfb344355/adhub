@@ -80,16 +80,21 @@ def _overlap(workspace_id: int, frame, skip_dataset: int | None):
     if stored.empty:
         return stored
     keys = ["day", "platform", "campaign_name"]
-    left = stored.assign(day=stored["date"].astype(str))
-    right = frame.assign(day=frame["date"].dt.strftime("%Y-%m-%d"))[[*keys, *dims]]
+    left = stored.assign(day=stored["date"].astype(str))[["id", *keys, *dims]]
+    right = frame.assign(day=frame["date"].dt.strftime("%Y-%m-%d"))[[*keys, *dims]].drop_duplicates()
     for df in (left, right):
         df[["campaign_name", *dims]] = df[["campaign_name", *dims]].astype(object).fillna("").replace(NOT_INFORMED, "")
-    both = left.merge(right.drop_duplicates(), on=keys, suffixes=("", "_new"))
-    same = both["id"].notna()
-    for d in dims:
-        open_ended = (both["campaign_name"] != "") & ((both[d] == "") | (both[f"{d}_new"] == ""))
-        same &= (both[d] == both[f"{d}_new"]) | open_ended
-    return stored[stored["id"].isin(both.loc[same, "id"])]
+        # Quais dimensões a linha informa. Sem nome contam todas: a vazia só é igual a outra vazia.
+        informed = df[dims].ne("").to_numpy() | df[["campaign_name"]].eq("").to_numpy()
+        df["informed"] = informed @ [1 << i for i in range(len(dims))]
+    # Cada grupo cruza só pelas dimensões que os dois lados informam, com chave única à direita: o resultado nunca
+    # passa do que já está gravado. Cruzar só por dia e nome multiplicava todos os produtos do dia entre si.
+    same: set[int] = set()
+    for old, rows in left.groupby("informed"):
+        for new, arriving in right.groupby("informed"):
+            on = [*keys, *(d for i, d in enumerate(dims) if int(old) & int(new) & (1 << i))]
+            same.update(rows[["id", *on]].merge(arriving[on].drop_duplicates(), on=on)["id"])
+    return stored[stored["id"].isin(same)]
 
 
 def _overlap_info(workspace_id: int, rows) -> dict:

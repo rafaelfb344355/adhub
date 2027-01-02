@@ -146,6 +146,38 @@ def test_same_period_of_other_campaign_or_platform_is_not_overlap(admin):
     assert upload(admin, br, "br.csv").status_code == upload(admin, pt, "pt.csv").status_code == 201
 
 
+def test_overlap_by_product_compares_each_product_with_itself(admin):
+    def products(names, campaign="", spend=10):
+        rows = "".join(f"2025-03-01,Google,{campaign},{n},{spend + i}\n" for i, n in enumerate(names))
+        return ("date,platform,campaign,product,ad_spend\n" + rows).encode()
+    assert upload(admin, products("ABC"), "a.csv").status_code == 201
+    assert upload(admin, products("DE"), "b.csv").status_code == 201                       # outros produtos: não repete
+    assert upload(admin, products("CDF", spend=20), "c.csv").get_json()["rows"] == 2       # só C e D
+    # com nome de campanha, o produto que só um dos arquivos informa não separa
+    assert upload(admin, products("XY", "Verão"), "d.csv").status_code == 201
+    no_product = "date,platform,campaign,ad_spend\n2025-03-01,Google,Verão,20\n".encode()
+    assert upload(admin, no_product, "e.csv").get_json()["rows"] == 2
+
+
+@pytest.mark.parametrize("campaign", [None, "Verão"])
+def test_overlap_check_does_not_multiply_products_of_the_day(monkeypatch, campaign):
+    """Cruzar só por dia e campanha dava 300 x 300 pares por dia e derrubava o servidor de 512 MB."""
+    import tracemalloc
+
+    from services import import_service
+    days, products = pd.date_range("2025-01-01", periods=10), [f"SKU {n}" for n in range(300)]
+    frame = pd.DataFrame([(d, "Google Ads", campaign, p) for d in days for p in products],
+                         columns=["date", "platform", "campaign_name", "product"])
+    frame[["campaign_type", "industry", "country"]] = "Não informado"
+    stored = frame.assign(date=frame["date"].dt.date, id=range(len(frame)), dataset_id=1)
+    monkeypatch.setattr(import_service.CampaignRepository, "stored_rows", staticmethod(lambda *a: stored))
+    tracemalloc.start()
+    found = import_service._overlap(1, frame, None)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert len(found) == 3000 and peak < 10 * 1024 * 1024, f"{peak / 1024 / 1024:.0f} MB"
+
+
 META_EXPORT = (b"Campaign name,Reporting starts,Reporting ends,Amount spent (USD),Impressions,Clicks (all),Results\n"
                b"Prospecting,2025-03-01,2025-03-01,120.50,10000,200,5\nProspecting,2025-03-02,2025-03-02,99.10,9000,180,4\n")
 
