@@ -3,7 +3,7 @@ import { api } from "../api.js";
 import { chartCard, dataTable, FORECAST_BAND, METRIC_COLORS, seriesForecastChart } from "../charts.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
-import { date as fmtDate, dateTime, money, moneyCompact, num, pct, roas } from "../format.js";
+import { count, date as fmtDate, dateTime, money, moneyCompact, num, pct, roas } from "../format.js";
 import { alertBox, demoBanner, icon, skeleton } from "../ui.js";
 
 const root = document.getElementById("page");
@@ -66,7 +66,7 @@ function validationCard(t, cur, key) {
       el("td", { class: "num", text: pct(m.mape, 1) }), el("td", { class: "num", text: pct(m.total_error_pct, 1) })));
   return el("section", { class: "card" },
     el("header", { class: "card-head" }, el("div", {}, el("h2", { text: `Validação dos modelos · ${t.label}` }),
-      el("p", { class: "card-sub", text: `Backtest com ${v.folds} corte(s) no tempo, cada um prevendo ${horizon} dias só com o passado. ` +
+      el("p", { class: "card-sub", text: `Backtest com ${count(v.folds, "corte", "cortes")} no tempo, cada um prevendo ${horizon} dias só com o passado. ` +
         (v.beats_baseline ? `O modelo escolhido erra ${pct(v.gain_vs_baseline_pct, 0)} menos que a referência (MAE).` : "Nenhum modelo superou a referência; ela é usada.") }))),
     el("div", { class: "table-scroll" }, el("table", { class: "table" },
       el("thead", {}, el("tr", {}, ["Modelo", "MAE", "RMSE", "MAPE", "Erro do total"].map((h, i) => el("th", { class: i ? "num" : "", text: h })))),

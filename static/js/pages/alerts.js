@@ -1,7 +1,7 @@
 // Alertas: problemas e riscos, oportunidades, histórico e regras do workspace.
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
-import { dateTime, goalValue, money, num, pct } from "../format.js";
+import { count, dateTime, goalValue, money, num, pct } from "../format.js";
 import { alertBox, demoBanner, icon, skeleton, toast } from "../ui.js";
 
 const root = document.getElementById("page");
@@ -75,7 +75,7 @@ function tabsBar() {
     el("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async (e) => {
       const btn = e.currentTarget;                  // depois do await, e.currentTarget já é nulo
       btn.disabled = true;
-      try { const r = await api("/api/alerts/refresh", { method: "POST" }); toast(`Reavaliado: ${r.created} novo(s), ${r.auto_resolved} resolvido(s) sozinho(s).`); load(); window.dispatchEvent(new Event("alerts:changed")); }
+      try { const r = await api("/api/alerts/refresh", { method: "POST" }); toast(`Reavaliado: ${r.created ? count(r.created, "alerta novo", "alertas novos") : "nenhum alerta novo"}${r.auto_resolved ? `, ${count(r.auto_resolved, "resolvido sozinho", "resolvidos sozinhos")}` : ""}.`); load(); window.dispatchEvent(new Event("alerts:changed")); }
       catch (err) { toast(err.message, "error"); btn.disabled = false; }
     } }, icon("refresh-cw", "icon-sm"), "Reavaliar agora"));
 }

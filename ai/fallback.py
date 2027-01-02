@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from machine_learning.common import pt
+from machine_learning.common import plural, pt
 from services import metrics
 from services.platforms import BUILTIN
 
@@ -385,7 +385,10 @@ def invest_more(ctx, q, f: Fmt) -> str:
         return cls.get("mensagem") or "Não há campanhas suficientes para classificar neste recorte."
     s = {x["classe"]: x for x in cls["resumo"]}
     esc = s.get("Escalar", {})
-    lines = [f"As **{esc.get('campanhas', 0)} campanhas classificadas como Escalar** são o melhor destino para mais verba: "
+    if not esc.get("campanhas"):
+        return "Nenhuma campanha está classificada como Escalar neste recorte. Veja as classes em Detalhamento."
+    who = "A **campanha classificada como Escalar** é" if esc["campanhas"] == 1 else f"As **{esc['campanhas']} campanhas classificadas como Escalar** são"
+    lines = [f"{who} o melhor destino para mais verba: "
              f"ROAS de {f.roas(esc.get('roas'))} com {f.big(esc.get('investimento'))} investidos no período.", "",
              "### Maiores campanhas para escalar"] + _class_list(ctx, "Escalar", f)
     recs = [r for r in ctx["recomendacoes"] if "verba" in r["title"].lower()]
@@ -401,8 +404,12 @@ def pause(ctx, q, f: Fmt) -> str:
         return cls.get("mensagem") or "Não há campanhas suficientes para classificar neste recorte."
     s = {x["classe"]: x for x in cls["resumo"]}
     p = s.get("Pausar", {})
-    lines = [f"**{p.get('campanhas', 0)} campanhas** estão classificadas como Pausar: consomem {f.big(p.get('investimento'))} "
-             f"com ROAS de {f.roas(p.get('roas'))}.", "", "### Maiores em investimento"] + _class_list(ctx, "Pausar", f)
+    if p.get("campanhas"):
+        what = "campanha** está classificada como Pausar: consome" if p["campanhas"] == 1 else "campanhas** estão classificadas como Pausar: consomem"
+        lines = [f"**{p['campanhas']} {what} {f.big(p.get('investimento'))} com ROAS de {f.roas(p.get('roas'))}.", "",
+                 "### Maiores em investimento"] + _class_list(ctx, "Pausar", f)
+    else:
+        lines = ["Nenhuma campanha está classificada como Pausar neste recorte."]
     worst = ctx.get("piores_campanhas") or []
     if worst:
         lines += ["", "### Menores ROAS entre campanhas relevantes"] + [
@@ -655,7 +662,7 @@ def open_alerts(ctx, q, f: Fmt) -> str:
         items = [a for a in al["itens"] if _about(ent, a.get("entity"))]
         if not items:
             return f"Nenhum dos {len(al['itens'])} alertas mais importantes é de {ent['nome']}. A lista completa está na página Alertas."
-    lines = [f"Há {al['total_abertos']} alerta(s) aberto(s)" + (f"; os de {ent['nome']}:" if ent else ". Os principais:"), ""]
+    lines = [f"Há {plural(al['total_abertos'], 'alerta aberto', 'alertas abertos')}" + (f"; os de {ent['nome']}:" if ent else ". Os principais:"), ""]
     for a in items[:5]:
         lines.append(f"- **{kind.get(a['kind'], a['kind'])} · {a['title']}** ({a['priority_label']}): {a.get('evidence') or ''} "
                      f"Recomendação: {a.get('recommendation') or '—'}")

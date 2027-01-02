@@ -11,6 +11,11 @@ def pt(value: float, digits: int = 1) -> str:
     return s.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def plural(n: int, one: str, many: str) -> str:
+    """plural(1, 'linha', 'linhas') -> '1 linha'; plural(1200, ...) -> '1.200 linhas'."""
+    return f"{pt(n, 0)} {one if n == 1 else many}"
+
+
 def entity_features(df: pd.DataFrame, key: str) -> pd.DataFrame:
     """Métricas agregadas por entidade (campanha, país x setor...), razões sobre somas."""
     g = df.groupby(key)

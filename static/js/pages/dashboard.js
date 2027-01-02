@@ -2,7 +2,7 @@ import { api } from "../api.js";
 import { chartCard, dataTable, FORECAST_BAND, forecastChart, METRIC_COLORS, OTHER, platformColor } from "../charts.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
-import { date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas, verdict } from "../format.js";
+import { count, date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas, verdict } from "../format.js";
 import { alertBox, demoBanner, emptyState, icon, noResults, skeleton, toast } from "../ui.js";
 
 const root = document.getElementById("page");
@@ -212,7 +212,7 @@ function alertsBlock(ins, cur) {
     listCard("Melhores campanhas", rule && `${rule} e ROAS acima da média`, best, "Poucas campanhas com investimento relevante para montar um ranking."),
     listCard("Campanhas com baixo desempenho", rule && `${rule} e ROAS abaixo da média`, worst, best.length ? "Nenhuma campanha com investimento relevante está abaixo da média." : "Poucas campanhas com investimento relevante para montar um ranking."),
     listCard("Anomalias", gran, [...anomalies, ...peaks], checked ? "Nenhuma anomalia negativa no recorte." : anomaliesNotChecked(ins)),
-    listCard("Oportunidades de otimização", "Ordenadas pelo impacto estimado", opps, "Nenhuma outra oportunidade identificada.", "oportunidades"));
+    listCard("Oportunidades de otimização", ins.recommendations.slice(1).some((r) => r.impact.value != null) ? "Ordenadas pelo impacto estimado" : null, opps, "Nenhuma outra oportunidade identificada.", "oportunidades"));
 }
 
 const fmtMetric = (m, v, cur) => (m === "roas" ? roas(v) : m === "ctr" ? pct(v) : m === "cpa" ? money(v, cur, 2) : money(v, cur));
@@ -248,7 +248,7 @@ function render(ov, ins, fc) {
   root.append(...[
     el("section", { class: "kpis", "aria-label": "Indicadores principais" },
       ["ad_spend", "revenue", "roas", "cpa", "ctr"].map((k) => kpiCard(k, ov.kpis[k], cur, ov.comparison))),
-    el("p", { class: "scope-line", text: `${fmtDate(m.period.start)} a ${fmtDate(m.period.end)} · ${num(ov.kpis.rows)} registros` }),
+    el("p", { class: "scope-line", text: `${fmtDate(m.period.start)} a ${fmtDate(m.period.end)} · ${count(ov.kpis.rows, "registro", "registros")}` }),
     ins === undefined ? skeleton("sk-ai")[0] : aiCard(ins),
     mainChart(ov, fc),
     el("div", { class: "section-title" }, el("div", {}, el("h2", { text: "Performance por plataforma" }),

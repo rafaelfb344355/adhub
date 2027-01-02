@@ -281,7 +281,7 @@ a { color: var(--lilac); }
 .btn-ghost:hover { color: var(--text); background: var(--card); }
 .btn-danger { background: var(--error-fill); color: #fff; }
 .btn-danger:hover { background: var(--error-hover); }
-.btn-link { background: none; border: 0; padding: 0; color: var(--lilac); font-weight: 550; }
+.btn-link { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; color: var(--lilac); font-weight: 550; }
 .btn-link:hover { color: var(--link-hover); text-decoration: underline; text-underline-offset: 3px; }
 .btn-sm { padding: 6px 11px; font-size: .8rem; }
 .btn-block { width: 100%; }
@@ -874,6 +874,7 @@ a.avatar { text-decoration: none; }
 .rp-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .rp-plat, .rp-share { display: inline-flex; align-items: center; gap: 8px; }
 .rp-plat .rp-bar { width: 10px; }
+.rp-pct { min-width: 6ch; text-align: right; font-variant-numeric: tabular-nums; }
 .rp-bar { display: inline-block; width: 60px; height: 8px; background: #F3F4F6; border-radius: 4px; overflow: hidden; }
 .rp-bar-fill { display: block; height: 100%; }
 .rp-list { margin: 0; padding-left: 18px; }

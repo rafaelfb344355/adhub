@@ -30,7 +30,7 @@ from sklearn.ensemble import GradientBoostingRegressor
 from sklearn.linear_model import Ridge
 from statsmodels.tsa.holtwinters import ExponentialSmoothing
 
-from machine_learning.common import clean, pt
+from machine_learning.common import clean, plural, pt
 from services.metrics import symbol
 
 HORIZONS = (7, 15, 30, 60, 90)
@@ -271,7 +271,7 @@ def forecast(df: pd.DataFrame, horizon: int, currency: str) -> dict:
     notes = []
     gaps = int((d["ad_spend"] == 0).sum())
     if gaps:
-        notes.append(f"{gaps} dia(s) sem investimento no histórico foram tratados como zero (sem veiculação).")
+        notes.append(plural(gaps, "dia", "dias") + " sem investimento no histórico: cada um conta como zero (sem veiculação).")
     spend = d["ad_spend"]
     out = {}
     out["ad_spend"] = forecast_series("ad_spend", spend, horizon, None, None, currency)

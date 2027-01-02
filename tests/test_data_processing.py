@@ -534,3 +534,11 @@ def test_currency_symbol_next_to_every_value(cells, currency, assumed):
     raw = "data;plataforma;campanha;investimento;receita\n" + "".join(f"2026-01-0{i};Google;A;{v};{v}\n" for i, v in enumerate(cells, 1))
     _, report = process_file(raw.encode(), "a.csv")
     assert (report.currency, report.currency_assumed) == (currency, assumed)
+
+
+@pytest.mark.parametrize("rows,start", [(1, "1 linha com mais conversões que cliques"), (2, "2 linhas com mais conversões que cliques")])
+def test_warnings_agree_in_number(rows, start):
+    lines = ["data,plataforma,campanha,investimento,receita,cliques,conversoes"]
+    lines += [f"2024-03-{i + 1:02d},Google,A,10,50,2,{5 if i < rows else 1}" for i in range(4)]
+    _, r = process_file("\n".join(lines).encode(), "x.csv")
+    assert any(w.startswith(start) for w in r.warnings), r.warnings

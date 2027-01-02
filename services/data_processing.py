@@ -125,6 +125,7 @@ COLUMN_SYNONYMS: dict[str, list[str]] = {
 }
 
 # Plataformas: catálogo em services/platforms.py (nativas + as cadastradas em cada workspace).
+from machine_learning.common import plural  # noqa: E402
 from services.platforms import BUILTIN, BUILTIN_ALIASES as PLATFORM_ALIASES, Resolver  # noqa: E402
 
 SUPPORTED_PLATFORMS = tuple(p.name for p in BUILTIN)
@@ -906,13 +907,14 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
     for col in INTEGER_METRICS:
         frac = (out[col].notna() & (out[col] % 1 != 0)) & valid
         if frac.any():
-            report.warnings.append(f"{int(frac.sum())} valor(es) com casas decimais em {FIELD_LABELS[col]} foram arredondados.")
+            report.warnings.append(plural(int(frac.sum()), f"valor com casas decimais em {FIELD_LABELS[col]} foi arredondado.",
+                                          f"valores com casas decimais em {FIELD_LABELS[col]} foram arredondados."))
             out.loc[frac, col] = out.loc[frac, col].round()
 
     conv_gt_clicks = (out["conversions"] > out["clicks"]) & valid
     if conv_gt_clicks.any():
-        report.warnings.append(f"{int(conv_gt_clicks.sum())} linha(s) com mais conversões que cliques "
-                               "(possível conversão pós-visualização). Mantidas.")
+        report.warnings.append(plural(int(conv_gt_clicks.sum()), "linha", "linhas") + " com mais conversões que cliques "
+                               "(possível conversão pós-visualização). Nada foi descartado.")
 
     # 6) Moeda: por linha (um arquivo pode misturar moedas; a conversão usa as cotações do workspace)
     report.currency, report.currency_assumed = _resolve_currency(

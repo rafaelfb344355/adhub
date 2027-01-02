@@ -7,7 +7,7 @@ import { alertBox, demoBanner, skeleton } from "../ui.js";
 
 const root = document.getElementById("page");
 const filters = new GlobalFilters();
-const GROUPS = { platform: "Plataforma", campaign: "Campanha", product: "Produto", country: "País", industry: "Setor", campaign_type: "Tipo" };
+const GROUPS = { platform: "Plataforma", campaign: "Campanha", product: "Produto", country: "País", industry: "Setor", campaign_type: "Tipo de campanha" };
 let group = sessionStorage.getItem("adhub:fin-group") || "platform";
 let seq = 0;
 
@@ -50,14 +50,14 @@ function groupTable(b, cur) {
   const body = b.rows.map((r) => el("tr", {}, el("td", { class: "seg-cell", text: r.key }),
     el("td", { class: "num", text: money(r.ad_spend, cur) }), el("td", { class: "num", text: money(r.revenue, cur) }),
     el("td", { class: `num ${r.media_result < 0 ? "neg" : ""}`, text: money(r.media_result, cur) }),
-    el("td", { class: "num", text: pct(r.media_roi_pct, 1) }), el("td", { class: "num", text: roas(r.roas) }),
+    el("td", { class: `num ${r.media_roi_pct < 0 ? "neg" : ""}`, text: pct(r.media_roi_pct, 1) }), el("td", { class: "num", text: roas(r.roas) }),
     el("td", { class: "num", text: r.breakeven_roas == null ? "n/d" : roas(r.breakeven_roas) }),
     el("td", { class: `num ${r.after_media < 0 ? "neg" : ""}`, text: r.after_media == null ? "n/d" : money(r.after_media, cur) }),
     el("td", { class: "num", text: money(r.cpa, cur, 2) }), el("td", { class: "num", text: money(r.avg_ticket, cur, 2) }),
     el("td", { class: "num", text: r.gross_margin_pct == null ? "n/d" : pct(r.gross_margin_pct, 1) })));
   return el("section", { class: "card", id: "fin-group" },
     el("header", { class: "card-head" }, el("div", {}, el("h2", { text: `Rentabilidade por ${GROUPS[group].toLowerCase()}` }),
-      el("p", { class: "card-sub", text: `${b.period ? `${b.period.label} (${fmtDate(b.period.start)} a ${fmtDate(b.period.end)}). ` : ""}Ordenado por investimento. Em vermelho: a receita não cobriu o anúncio (resultado de mídia) ou a margem dos produtos não cobriu o anúncio (sobra).` })), tabs),
+      el("p", { class: "card-sub", text: `${b.period ? `${b.period.label} (${fmtDate(b.period.start)} a ${fmtDate(b.period.end)}). ` : ""}Ordenado por investimento. Em vermelho: a receita não cobriu o anúncio (resultado e ROI de mídia) ou a margem dos produtos não cobriu o anúncio (sobra).` })), tabs),
     b.message ? el("p", { class: "card-pad muted", text: b.message })
       : el("div", { class: "table-scroll" }, el("table", { class: "table" },
         el("thead", {}, el("tr", {}, head.map((h, i) => el("th", { class: i ? "num" : "", text: h })))), el("tbody", {}, body))));

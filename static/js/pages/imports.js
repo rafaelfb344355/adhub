@@ -1,6 +1,6 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
-import { date as fmtDate, dateTime, money, num } from "../format.js";
+import { count, date as fmtDate, dateTime, money, num } from "../format.js";
 import { alertBox, announce, confirmDialog, icon, toast } from "../ui.js";
 
 const root = document.getElementById("page");
@@ -73,8 +73,8 @@ async function upload(file, opts, zone) {
     const batch = await api("/api/imports", { method: "POST", body: fd });
     renderReport(batch);
     const noticed = batch.report?.highlights?.length;
-    toast(batch.status === "success" ? `${num(batch.rows_imported)} linhas importadas.${noticed ? " Veja o aviso no relatório." : ""}`
-      : `Importação parcial: ${num(batch.rows_imported)} linhas aproveitadas.`, batch.status === "success" && !noticed ? "success" : "warning");
+    toast(batch.status === "success" ? `${count(batch.rows_imported, "linha importada", "linhas importadas")}.${noticed ? " Veja o aviso no relatório." : ""}`
+      : `Importação parcial: ${count(batch.rows_imported, "linha aproveitada", "linhas aproveitadas")}.`, batch.status === "success" && !noticed ? "success" : "warning");
   } catch (err) {
     if (err.status === 409 && err.body.code === "period_overlap") {
       clear(reportHost).append(overlapPanel(err.body, again));
@@ -82,7 +82,7 @@ async function upload(file, opts, zone) {
       const prev = err.body.duplicate_of;
       clear(reportHost).append(el("div", { class: "alert alert-warning" }, icon("triangle-alert"),
         el("div", {}, el("strong", { text: "Este arquivo já foi importado." }),
-          ` Em ${dateTime(prev.created_at)}, com ${num(prev.rows_imported)} linhas. `,
+          ` Em ${dateTime(prev.created_at)}, com ${count(prev.rows_imported, "linha", "linhas")}. `,
           el("button", { class: "btn-link", type: "button", onclick: () => again({ replace: true }) }, "Substituir a importação anterior"))));
     } else if (err.status === 422 && err.body.code === "platform_mapping_required") {
       clear(reportHost).append(mappingPanel(err.body, (platformMap) => again({ platformMap })));
@@ -205,14 +205,14 @@ function renderReport(batch) {
   if (r.errors?.length) parts.push(el("div", { class: "card-pad" }, alertBox("error", r.errors.join(" "))));
   (r.highlights || []).forEach((h) => parts.push(el("div", { class: "card-pad" }, alertBox("warning", h.title, h.text))));
   parts.push(el("div", { class: "stat-cards" },
-    statCard("database", "info", r.rows_total, "registros processados"),
-    statCard("circle-check", "success", r.rows_imported, "aproveitados"),
-    statCard("circle-x", r.rows_dropped ? "error" : "info", r.rows_dropped, "descartados")));
+    statCard("database", "info", r.rows_total, r.rows_total === 1 ? "registro processado" : "registros processados"),
+    statCard("circle-check", "success", r.rows_imported, r.rows_imported === 1 ? "aproveitado" : "aproveitados"),
+    statCard("circle-x", r.rows_dropped ? "error" : "info", r.rows_dropped, r.rows_dropped === 1 ? "descartado" : "descartados")));
   if (batch.is_demo) parts.push(el("div", { class: "card-pad" }, alertBox("demo", "Dados de demonstração.", "Conjunto sintético; aparece identificado em todas as telas.")));
 
   if (r.preview?.length) {
     const cols = ["date", "platform", "campaign_type", "country", "industry", "ad_spend", "revenue", "conversions"];
-    parts.push(section(`Prévia dos dados padronizados (primeiras ${r.preview.length} linhas)`,
+    parts.push(section(`Prévia dos dados padronizados (${r.preview.length === 1 ? "primeira linha" : `primeiras ${r.preview.length} linhas`})`,
       el("div", { class: "table-scroll" }, el("table", { class: "table" },
         el("thead", {}, el("tr", {}, el("th", { text: "Linha" }), cols.map((c) => el("th", { class: ["ad_spend", "revenue", "conversions"].includes(c) ? "num" : null, text: label(c) })))),
         el("tbody", {}, r.preview.map((row) => el("tr", {}, el("td", { class: "dim", text: row.source_row }),
@@ -243,7 +243,7 @@ function renderReport(batch) {
     ["Período", r.period_start ? `${fmtDate(r.period_start)} a ${fmtDate(r.period_end)}` : null],
     ["Plataformas", Object.entries(r.platforms || {}).map(([k, v]) => `${k} (${num(v)})`).join(", ") || null]].filter(([, v]) => v);
   parts.push(section("Detalhes do processamento", el("dl", { class: "facts" }, facts.map(([k, v]) => el("div", {}, el("dt", { text: k }), el("dd", { text: v }))))));
-  if (batch.rows_imported) parts.push(el("div", { class: "card-foot" }, el("a", { class: "btn btn-primary btn-sm", href: "/dashboard" }, icon("layout-dashboard", "icon-sm"), "Ver no dashboard")));
+  if (batch.rows_imported) parts.push(el("div", { class: "card-foot" }, el("a", { class: "btn btn-primary btn-sm", href: "/dashboard" }, icon("layout-dashboard", "icon-sm"), "Ver na Visão geral")));
   reportHost.append(el("section", { class: "card" }, parts));
   reportHost.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
 }
@@ -257,7 +257,7 @@ async function openReport(id) {
 
 async function remove(it) {
   const ok = await confirmDialog({ title: "Excluir importação?", danger: true, confirmLabel: "Excluir",
-    text: `${it.is_demo ? "Os dados de demonstração" : `"${it.filename}"`} e as ${num(it.rows_imported)} linhas importadas saem de todos os dashboards. Isso não pode ser desfeito.` });
+    text: `${it.is_demo ? "Os dados de demonstração" : `"${it.filename}"`} e ${it.rows_imported === 1 ? "a linha importada" : `as ${num(it.rows_imported)} linhas importadas`} saem de todas as telas. Isso não pode ser desfeito.` });
   if (!ok) return;
   try { await api(`/api/imports/${it.id}`, { method: "DELETE" }); clear(reportHost); toast("Importação excluída."); loadHistory(); }
   catch (err) { toast(err.message, "error"); }

@@ -46,7 +46,7 @@ window.matchMedia("(min-width: 1101px)").addEventListener("change", (e) => { if 
 const shrinkFab = () => document.querySelector(".agent-fab")?.classList.toggle("is-compact", window.scrollY > 40);
 window.addEventListener("scroll", shrinkFab, { passive: true });
 
-// Notificações: anomalias negativas detectadas nos dados da organização (sem filtros).
+// Notificações: anomalias negativas detectadas nos dados do workspace (sem filtros).
 const notifBtn = document.getElementById("notif-btn");
 const pop = document.getElementById("notif-pop");
 const count = document.getElementById("notif-count");

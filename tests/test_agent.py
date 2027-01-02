@@ -221,6 +221,19 @@ def test_rules_mode_answers_demo_questions(demo_ctx, question, expected, forbidd
     assert chk["ok"], chk["unsupported"]
 
 
+@pytest.mark.parametrize("n,scale,pause", [
+    (0, "Nenhuma campanha está classificada como Escalar", "Nenhuma campanha está classificada como Pausar"),
+    (1, "A **campanha classificada como Escalar** é", "**1 campanha** está classificada como Pausar: consome"),
+    (2, "As **2 campanhas classificadas como Escalar** são", "**2 campanhas** estão classificadas como Pausar: consomem"),
+])
+def test_rules_mode_agrees_in_number(n, scale, pause):
+    from ai import fallback
+    row = {"campanhas": n, "investimento": 100.0 * n, "roas": 2.0 if n else None}
+    ctx = {"classificacao_campanhas": {"resumo": [{"classe": c, **row} for c in ("Escalar", "Pausar")]}, "recomendacoes": []}
+    f = fallback.Fmt({"escopo": {"moeda": "BRL"}})
+    assert fallback.invest_more(ctx, "", f).startswith(scale) and fallback.pause(ctx, "", f).startswith(pause)
+
+
 def test_demo_margins_match_profitability_screen(demo_ctx, app):
     """A sobra do agente, somada por mês, por plataforma e por campanha, é a mesma conta da Rentabilidade."""
     total = sum(p["sobra"] for p in demo_ctx["por_plataforma"])
@@ -293,7 +306,7 @@ def test_chat_sessions_are_private(loaded):
     login(loaded, email="bruno@orgb.com")                      # outro usuário, outro workspace
     assert loaded.get(f"/api/agent/sessions/{sid}").status_code == 404
     r = ask(loaded, "Qual plataforma apresenta o melhor retorno?").get_json()
-    assert "ainda não importou" in r["message"]["content"]       # Bruno não vê dados da Ana
+    assert "ainda não tem dados" in r["message"]["content"]       # Bruno não vê dados da Ana
 
 
 def test_chat_delete_session(loaded):

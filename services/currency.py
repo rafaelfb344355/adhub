@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from database.repositories import RateRepository, WorkspaceRepository
+from machine_learning.common import plural
 from services import metrics
 from services.numbers import parse_number
 
@@ -53,7 +54,7 @@ def convert(df: pd.DataFrame, workspace_id: int) -> tuple[pd.DataFrame, str, boo
         notes = [f"Os dados estão em {cur} e a moeda principal do workspace é {base}. Cadastre uma cotação "
                  f"{cur} → {base} em Workspaces para ver tudo em {base}."] if cur != base else []
         if excluded:
-            notes.append(f"{excluded} registro(s) em outra moeda ficaram fora dos totais (sem cotação cadastrada).")
+            notes.append(f"{plural(excluded, 'registro em outra moeda ficou', 'registros em outra moeda ficaram')} fora dos totais (sem cotação cadastrada).")
         return kept, cur, assumed, excluded, notes
 
     out = df[keep].copy()
@@ -76,7 +77,7 @@ def convert(df: pd.DataFrame, workspace_id: int) -> tuple[pd.DataFrame, str, boo
     excluded = int((~keep).sum())
     if excluded:
         missing = ", ".join(sorted(present - convertible))
-        notes.append(f"{excluded} registro(s) em {missing} ficaram fora dos totais: cadastre a cotação em Workspaces.")
+        notes.append(plural(excluded, f"registro em {missing} ficou", f"registros em {missing} ficaram") + " fora dos totais: cadastre a cotação em Workspaces.")
     return out, base, bool(out["currency_assumed"].any()), excluded, notes
 
 

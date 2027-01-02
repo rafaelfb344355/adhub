@@ -234,7 +234,7 @@ function currencyBlock(fx, canEdit) {
       el("div", { class: "field field-grow" }, el("label", { for: "rate-note", text: "Observação" }), note),
       el("button", { class: "btn btn-primary", type: "submit" }, "Adicionar cotação")));
   }
-  parts.push(el("p", { class: "method-note", text: "Investimento e receita em outras moedas são convertidos pela cotação vigente em cada data. Cotações são informadas por vocês: o AdHub não busca câmbio na internet." }));
+  parts.push(el("p", { class: "method-note", text: "Investimento e receita em outras moedas são convertidos pela cotação vigente em cada data. Cotações são informadas por você: o AdHub não busca câmbio na internet." }));
   return card("Moeda e cotações", "Todos os totais, gráficos e modelos usam a moeda principal.", ...parts);
 }
 

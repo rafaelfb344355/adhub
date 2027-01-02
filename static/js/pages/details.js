@@ -3,7 +3,7 @@ import { CATEGORICAL, barChart, chartCard, clusterColors, dataTable, entityColor
 import { downloadCsv } from "../csv.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters, pageParam, setPageParams } from "../filters.js";
-import { date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas } from "../format.js";
+import { count, date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas } from "../format.js";
 import { alertBox, demoBanner, emptyState, icon, noResults, skeleton } from "../ui.js";
 
 const root = document.getElementById("page");
@@ -272,7 +272,7 @@ function renderClasses(body, r) {
   const mlBox = el("div", { class: "ml-box" },
     el("div", {}, el("h3", { text: "Como a classificação é feita" }),
       el("ul", { class: "factor-list" }, r.rules.map((x) => el("li", { text: x }))),
-      el("p", { class: "dim", text: `${num(r.classified)} campanhas classificadas; ${num(r.not_classified)} sem classe${r.not_classified ? ":" : "."}` }),
+      el("p", { class: "dim", text: `${count(r.classified, "campanha classificada", "campanhas classificadas")}; ${num(r.not_classified)} sem classe${r.not_classified ? ":" : "."}` }),
       r.not_classified_rows?.length ? el("ul", { class: "factor-list" }, [...r.not_classified_rows.slice(0, 10).map((x) => el("li", { text: `${x.campaign}: ${x.reason}` })),
         r.not_classified > 10 ? el("li", { text: `e mais ${num(r.not_classified - 10)}. ${r.not_classified_reason}` }) : null].filter(Boolean)) : null),
     ml.status === "ok" ? el("div", {}, el("h3", { text: `Modelo supervisionado: ${ml.algorithm}` }),
@@ -322,7 +322,7 @@ function render(data, overviewMonthly) {
   if (m.campaign_rule) root.append(alertBox("info", "Como as campanhas são definidas:", m.campaign_rule));
   const cur = m.currency;
   root.append(summaryStrip(data.totals, cur),
-    el("p", { class: "scope-line", text: `${fmtDate(m.period.start)} a ${fmtDate(m.period.end)} · ${num(data.totals.rows)} registros` }));
+    el("p", { class: "scope-line", text: `${fmtDate(m.period.start)} a ${fmtDate(m.period.end)} · ${count(data.totals.rows, "registro", "registros")}` }));
   const grid = el("div", { class: "grid-2" });
   root.append(grid);
   const bars = roasBars(data);

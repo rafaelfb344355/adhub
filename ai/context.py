@@ -271,7 +271,7 @@ def _build(workspace_id: int, spec: FilterSpec) -> dict:
     if ov.get("empty"):
         ctx = {"escopo": {"filtros": spec.to_dict(), "tem_dados_na_conta": meta["has_any_data"]},
                "observacao": "Não há dados para os filtros escolhidos." if meta["has_any_data"]
-               else "A organização ainda não importou dados."}
+               else "Este workspace ainda não tem dados importados."}
         return {"context": sanitize(ctx), "hash": _hash(ctx), "empty": True}
 
     df, _ = add_campaign_key(load_context(workspace_id, spec)["frame"])

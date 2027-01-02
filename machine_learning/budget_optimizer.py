@@ -23,7 +23,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from machine_learning.common import clean, pt
+from machine_learning.common import clean, plural, pt
 
 PRIOR_MEAN, PRIOR_SD = 0.70, 0.20     # elasticidade média antes de ver os dados
 BETWEEN_SD = 0.15                     # quanto as campanhas podem diferir entre si
@@ -137,7 +137,7 @@ def recommend(df: pd.DataFrame, key: str = "campaign", max_change: float = MAX_C
     history = int(df["date"].nunique())
     if len(g) < 3 or history < MIN_FIT_DAYS:
         return {"status": "insufficient", "message": (f"O recomendador precisa de 3 campanhas ativas com {MIN_CONVERSIONS}+ conversões nos últimos "
-                                                      f"{RECENT_DAYS} dias e {MIN_CAMPAIGN_DAYS} dias com gasto, além de {MIN_FIT_DAYS} dias de histórico na conta; há {len(g)} campanhas e {history} dias.")}
+                                                      f"{RECENT_DAYS} dias e {MIN_CAMPAIGN_DAYS} dias com gasto, além de {MIN_FIT_DAYS} dias de histórico na conta; há {plural(len(g), 'campanha', 'campanhas')} e {plural(history, 'dia', 'dias')}.")}
     fit = fit_elasticities(df[df[key].isin(g.index)], key).reindex(g.index)
 
     # Margem antes da mídia: só quando TODAS as campanhas informam o custo; senão compararia receita com margem.
