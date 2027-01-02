@@ -31,7 +31,7 @@ from sklearn.linear_model import Ridge
 from statsmodels.tsa.holtwinters import ExponentialSmoothing
 
 from machine_learning.common import clean, pt
-from services.metrics import symbol
+from services.metrics import MIN_COST_COVERAGE, symbol
 
 HORIZONS = (7, 15, 30, 60, 90)
 MIN_DAYS = 56                 # 8 semanas: mínimo para estimar o padrão semanal com segurança
@@ -60,6 +60,9 @@ def daily_series(df: pd.DataFrame) -> pd.DataFrame:
     d = d.reindex(idx)
     for c in cols:
         d[c] = d[c].fillna(0.0) if present[c] else np.nan
+    for c in {"cogs", "other_costs"} & set(cols):       # receita das linhas que trazem o custo: a base certa da proporção
+        known = df[df[c].notna()]
+        d[f"revenue_with_{c}"] = known.groupby(known["date"].dt.normalize())["revenue"].sum().reindex(idx).fillna(0.0)
     return d
 
 
@@ -310,15 +313,20 @@ def derived_metrics(out: dict, d: pd.DataFrame, h: int) -> dict:
     if rev and conv:
         res["avg_ticket"] = clean(rev / conv)
     recent = d.iloc[-90:]
-    if rev is not None and "cogs" in d and recent["cogs"].notna().any() and recent["revenue"].sum() > 0:
-        cogs_ratio = recent["cogs"].sum() / recent["revenue"].sum()
+    share = lambda c: recent[f"revenue_with_{c}"].sum() / recent["revenue"].sum() * 100 if c in d and recent["revenue"].sum() > 0 else 0.0
+    covered = share("cogs")
+    if rev is not None and covered >= MIN_COST_COVERAGE:
+        cogs_ratio = recent["cogs"].sum() / recent["revenue_with_cogs"].sum()
         res["gross_profit"] = clean(rev * (1 - cogs_ratio))
         res["cogs_ratio_pct"] = clean(cogs_ratio * 100)
-        if "other_costs" in d and recent["other_costs"].notna().any():
-            other_ratio = recent["other_costs"].sum() / recent["revenue"].sum()
+        if share("other_costs") >= MIN_COST_COVERAGE:
+            other_ratio = recent["other_costs"].sum() / recent["revenue_with_other_costs"].sum()
             res["net_result"] = clean(rev * (1 - cogs_ratio - other_ratio) - (spend or 0))
             res["other_costs_ratio_pct"] = clean(other_ratio * 100)
         res["profit_note"] = ("Lucro estimado aplicando à receita prevista a proporção de custos dos últimos 90 dias.")
+    elif covered > 0:
+        res["profit_note"] = (f"Só {covered:.0f}% da receita dos últimos 90 dias tem custo dos produtos. O lucro previsto aparece a partir "
+                              f"de {MIN_COST_COVERAGE:.0f}%: importe o custo que falta.")
     else:
         res["profit_note"] = ("Sem custos de produtos no histórico: o AdHub mostra o resultado sobre a mídia "
                               "(receita − investimento), que não é lucro.")

@@ -119,6 +119,17 @@ def test_missing_columns_are_unavailable_and_profit_note():
     assert "não é lucro" in r["derived"]["profit_note"]
 
 
+def test_forecast_profit_uses_only_rows_with_cost():
+    """Custo em uma parte da receita: antes ele era dividido pela receita toda, e o lucro previsto saía inflado."""
+    df = _series()
+    df["cogs"] = (df["revenue"] * .6).where(df.index % 10 != 0)             # 90% da receita com custo, de 60%
+    full = dfc.forecast(df, 7, "BRL")["derived"]
+    assert full["cogs_ratio_pct"] == pytest.approx(60) and full["gross_profit"] == pytest.approx(full["revenue"] * .4)
+    df["cogs"] = df["cogs"].where(df.index % 10 == 1)                       # só 10%: não dá para projetar lucro
+    part = dfc.forecast(df, 7, "BRL")["derived"]
+    assert "gross_profit" not in part and "10%" in part["profit_note"]
+
+
 def test_forecast_api_records_runs(client):
     login(client)
     df = _series(n=120)

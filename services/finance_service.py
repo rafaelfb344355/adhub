@@ -26,14 +26,11 @@ import pandas as pd
 
 from services.dashboard_service import last_full_months, load_context, month_label, previous_frame
 from services.filters import FilterSpec
-from services.metrics import clean, pct_change
+from services.metrics import MIN_COST_COVERAGE, clean, pct_change
 from services.segments import add_campaign_key
 
 GROUPS = {"platform": "Plataforma", "campaign": "Campanha", "product": "Produto", "country": "País",
           "industry": "Setor", "campaign_type": "Tipo de campanha"}
-# Com menos receita coberta que isto (%), a sobra falaria só de uma parte: um produto que perde, o único com custo
-# informado, faria a campanha inteira parecer no prejuízo. Vale para os alertas, o agente e a tela.
-MIN_COST_COVERAGE = 80.0
 KEYS = ("revenue", "ad_spend", "media_result", "media_roi_pct", "roas", "cpa", "cac", "avg_ticket", "conversions",
         "gross_profit", "gross_margin_pct", "after_media", "breakeven_roas", "net_profit", "net_margin_pct")
 
