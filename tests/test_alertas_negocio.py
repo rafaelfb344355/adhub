@@ -1,0 +1,123 @@
+"""Alertas vistos pelo dono da loja: rastreamento quebrado, prejuízo com custo dos produtos, sazonalidade e previsão."""
+import io
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from machine_learning import anomaly_detection
+from services import alert_engine as eng
+from services.data_processing import process_file
+from services.segments import add_campaign_key
+from tests.conftest import api_token, login
+from tests.test_alerts import _cfg, _df
+from tests.test_melhorias_tcc import DEMO
+
+PIXEL = "Prospecção - Cozinha (Meta Ads)"
+
+
+def _demo_until(client, last_day: str | None = None) -> list[dict]:
+    """Importa a base de demonstração cortada em `last_day` e devolve os alertas abertos."""
+    header, *lines = DEMO.read_text(encoding="utf-8-sig").splitlines()
+    if last_day:
+        lines = [x for x in lines if pd.to_datetime(x.split(";")[0], dayfirst=True) <= pd.Timestamp(last_day)]
+    login(client)
+    r = client.post("/api/imports", data={"file": (io.BytesIO("\n".join([header, *lines]).encode()), "d.csv")},
+                    headers={"X-CSRFToken": api_token(client)}, content_type="multipart/form-data")
+    assert r.status_code == 201
+    return client.get("/api/alerts?per_page=100").get_json()["alerts"]
+
+
+@pytest.fixture(scope="module")
+def demo_anomalies():
+    df, _ = process_file(DEMO.read_bytes(), DEMO.name)
+    return anomaly_detection.detect(add_campaign_key(df)[0], by="campaign")["alerts"]
+
+
+# ------------------------------------------------------------------ rastreamento quebrado
+
+@pytest.mark.parametrize("last_day", ["2025-08-17", "2025-08-18", "2025-08-24", "2025-08-31"])
+def test_recent_pixel_break_reaches_the_alerts_page(client, last_day):
+    alerts = _demo_until(client, last_day)
+    broken = [a for a in alerts if a["category"] == "anomaly" and a["entity"] == PIXEL]
+    assert len(broken) == 1, "CPA e ROAS da mesma falha viram um alerta só"
+    assert broken[0]["priority"] == "high" and "rastreamento" in broken[0]["recommendation"]
+    # nenhum outro alerta da mesma campanha manda cortar a verba sem antes conferir a medição
+    for a in alerts:
+        if a["entity"] == PIXEL or PIXEL in a["recommendation"]:
+            assert "confira o rastreamento" in a["recommendation"].lower(), a["title"]
+
+
+def test_worn_creative_is_not_taken_for_a_broken_pixel(demo_anomalies):
+    """No TikTok a conversão também despenca com cliques normais; o CTR caído mostra que a causa é o anúncio."""
+    tracked = {a["scope"] for a in demo_anomalies if a["tracking"]}
+    assert tracked == {PIXEL}
+
+
+# ------------------------------------------------------------------ prejuízo com custo dos produtos
+
+def _with_costs(rate):
+    df = _df(campaigns={"Boa": (100, 500, 10, 100, 500, 10), "Magra": (100, 120, 10, 100, 120, 10)})
+    df["cogs"] = df["revenue"] * rate if rate is not None else np.nan
+    return df
+
+
+def test_campaign_above_one_x_that_loses_after_product_cost_is_alerted():
+    loss = [f for f in eng.evaluate(_with_costs(0.45), _cfg(), "BRL")[0] if f.category == "media_loss"]
+    assert [f.entity for f in loss] == ["Magra (Google Ads)"]
+    f = loss[0]
+    assert f.impact == pytest.approx((120 * 0.55 - 100) * 30) and f.reference == pytest.approx(1 / 0.55)   # ROAS 1,20x, empate em 1,82x
+    assert "perdeu R$ 1.020,00" in f.evidence and "1,82x" in f.evidence and "não é conhecido" not in f.evidence
+
+
+def test_without_product_cost_the_alert_says_profit_is_unknown():
+    assert not [f for f in eng.evaluate(_with_costs(None), _cfg(), "BRL")[0] if f.category == "media_loss"]
+    df = _df(campaigns={"Boa": (100, 500, 10, 100, 500, 10), "Ruim": (100, 80, 10, 100, 80, 10)})
+    f = next(f for f in eng.evaluate(df, _cfg(), "BRL")[0] if f.category == "media_loss")
+    assert "sem custos dos produtos, o lucro real não é conhecido" in f.evidence
+
+
+def test_demo_alerts_use_the_product_cost_and_do_not_fear_january(client):
+    alerts = _demo_until(client)
+    loss = {a["entity"]: a for a in alerts if a["category"] == "media_loss"}
+    assert set(loss) == {"Vídeo - Organizadores (TikTok Ads)", "YouTube - Institucional (Google Ads)"}
+    assert round(loss["YouTube - Institucional (Google Ads)"]["impact"]) == -1729
+    assert not any("não é conhecido" in a["evidence"] for a in loss.values())
+    # a previsão de janeiro cai contra dezembro, mas supera janeiro do ano anterior: não é risco
+    assert not [a for a in alerts if a["category"] == "future_risk"]
+
+
+# ------------------------------------------------------------------ marca sazonal
+
+def test_seasonal_mark_is_only_for_peaks_of_revenue_or_spend(demo_anomalies):
+    marked = [a for a in demo_anomalies if a["calendar_event"]]
+    assert marked and all(a["metric"] in ("revenue", "ad_spend") and a["direction"] == "up" for a in marked)
+    assert not [a for a in marked if a["is_negative"]]
+
+
+# ------------------------------------------------------------------ risco projetado
+
+def _forecast(total, previous):
+    return {"status": "ok", "derived": {"roas": 2}, "targets": {"revenue": {
+        "status": "ok", "total": total, "previous_period": previous, "change_pct": (total / previous - 1) * 100,
+        "low": total * .9, "high": total * 1.1, "model_label": "ETS", "reliability": "alta"}}}
+
+
+def _risk(df, fc):
+    return [f for f in eng.evaluate(df, _cfg(), "BRL", {"forecast": fc})[0] if f.category == "future_risk"]
+
+
+def test_projected_drop_is_compared_with_the_same_period_of_last_year():
+    # 400 dias com receita de 100 por dia: o mesmo período do ano anterior rendeu 3.000
+    df = _df(days=400, campaigns={"A": (20, 100, 10, 20, 100, 10)})
+    assert _risk(df, _forecast(3600, 5000)) == []                       # cai contra o mês passado, sobe no ano
+    f = _risk(df, _forecast(2400, 5000))[0]                             # cai nas duas bases
+    assert f.priority == "high" and "ano anterior" in f.evidence and "-20,0%" in f.evidence
+
+
+def test_projected_drop_after_a_strong_date_without_last_year_is_medium():
+    df = _df(days=60, campaigns={"A": (20, 100, 10, 20, 100, 10)})
+    assert _risk(df, _forecast(2000, 3000))[0].priority == "high"       # fevereiro: sem data forte
+    df["date"] += pd.Timestamp("2024-12-31") - df["date"].max()
+    f = _risk(df, _forecast(2000, 3000))[0]
+    assert f.priority == "medium" and "Natal" in f.evidence

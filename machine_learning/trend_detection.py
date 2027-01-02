@@ -1,8 +1,9 @@
 """Detecção de desgaste: piora gradual de uma campanha ao longo de várias semanas.
 
 O detector de anomalias compara cada período com os 8 anteriores. Se a campanha piora um pouco por
-semana, a referência piora junto e nada dispara (é o caso do criativo cansado no gabarito). Aqui a
-pergunta é outra: nas últimas semanas, a métrica cai de forma consistente?
+semana, a referência piora junto: no criativo cansado do gabarito, CTR, ROAS e receita não disparam,
+só o CPA, semanas depois do início. Aqui a pergunta é outra: nas últimas semanas, a métrica cai de
+forma consistente? A resposta diz desde quando e qual métrica puxou.
 
 Método:
 1. Série semanal de CTR, taxa de conversão e CPC por campanha (só semanas completas).
@@ -36,9 +37,10 @@ MIN_CHANGE = 0.30          # piora acumulada mínima na janela
 MIN_CLICKS = 100           # mediana semanal na primeira metade da janela
 MIN_CONVERSIONS = 10
 METRICS = {
-    # métrica: (rótulo, sentido ruim, causa provável, ação)
-    "ctr": ("CTR", -1, "criativo cansado ou público saturado",
-            "Troque o criativo e renove o público; não aumente a verba até o CTR voltar a subir."),
+    # métrica: (rótulo, sentido ruim, causa provável, ação). São hipóteses: o AdHub não importa frequência nem alcance.
+    "ctr": ("CTR", -1, "queda de CTR, que pode ser desgaste do criativo",
+            "Confira a frequência na plataforma: se estiver alta, troque o criativo e renove o público. "
+            "Não aumente a verba até o CTR voltar a subir."),
     "conv_rate": ("Taxa de conversão", -1, "página, oferta, estoque ou rastreamento",
                   "Confira a página de destino, o preço, o estoque e o rastreamento de conversões."),
     "cpc": ("CPC", 1, "mais concorrência no leilão",

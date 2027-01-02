@@ -90,8 +90,29 @@ def _volume_ok(series: pd.DataFrame, metric: str) -> pd.Series:
     return ok
 
 
-# Datas fortes do varejo brasileiro (mês, dia inicial, dia final). Um pico nessas datas é esperado,
-# não um defeito: o alerta continua aparecendo, mas avisa que o período é sazonal.
+# Falha de medição (pixel, integração): a conversão some e o anúncio continua igual. Exigir cliques E CTR perto
+# do normal separa esse caso do criativo cansado, em que a conversão também despenca, mas o CTR cai junto.
+TRACKING_MAX_CONVERSIONS = 0.40        # conversões: no máximo 40% do esperado
+TRACKING_MIN_TRAFFIC = 0.80            # cliques e CTR: pelo menos 80% do esperado
+TRACKING_ACTION = ("As conversões despencaram, mas os cliques continuaram normais. Causa provável: falha no pixel ou na "
+                   "integração. Confira o rastreamento antes de mexer na verba.")
+
+
+def _tracking_breaks(series: pd.DataFrame) -> dict:
+    """Períodos com cara de rastreamento quebrado: {período: números que sustentam a suspeita}."""
+    exp = series[["conversions", "clicks", "ctr", "revenue"]].shift(1).rolling(WINDOW, min_periods=WINDOW).median()
+    bad = ((exp["conversions"] >= MIN_CONVERSIONS)
+           & (series["conversions"] <= exp["conversions"] * TRACKING_MAX_CONVERSIONS)
+           & (series["clicks"] >= exp["clicks"] * TRACKING_MIN_TRAFFIC)
+           & ((series["ctr"] >= exp["ctr"] * TRACKING_MIN_TRAFFIC) | exp["ctr"].isna()))
+    return {p: {"conversions": clean(series.at[p, "conversions"]), "expected_conversions": clean(exp.at[p, "conversions"]),
+                "clicks_change_pct": clean((series.at[p, "clicks"] / exp.at[p, "clicks"] - 1) * 100),
+                "revenue_gap": clean(series.at[p, "revenue"] - exp.at[p, "revenue"])} for p in series.index[bad]}
+
+
+# Datas fortes do varejo brasileiro (mês, dia inicial, dia final). Uma alta de receita ou de investimento
+# nessas datas é esperada, não um defeito: o alerta continua aparecendo, mas avisa que o período é sazonal.
+# Queda de receita, de ROAS ou alta de CPA não recebe a marca: a data não explica uma piora.
 RETAIL_CALENDAR = (
     ("Dia das Mães", 5, 1, 14),
     ("Dia dos Namorados", 6, 1, 12),
@@ -140,7 +161,7 @@ ACTIONS = {
     ("roas", "up"): "Descubra o que mudou (criativo, público, oferta) e teste escalar a verba aos poucos.",
     ("cpa", "up"): "Revise segmentação e lances das campanhas com maior gasto; um CPA alto persistente indica público ou oferta desalinhados.",
     ("cpa", "down"): "Aproveite o custo menor por conversão e teste aumentar o orçamento das campanhas responsáveis.",
-    ("ctr", "down"): "Renove criativos e revise o público: CTR em queda costuma indicar fadiga de anúncio.",
+    ("ctr", "down"): "Confira a frequência na plataforma: CTR em queda pode ser desgaste do criativo. Se for, renove os anúncios e o público.",
     ("ctr", "up"): "Identifique os anúncios com CTR maior e replique a abordagem nos demais.",
 }
 
@@ -190,7 +211,10 @@ def detect(df: pd.DataFrame, by: str | None = "platform") -> dict:
     iso = _isolation_flags(total_series)
 
     for scope, part in scopes:
+        if part["date"].nunique() <= WINDOW:          # sem 8 períodos anteriores não há valor esperado
+            continue
         series = _complete_periods(_aggregate(part, freq), freq, first, last)
+        breaks = _tracking_breaks(series)
         for metric, (label, bad_dir) in METRICS.items():
             sc = robust_scores(series[metric])
             eligible = _volume_ok(series, metric)
@@ -201,9 +225,12 @@ def detect(df: pd.DataFrame, by: str | None = "platform") -> dict:
                 direction = "up" if h.z > 0 else "down"
                 change = (h.value / h.expected - 1) * 100 if h.expected else None
                 impact, impact_text = _impact(metric, series.loc[period], h.expected, h.value)
-                event = calendar_event(period.start_time.normalize(), period.end_time.normalize())
-                action = ACTIONS[(metric, direction)]
-                if event and metric in ("revenue", "ad_spend") and direction == "up":
+                negative = bad_dir is not None and direction == bad_dir
+                seasonal = metric in ("revenue", "ad_spend") and direction == "up"
+                event = calendar_event(period.start_time.normalize(), period.end_time.normalize()) if seasonal else None
+                tracking = breaks.get(period) if negative and metric in ("revenue", "roas", "cpa") else None
+                action = TRACKING_ACTION if tracking else ACTIONS[(metric, direction)]
+                if event:
                     action = (f"Período de {event}: alta sazonal esperada. Compare com o mesmo evento do ano anterior "
                               "antes de tratar como anomalia. " + action)
                 alerts.append({
@@ -213,9 +240,9 @@ def detect(df: pd.DataFrame, by: str | None = "platform") -> dict:
                     "z": clean(h.z), "direction": direction,
                     "kind": "pico" if direction == "up" else "queda",
                     "severity": "alta" if abs(h.z) >= 6 else "média",
-                    "is_negative": (bad_dir is not None and direction == bad_dir),
+                    "is_negative": negative,
                     "impact": clean(impact), "impact_text": impact_text,
-                    "action": action, "calendar_event": event,
+                    "action": action, "calendar_event": event, "tracking": tracking,
                     "confirmed": scope == "Total da conta" and period in iso,
                 })
     alerts.sort(key=lambda a: (a["period"]["start"], abs(a["z"] or 0)), reverse=True)
@@ -223,7 +250,7 @@ def detect(df: pd.DataFrame, by: str | None = "platform") -> dict:
         "status": "ok", "granularity": "diária" if freq == "D" else "semanal",
         "method": f"Mediana dos {WINDOW} períodos anteriores e desvio robusto (MAD); alerta quando |z| ≥ {pt(Z_THRESHOLD, 1)}. "
                   f"CPA e ROAS só são avaliados em períodos com {MIN_CONVERSIONS}+ conversões (observadas ou esperadas), "
-                  f"e o CTR com {MIN_CLICKS}+ cliques. Picos em datas fortes do varejo são marcados como sazonais. "
+                  f"e o CTR com {MIN_CLICKS}+ cliques. Altas de receita ou investimento em datas fortes do varejo são marcadas como sazonais. "
                   "Isolation Forest como segunda opinião no total da conta.",
         "periods": int(len(total_series)), "evaluated_points": evaluated,
         "alerts": alerts,

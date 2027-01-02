@@ -15,7 +15,7 @@ from services.dashboard_service import load_context
 from services.filters import FilterSpec
 from services.segments import DimensionError, add_campaign_key
 
-MODEL_VERSION = "6"  # mudar ao alterar a lógica de um modelo invalida o cache
+MODEL_VERSION = "7"  # mudar ao alterar a lógica de um modelo invalida o cache
 CLUSTER_ENTITIES = {
     "campaign": "Campanhas",
     "country_industry": "País × setor",

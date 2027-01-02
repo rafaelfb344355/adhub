@@ -121,6 +121,31 @@ def save_config(workspace_id: int, user_id: int, body: dict) -> dict:
 
 # --------------------------------------------------------------------------- avaliação
 
+def _negative_anomalies(workspace_id: int, spec: FilterSpec, last_day, window_days: int) -> dict:
+    """Anomalias negativas recentes da conta, das plataformas e das campanhas.
+
+    A falha de uma campanha só (pixel quebrado) some no total da plataforma, por isso o detector roda também por
+    campanha. A da plataforma sai quando uma campanha dela explica a mesma métrica no mesmo período."""
+    from services import ml_service
+
+    def negatives(by):
+        res = ml_service.anomalies(workspace_id, spec, by=by)
+        return [a for a in res.get("alerts", []) if a["is_negative"]] if res.get("status") == "ok" else []
+
+    # "Recente" conta do último dia dos dados, não da última anomalia: sem isso, uma anomalia de
+    # meses atrás continuaria aberta só por ser a mais nova.
+    since = lambda days: (last_day - timedelta(days=days)).date().isoformat()
+    camp = [{**a, "entity_type": "campaign"} for a in negatives("campaign") if a["scope"] != "Total da conta"]
+    recent = [a for a in camp if a["period"]["end"] >= since(14)]
+    explained = lambda w: any(a["metric"] == w["metric"] and a["period"] == w["period"]
+                              and a["scope"].endswith(f" ({w['scope']})") for a in recent)
+    recent += [w for w in negatives("platform") if w["period"]["end"] >= since(14) and not explained(w)]
+    recent.sort(key=lambda a: (a.get("tracking") is None, -abs(a["z"] or 0)))
+    return {"anomalies": recent[:10],
+            # falha de medição dentro da janela avaliada: contamina os outros alertas da mesma campanha
+            "tracking": {a["scope"]: a["period"]["label"] for a in camp if a.get("tracking") and a["period"]["end"] >= since(window_days - 1)}}
+
+
 def _extras(workspace_id: int, cfg: dict, last_day) -> dict:
     """Entradas de outros módulos: metas, anomalias recentes, previsão de 30 dias e redistribuição."""
     from services import goals_service, ml_service, recommendation_service
@@ -133,13 +158,7 @@ def _extras(workspace_id: int, cfg: dict, last_day) -> dict:
     except Exception:
         log.exception("Metas indisponíveis para alertas")
     try:
-        an = ml_service.anomalies(workspace_id, spec)
-        if an.get("status") == "ok" and an.get("alerts"):
-            # "Recente" conta do último dia dos dados, não da última anomalia: sem isso, uma anomalia de
-            # meses atrás continuaria aberta só por ser a mais nova.
-            cutoff = (last_day - timedelta(days=14)).date().isoformat()
-            recent = [a for a in an["alerts"] if a["is_negative"] and a["period"]["end"] >= cutoff]
-            out["anomalies"] = sorted(recent, key=lambda a: -abs(a["z"] or 0))[:10]
+        out.update(_negative_anomalies(workspace_id, spec, last_day, int(cfg.get("window_days", 30))))
     except Exception:
         log.exception("Anomalias indisponíveis para alertas")
     if cfg.get("fatigue", {}).get("enabled", True):
