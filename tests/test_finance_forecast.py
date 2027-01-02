@@ -49,6 +49,11 @@ def test_finance_partial_cost_coverage():
     assert r["roas"] == 5 and r["coverage"]["gross_roas"] == 9           # o equilíbrio se compara com o ROAS das mesmas linhas
 
 
+def test_share_below_the_minimum_is_never_rounded_up_to_it():
+    from services.metrics import share_text
+    assert [share_text(x) for x in (4.96, 79.4, 79.6, 80.0, 99.4)] == ["5%", "79%", "79%", "80%", "99%"]
+
+
 def test_breakeven_needs_a_positive_margin():
     r = compute(_frame(revenue=[100], ad_spend=[50], conversions=[1], cogs=[120]))
     assert r["breakeven_roas"] is None and r["after_media"] == -70

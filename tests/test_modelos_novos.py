@@ -108,6 +108,11 @@ def test_budget_plan_uses_revenue_when_cost_is_unknown_and_refuses_short_history
     partial = demo_frame.copy()
     partial.loc[partial["campaign"] == partial["campaign"].iloc[0], "cogs"] = np.nan
     assert bo.recommend(partial)["basis"] == "receita"
+    # custo só nos produtos de margem baixa: 5% das vendas não podem falar pela campanha inteira
+    few = demo_frame.copy()
+    best = few["campaign"] == "Shopping - Utilidades"
+    few.loc[best & (few["date"].dt.day > 2), "cogs"] = np.nan
+    assert few.loc[best, "cogs"].notna().any() and bo.recommend(few)["basis"] == "receita"
     assert bo.recommend(demo_frame[demo_frame["date"] < "2025-02-01"])["status"] == "insufficient"
 
 

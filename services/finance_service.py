@@ -26,7 +26,7 @@ import pandas as pd
 
 from services.dashboard_service import last_full_months, load_context, month_label, previous_frame
 from services.filters import FilterSpec
-from services.metrics import MIN_COST_COVERAGE, clean, pct_change
+from services.metrics import MIN_COST_COVERAGE, clean, pct_change, share_text
 from services.segments import add_campaign_key
 
 GROUPS = {"platform": "Plataforma", "campaign": "Campanha", "product": "Produto", "country": "País",
@@ -99,10 +99,10 @@ def _notes(cur: dict) -> list[str]:
         notes.append("Lucro e margem indisponíveis: os dados não trazem custo dos produtos. Importe uma coluna "
                      "como 'custo_produtos' (e 'outros_custos' para o lucro líquido).")
     elif gross < MIN_COST_COVERAGE:
-        notes.append(f"Só {gross:.0f}% da receita tem custo dos produtos, e o lucro bruto vale só para essa parte. A sobra, o ROAS de "
+        notes.append(f"Só {share_text(gross)} da receita tem custo dos produtos, e o lucro bruto vale só para essa parte. A sobra, o ROAS de "
                      f"equilíbrio e o lucro líquido aparecem a partir de {MIN_COST_COVERAGE:.0f}%: importe o custo que falta.")
     elif gross < 99.5:
-        notes.append(f"Lucro bruto, sobra e ROAS de equilíbrio calculados sobre {gross:.0f}% da receita (linhas com custo dos produtos)"
+        notes.append(f"Lucro bruto, sobra e ROAS de equilíbrio calculados sobre {share_text(gross)} da receita (linhas com custo dos produtos)"
                      + (f", que teve ROAS de {cov['gross_roas']:.2f}x.".replace(".", ",", 1) if cov.get("gross_roas") else "."))
     if gross and cur.get("after_media") is not None and cur.get("net_profit") is None:
         notes.append("Sobra depois da mídia = receita − custo dos produtos − anúncios. Ainda faltam taxas do marketplace, frete e "

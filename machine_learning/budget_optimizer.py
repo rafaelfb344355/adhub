@@ -11,7 +11,8 @@ cai (retorno decrescente). O que importa é o retorno marginal: quanto volta do 
 2. Encolhimento bayesiano: com poucos dados, b_i fica perto da média da conta, que por sua vez parte
    de 0,7 (a mesma suposição de retorno marginal de 70% que o alerta "Potencial de escala" já usava).
 3. Otimização: iguala o retorno marginal entre as campanhas, com mudança de no máximo MAX_CHANGE em
-   cada uma e verba total constante. Com custo dos produtos informado, otimiza a margem; senão, a receita.
+   cada uma e verba total constante. Com custo dos produtos em ao menos MIN_COST_COVERAGE da receita de cada
+   campanha, otimiza a margem; senão, a receita.
 4. Incerteza: simula elasticidades e volume de conversões; devolve a faixa de 80% do ganho e a chance de
    ganho positivo. Abaixo de MIN_PROB não recomenda nada.
 
@@ -24,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 from machine_learning.common import clean, pt
+from services.metrics import MIN_COST_COVERAGE
 
 PRIOR_MEAN, PRIOR_SD = 0.70, 0.20     # elasticidade média antes de ver os dados
 BETWEEN_SD = 0.15                     # quanto as campanhas podem diferir entre si
@@ -140,13 +142,15 @@ def recommend(df: pd.DataFrame, key: str = "campaign", max_change: float = MAX_C
                                                       f"{RECENT_DAYS} dias e {MIN_CAMPAIGN_DAYS} dias com gasto, além de {MIN_FIT_DAYS} dias de histórico na conta; há {len(g)} campanhas e {history} dias.")}
     fit = fit_elasticities(df[df[key].isin(g.index)], key).reindex(g.index)
 
-    # Margem antes da mídia: só quando TODAS as campanhas informam o custo; senão compararia receita com margem.
+    # Margem antes da mídia: só quando TODAS as campanhas informam o custo de quase toda a receita. Senão compararia receita com
+    # margem, ou julgaria a campanha pelos poucos produtos com custo.
     margin = pd.Series(1.0, index=g.index)
     basis = "receita"
     if "cogs" in recent:
         known = recent[recent["cogs"].notna() & recent["revenue"].notna()].groupby(key)[["revenue", "cogs"]].sum()
         share = (1 - known["cogs"] / known["revenue"].where(known["revenue"] > 0)).reindex(g.index)
-        if share.notna().all() and (share > 0).all():
+        covered = (known["revenue"] / g["revenue"] * 100).reindex(g.index)
+        if (covered >= MIN_COST_COVERAGE).all() and (share > 0).all():
             margin, basis = share, "margem"
     spend, revenue = g["ad_spend"].to_numpy(float), g["revenue"].to_numpy(float)
     value, beta = revenue * margin.to_numpy(float), fit["beta"].to_numpy(float)

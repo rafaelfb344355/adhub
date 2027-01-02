@@ -31,7 +31,7 @@ from sklearn.linear_model import Ridge
 from statsmodels.tsa.holtwinters import ExponentialSmoothing
 
 from machine_learning.common import clean, pt
-from services.metrics import MIN_COST_COVERAGE, symbol
+from services.metrics import MIN_COST_COVERAGE, share_text, symbol
 
 HORIZONS = (7, 15, 30, 60, 90)
 MIN_DAYS = 56                 # 8 semanas: mínimo para estimar o padrão semanal com segurança
@@ -319,13 +319,15 @@ def derived_metrics(out: dict, d: pd.DataFrame, h: int) -> dict:
         cogs_ratio = recent["cogs"].sum() / recent["revenue_with_cogs"].sum()
         res["gross_profit"] = clean(rev * (1 - cogs_ratio))
         res["cogs_ratio_pct"] = clean(cogs_ratio * 100)
+        if spend is not None:
+            res["after_media"] = clean(rev * (1 - cogs_ratio) - spend)
         if share("other_costs") >= MIN_COST_COVERAGE:
             other_ratio = recent["other_costs"].sum() / recent["revenue_with_other_costs"].sum()
             res["net_result"] = clean(rev * (1 - cogs_ratio - other_ratio) - (spend or 0))
             res["other_costs_ratio_pct"] = clean(other_ratio * 100)
         res["profit_note"] = ("Lucro estimado aplicando à receita prevista a proporção de custos dos últimos 90 dias.")
     elif covered > 0:
-        res["profit_note"] = (f"Só {covered:.0f}% da receita dos últimos 90 dias tem custo dos produtos. O lucro previsto aparece a partir "
+        res["profit_note"] = (f"Só {share_text(covered)} da receita dos últimos 90 dias tem custo dos produtos. O lucro previsto aparece a partir "
                               f"de {MIN_COST_COVERAGE:.0f}%: importe o custo que falta.")
     else:
         res["profit_note"] = ("Sem custos de produtos no histórico: o AdHub mostra o resultado sobre a mídia "

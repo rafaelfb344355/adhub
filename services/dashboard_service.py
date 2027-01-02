@@ -7,7 +7,7 @@ from datetime import timedelta
 
 import pandas as pd
 
-from database.repositories import CampaignRepository
+from database.repositories import CampaignRepository, ModelResultRepository
 from services import metrics
 from services.filters import FilterSpec
 
@@ -17,7 +17,7 @@ _loaded: ContextVar[dict | None] = ContextVar("recortes_lidos", default=None)
 
 @contextmanager
 def shared_reads():
-    """Dentro do bloco, o mesmo recorte é lido uma vez só do banco. Para quem monta várias análises de uma vez, sem gravar."""
+    """Dentro do bloco, o mesmo recorte é lido uma vez só do banco, enquanto os dados do workspace não mudam."""
     token = _loaded.set({})
     try:
         yield
@@ -30,9 +30,11 @@ def load_context(workspace_id: int, spec: FilterSpec) -> dict:
     cache = _loaded.get()
     if cache is None:
         return _load_context(workspace_id, spec)
-    if (workspace_id, spec) not in cache:
-        cache[workspace_id, spec] = _load_context(workspace_id, spec)
-    found = cache[workspace_id, spec]
+    # Com a impressão na chave, uma importação no meio do bloco não deixa gravar um resultado velho como se fosse dos dados novos.
+    key = workspace_id, spec, ModelResultRepository.fingerprint(workspace_id)
+    if key not in cache:
+        cache[key] = _load_context(workspace_id, spec)
+    found = cache[key]
     return {**found, "frame": found["frame"].copy(), "notes": list(found["notes"])}
 
 

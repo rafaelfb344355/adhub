@@ -8,7 +8,6 @@ const root = document.getElementById("page");
 const TABS = { problems: "Problemas e riscos", opportunities: "Oportunidades", history: "Histórico", settings: "Regras" };
 const PRIO = { critical: "badge-error", high: "badge-error", medium: "badge-warning", low: "badge-muted" };
 const CONF = { alta: "badge-success", média: "badge-warning", baixa: "badge-muted" };
-const PCT_METRICS = new Set(["roi", "media_roi_pct", "ad_spend_change"]);
 let tab = location.hash.replace("#", "") in TABS ? location.hash.replace("#", "") : "problems";
 let seq = 0;
 let counts = { problem: 0, risk: 0, opportunity: 0 };

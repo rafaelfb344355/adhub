@@ -1053,13 +1053,16 @@ def _title_currency(mapping: dict) -> str | None:
     return codes[0] if codes else None
 
 
-def _cell_currency(src) -> str | None:
-    """Moeda escrita em todos os valores de investimento, como "US$ 1.234,56". "$" sozinho não diz qual é o dólar ou peso."""
+def _cell_currency(src) -> tuple[str | None, list[str]]:
+    """Moeda escrita em todos os valores de investimento, como "US$ 1.234,56", e as que aparecem em algum deles. "$" sozinho não
+    diz qual é o dólar ou peso, e zero sem símbolo não contradiz os demais."""
     if "ad_spend" not in src.columns:
-        return None
+        return None, []
     cells = src["ad_spend"][~src["ad_spend"].map(_is_missing)].astype(str)
     codes = cells.str.extract(_CELL_CURRENCY)[0].str.lower().map(CURRENCY_ALIASES)
-    return codes.iloc[0] if len(codes) and codes.notna().all() and codes.nunique() == 1 else None
+    found = sorted(codes.dropna().unique())
+    every = codes[codes.notna() | cells.str.contains("[1-9]")].notna().all()
+    return found[0] if len(found) == 1 and every else None, found
 
 
 def _resolve_currency(src, valid, report, override, default, in_title):
@@ -1071,11 +1074,18 @@ def _resolve_currency(src, valid, report, override, default, in_title):
             report.warnings.append("A moeda escolhida no envio substituiu a coluna de moeda do arquivo.")
         elif in_title and in_title != code:
             report.warnings.append(f"O título das colunas diz {in_title}, mas vale a moeda escolhida no envio: {code}.")
+        elif not in_title and set(_cell_currency(src)[1]) - {code}:
+            report.warnings.append(f"Os valores do arquivo estão em {' e '.join(_cell_currency(src)[1])}, mas vale a moeda escolhida no envio: {code}.")
         return code, False
-    in_title = in_title or _cell_currency(src)
+    in_cells, found = (None, []) if in_title else _cell_currency(src)
+    in_title = in_title or in_cells
     if "currency" not in src.columns:
         if in_title:
             return in_title, False
+        if found:
+            report.warnings.append(f"Os valores de investimento misturam moedas ({' e '.join(found)}) e foram somados como se fossem uma só. "
+                                   "Inclua uma coluna de moeda no arquivo." if len(found) > 1 else
+                                   f"Só parte dos valores de investimento traz a moeda ({found[0]}). Confira a moeda no envio.")
         report.warnings.append(f"O arquivo não informa a moeda. Valores tratados como {default} (provisório).")
         return default, True
     codes = src["currency"].map(normalize_currency)

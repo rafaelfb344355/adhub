@@ -210,6 +210,13 @@ def demo_ctx(client, app):
     ("Houve alguma anomalia?", ["são negativas", "Prospecção - Cozinha (Meta Ads)", "+481%"], ["Nenhuma anomalia"]),
     # N17
     ("Qual meu ACoS?", ["**19,3%**", "**Mercado Ads**: 12,6%", "**Shopee Ads**: 19,2%", "**Magalu Ads**: 14,5%"], []),
+    ("Por que as vendas caíram?", ["**dez/25**", "a receita caiu de R$ 635.093 para **R$ 476.719**"], []),
+    ("As vendas subiram em novembro?", ["Em **nov/25** a receita subiu de R$ 395.633 para **R$ 635.093**"], []),
+    ("Qual foi a receita em nov/24?", ["Não há dados de nov/24"], ["635.093"]),
+    ("Quanto vendi em novembro/25?", ["Em **nov/25** a receita foi de **R$ 635.093**"], []),
+    ("Vou ter lucro mês que vem?", ["Próximos 30 dias", "Sobra prevista depois de pagar os produtos e os anúncios: R$"], ["147.146"]),
+    ("Qual campanha não dá lucro?", ["A pior campanha", "YouTube - Institucional (Google Ads)**: perdeu R$ 7.725"], ["melhor campanha"]),
+    ("Quais campanhas não dão retorno?", ["A campanha com o menor ROAS", "YouTube - Institucional"], []),
     ("Qual a pior campanha?", ["YouTube - Institucional (Google Ads)**: perdeu R$ 7.725", "Vídeo - Organizadores (TikTok Ads)**: perdeu R$ 5.519"], []),
 ])
 def test_rules_mode_answers_demo_questions(demo_ctx, question, expected, forbidden):
@@ -225,6 +232,8 @@ def test_rules_mode_answers_demo_questions(demo_ctx, question, expected, forbidd
     ("Qual plataforma vendeu mais?", "**Google Ads** tem a maior receita: **R$ 1.836.433**", ["receita R$ 1.511.630"]),
     ("Qual plataforma gastou mais?", "**Google Ads** tem o maior investimento: **R$ 316.995**", []),
     ("Qual plataforma vendeu menos?", "**TikTok Ads** tem a menor receita", []),
+    ("Qual plataforma não dá lucro?", "**TikTok Ads** tem a menor sobra", []),
+    ("Qual plataforma não dá retorno?", "**TikTok Ads** tem o pior retorno: ROAS de 1,78x", []),
     ("Qual plataforma tem o melhor CPA?", "**Shopee Ads** tem o menor CPA: **R$ 14,00**", []),
     ("Qual campanha gastou mais?", "A campanha com o maior investimento de 01/01 a 31/12/2025 é **Prospecção - Cozinha (Meta Ads)**", []),
     ("Qual a melhor plataforma para investir?", "**Mercado Ads** tem o melhor retorno: ROAS de 7,96x", []),
@@ -249,10 +258,38 @@ def test_rules_mode_answers_what_was_asked(demo_ctx, question, start, expected):
 
 
 @pytest.mark.parametrize("question", ["Quanto gastei ontem?", "Quanto vendi na semana passada?", "Quanto gastei nos últimos 7 dias?",
-                                      "Quanto faturei em 2024?", "Como foi a Meta em 10/11?", "Por que o ROAS caiu essa semana?"])
+                                      "Quanto faturei em 2024?", "Como foi a Meta em 10/11?", "Por que o ROAS caiu essa semana?",
+                                      "Como foi a Black Friday?", "Quanto vendi no Natal?", "Quanto vendi de janeiro a março?"])
 def test_rules_mode_does_not_answer_another_period(demo_ctx, question):
     text, state = fallback.respond(demo_ctx, question)
     assert state == "not_understood" and text.startswith(fallback.UNKNOWN_PERIOD) and "R$" not in text
+
+
+def test_rules_mode_does_not_answer_about_products_with_the_total(demo_ctx):
+    assert fallback.respond(demo_ctx, "Qual produto vende mais?")[1] == "not_understood"
+
+
+def test_black_friday_in_a_campaign_name_is_the_campaign(demo_ctx):
+    camp = {**demo_ctx["campanhas"][0], "campanha": "Black Friday (Meta Ads)", "plataforma": "Meta Ads"}
+    text, state = fallback.respond({**demo_ctx, "campanhas": [camp, *demo_ctx["campanhas"][1:]]}, "Como foi a campanha Black Friday?")
+    assert state == "rules" and text.startswith("**Black Friday (Meta Ads)**")
+
+
+def test_shared_reads_do_not_survive_an_import(client, app):
+    """O contexto do agente lê o recorte uma vez só; se alguém importa no meio, o resultado gravado tem de ser dos dados novos."""
+    from services.dashboard_service import load_context, shared_reads
+    from services.filters import FilterSpec
+    from tests.conftest import login, personal_ws
+    from tests.test_imports_api import upload
+    login(client)
+    head = "data,plataforma,campanha,investimento,receita\n"
+    upload(client, (head + "2026-01-01,Google,A,10,20\n").encode(), "a.csv")
+    with app.app_context(), shared_reads():
+        ws = personal_ws("ana@orga.com")
+        first = load_context(ws, FilterSpec())["frame"]
+        assert load_context(ws, FilterSpec())["frame"] is not first
+        upload(client, (head + "2026-01-02,Google,A,10,20\n").encode(), "b.csv")
+        assert len(load_context(ws, FilterSpec())["frame"]) == 2
 
 
 def test_anomalies_of_a_week_say_the_list_is_wider(demo_ctx):

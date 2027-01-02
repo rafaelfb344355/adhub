@@ -528,9 +528,20 @@ def test_sheet_that_was_read_is_reported():
 
 @pytest.mark.parametrize("cells,currency,assumed", [
     (("US$ 10,00", "US$ 1.234,56"), "USD", False), (("R$ 10,00", "R$ 20,00"), "BRL", False), (("€ 10,00", "€ 20,00"), "EUR", False),
-    (("$ 10,00", "$ 20,00"), "BRL", True), (("AR$ 10,00", "AR$ 20,00"), "BRL", True), (("US$ 10,00", "R$ 20,00"), "BRL", True)])
+    (("$ 10,00", "$ 20,00"), "BRL", True), (("AR$ 10,00", "AR$ 20,00"), "BRL", True), (("US$ 10,00", "R$ 20,00"), "BRL", True),
+    (("US$ 10,00", "0"), "USD", False), (("US$ 10,00", "20,00"), "BRL", True)])
 def test_currency_symbol_next_to_every_value(cells, currency, assumed):
     """B-16: "Detectar no arquivo" ignorava o US$ escrito em todas as células e lia como real."""
     raw = "data;plataforma;campanha;investimento;receita\n" + "".join(f"2026-01-0{i};Google;A;{v};{v}\n" for i, v in enumerate(cells, 1))
     _, report = process_file(raw.encode(), "a.csv")
     assert (report.currency, report.currency_assumed) == (currency, assumed)
+
+
+@pytest.mark.parametrize("cells,choice,warning", [
+    (("US$ 10,00", "20,00"), None, "Só parte dos valores de investimento traz a moeda (USD)"),
+    (("US$ 10,00", "R$ 20,00"), None, "misturam moedas (BRL e USD)"),
+    (("US$ 10,00", "US$ 20,00"), "BRL", "Os valores do arquivo estão em USD, mas vale a moeda escolhida no envio: BRL")])
+def test_currency_symbol_that_does_not_settle_the_currency_is_reported(cells, choice, warning):
+    raw = "data;plataforma;campanha;investimento;receita\n" + "".join(f"2026-01-0{i};Google;A;{v};30\n" for i, v in enumerate(cells, 1))
+    _, report = process_file(raw.encode(), "a.csv", currency_override=choice)
+    assert report.currency == "BRL" and sum(warning in w for w in report.warnings) == 1

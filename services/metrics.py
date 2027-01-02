@@ -25,10 +25,16 @@ RATIOS = {  # nome: (numerador, denominador, escala)
 # Com menos receita coberta que isto (%), a sobra falaria só de uma parte: um produto que perde, o único com custo
 # informado, faria a campanha inteira parecer no prejuízo. Vale para os alertas, o agente, a previsão e a tela.
 MIN_COST_COVERAGE = 80.0
+
 MONTHS_PT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 
 
 SYMBOLS = {"USD": "US$", "BRL": "R$", "EUR": "€", "GBP": "£"}
+
+
+def share_text(pct: float) -> str:
+    """Parte da receita com custo, sem casas. 79,6% não pode aparecer como os 80% que faltaram."""
+    return f"{min(round(pct), MIN_COST_COVERAGE - 1) if pct < MIN_COST_COVERAGE else round(pct):.0f}%"
 
 
 def symbol(code: str | None) -> str:

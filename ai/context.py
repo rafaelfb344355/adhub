@@ -215,7 +215,7 @@ def _daily_forecast(fc: dict) -> dict:
     return {"horizonte_dias": fc["horizon"], "a_partir_de": fc.get("last_date"), "gerada_em": fc.get("generated_at"),
             "metricas": alvos,
             "derivados": {k: d.get(k) for k in ("roas", "media_result", "media_roi_pct", "cpa", "cac", "avg_ticket",
-                                                "gross_profit", "net_result") if d.get(k) is not None},
+                                                "gross_profit", "after_media", "net_result") if d.get(k) is not None},
             "nota_lucro": d.get("profit_note"),
             "aviso": "Projeção estatística: risco, não prejuízo confirmado. Outros horizontes (7 a 90 dias) estão na página Previsões."}
 

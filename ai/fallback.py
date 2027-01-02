@@ -102,12 +102,13 @@ def _metric(q: str):
 
 
 DEGREE = r"mais|menos|maior(?:es)?|menor(?:es)?"
+NO_RETURN = r"\bnao (?:\w+ ){0,3}(?:lucr|retorno|resultado|vend|convert|compens|se pag)"          # "não dá lucro", "não está vendendo"
 
 
 def _descending(q: str, higher: bool) -> bool:
     """Ordem pedida: "vendeu mais" do maior para o menor; "melhor CPA", do menor para o maior."""
     less = re.search(r"\bmeno(s|r|res)\b", q)
-    if re.search(r"prejuizo|\bperd", q):
+    if re.search(rf"prejuizo|\bperd|{NO_RETURN}", q):
         return bool(less)
     if re.search(rf"\b({DEGREE})\b", q):
         return not less
@@ -121,12 +122,17 @@ def _superlative(name: str, desc: bool) -> str:
 # ---- período citado que as regras não sabem recortar
 
 OTHER_PERIOD = (r"\b(ontem|anteontem|semanas?|quinzena|bimestres?|trimestres?|semestres?)\b|\bdia \d{1,2}\b|\b\d{1,2}/\d{1,4}\b"
+                rf"|\b(?:{'|'.join(MONTHS)})(?: de)?(?: 20\d\d)? (?:a|ate) (?:{'|'.join(MONTHS)})\b"                # "de janeiro a março"
                 r"|\bultimos (?!30\b|trinta\b)\w+ (dias|meses)\b|\b(?!30\b)\d+ dias\b|\bquant[oa]s?\b.*\bhoje\b|\bhoje\b.*\bquant[oa]s?\b")
 
 
+# Só quando não é o nome de uma campanha.
+EVENT = r"\bblack ?friday\b|\bcyber ?monday\b|\bnatal\b|\bcarnaval\b|\bpascoa\b|\bano novo\b|\bdia d[aoe]s? [a-z]{3,}"
+
+
 def _other_period(q: str, ctx) -> bool:
-    """Dia, semana, trimestre ou um ano que não é o do recorte: responder com o total do período seria responder outra coisa."""
-    if re.search(OTHER_PERIOD, q):
+    """Dia, semana, trimestre, data comemorativa ou um ano que não é o do recorte: responder com o total do período seria responder outra coisa."""
+    if re.search(OTHER_PERIOD, q) or re.search(EVENT, q) and not _campaign(q, ctx, set()):
         return True
     period, years = ctx["escopo"].get("periodo") or {}, set(re.findall(r"\b20\d\d\b", q))
     if _months(q) or not period.get("start"):
@@ -203,16 +209,16 @@ def _about(ent: dict | None, scope: str | None) -> bool:
 # ---- meses
 
 _ABBR = "jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov"
-_MONTH = re.compile(rf"\b({'|'.join(m for m in MONTHS if len(m) > 3)})\b(?:\s*(?:de\s+|/)?(20\d\d))?"
-                    rf"|\b({_ABBR}|dez)/(\d{{2}}(?:\d{{2}})?)\b|\b(?:em|de|para|vs|contra)\s+({_ABBR})\b")
+_MONTH = re.compile(rf"\b(?:({'|'.join(m for m in MONTHS if len(m) > 3)})|({_ABBR}|dez)(?=/\d)|(?:em|de|para|vs|contra)\s+({_ABBR}))\b"
+                    r"(?:\s*(?:de\s+|/)?(20\d\d)\b|\s*(?:de\s+|/)(\d\d)\b)?")            # "novembro de 2025", "nov/25", "em nov 2025"
 
 
 def _months(q: str) -> list[tuple[int | None, int | None]]:
     """Meses citados: [(mês, ano ou None)]. (None, None) é o último mês dos dados."""
     out = []
     for m in _MONTH.finditer(q):
-        year = m.group(2) or m.group(4)
-        item = (MONTHS[m.group(1) or m.group(3) or m.group(5)], int(year) % 100 if year else None)
+        year = m.group(4) or m.group(5)
+        item = (MONTHS[m.group(1) or m.group(2) or m.group(3)], int(year) % 100 if year else None)
         if item not in out:
             out.append(item)
     if not out and re.search(r"\bmes (passado|anterior)\b|\bultimo mes\b|\b(este|esse|neste|nesse) mes\b", q):
@@ -261,7 +267,9 @@ WHY = r"por ?que|motivo|causa|explica|explique|o que (houve|aconteceu)"
 EACH_MONTH = r"\b(por|cada) mes\b|\bmes a mes\b"
 WHICH_MONTH = (r"\b(que|qual|quais) (foi o |foram os |o |os )?mes(es)?\b|\b(melhor|pior)(es)? mes(es)?\b"
                rf"|\bmes(es)? (com|de) (o |a )?({DEGREE}|melhor|pior)\b|{EACH_MONTH}")
-COMPARE = r"em relacao|compara|\bvs\b|contra|diferenca|subiu|caiu|queda|aumentou|diminuiu"
+FELL = r"cai(u|ram)|queda|diminui(u|ram)|baix(ou|aram)"
+ROSE = r"subi(u|ram)|aument(ou|aram)|cresce(u|ram)"
+COMPARE = rf"em relacao|compara|\bvs\b|contra|diferenca|{FELL}|{ROSE}"
 
 
 def month_answer(ctx, q, f: Fmt, ent: dict | None = None) -> str:
@@ -283,7 +291,7 @@ def month_answer(ctx, q, f: Fmt, ent: dict | None = None) -> str:
         steps = [(value(b) - value(a), i + 1) for i, (a, b) in enumerate(zip(rows, rows[1:])) if None not in (value(a), value(b))]
         if not steps:
             return "Não há meses suficientes no recorte para comparar."
-        up = re.search(r"subiu|aument|cresc|melhor", q)
+        up = re.search(rf"{ROSE}|aument|cresc|melhor", q)
         picked = [(max if up else min)(steps)[1]]
         intro = f"O mês com a maior {'alta' if up else 'queda'} {'da' if name[0] == 'a' else 'do'} {name[2:]} no recorte foi **{rows[picked[0]]['rotulo']}**. "
     if len(picked) > 1:
@@ -301,8 +309,7 @@ def month_answer(ctx, q, f: Fmt, ent: dict | None = None) -> str:
     else:
         rose = value(cur) > value(prev)
         if why or compare:
-            fix = "não caiu: " if rose and re.search(r"caiu|queda|diminuiu|baixou", q) else \
-                "não subiu: " if not rose and re.search(r"subiu|aumentou|cresceu", q) else ""
+            fix = "não caiu: " if rose and re.search(FELL, q) else "não subiu: " if not rose and re.search(ROSE, q) else ""
             text = f"Em **{cur['rotulo']}** {name}{who} {fix}{'subiu' if rose else 'caiu'} de {a} para **{b}** em relação a {prev['rotulo']}."
         else:
             text = f"Em **{cur['rotulo']}** {name}{who} foi de **{b}**, {'acima' if rose else 'abaixo'} de {prev['rotulo']} ({a})."
@@ -386,7 +393,7 @@ def _who_moved(ctx, ent, before: str, now: str, key: str, f: Fmt) -> list[str]:
 # ---- ficha de uma plataforma ou campanha
 
 def _share(f: Fmt, share: float) -> str:
-    return f.pct(share, 0 if share >= 1 else 1)
+    return metrics.share_text(share) if share >= 1 else f.pct(share, 1)
 
 
 def _margin_text(f: Fmt, v: dict) -> str:
@@ -449,7 +456,8 @@ def _ranking(rows: list[dict], dim: str, q: str, f: Fmt, month: str | None = Non
                f"Não tenho {metric[3]} de cada {DIM_LABEL[dim]}{' por mês' if month else ''}")
         metric, notice = _metric("roas"), f"{why}. A comparação é pelo ROAS:\n\n"
     _, key, _, name, kind, higher = metric
-    desc = bool(notice) or _descending(q, higher)           # trocou de métrica: do melhor ROAS para o pior
+    # Trocou de métrica: do melhor ROAS para o pior, a não ser que a pergunta seja por quem não dá lucro.
+    desc = not re.search(rf"prejuizo|\bperd|{NO_RETURN}", q) if notice else _descending(q, higher)
     known = sorted([r for r in rows if r.get(key) is not None], key=lambda r: r[key], reverse=desc)
     if not known:
         return ["Não há dados de receita e investimento para comparar neste recorte."]
@@ -806,6 +814,8 @@ def daily_forecast(ctx, q, f: Fmt) -> str:
     d = fc.get("derivados") or {}
     if d.get("roas") is not None:
         lines.append(f"- ROAS previsto {f.roas(d['roas'])}" + (f", CPA {f.money(d['cpa'], 2)}" if d.get("cpa") else "") + ".")
+    if d.get("after_media") is not None:
+        lines.append(f"- Sobra prevista depois de pagar os produtos e os anúncios: {f.money(d['after_media'])}.")
     if fc.get("nota_lucro"):
         lines += ["", fc["nota_lucro"]]
     lines += ["", "É uma projeção estatística (risco, não resultado confirmado)." + _page(" Outros horizontes estão na página Previsões.")]
@@ -857,21 +867,23 @@ def summary(ctx, q, f: Fmt) -> str:
 
 # Respondem pela conta inteira, mesmo que a pergunta cite uma plataforma ou um mês.
 ACCOUNT = [
-    (r"proxim[oa]s? (7|15|30|trinta) dias|faturar\b|vou vender|previsao (diaria|de 30)", daily_forecast),
-    (r"previs|proxim[oa]s? (3|tres|meses)|projec|futuro", forecast),
+    (r"proxim[oa]s? (7|15|30|trinta) dias|vou (ter|dar) (lucro|prejuizo)|lucr.*\b(mes que vem|proximo mes)\b|faturar\b|vou vender|previsao (diaria|de 30)", daily_forecast),
+    (r"previs|proxim[oa]s? (3|tres|mes|meses)\b|\bmes que vem\b|projec|futuro", forecast),
     (r"alertas? (abert|ativ)|quais alertas|oportunidades? (abert|ativ|detect)|riscos?\b", open_alerts),
     (r"anomal|alerta|fora do normal|estranh", anomalies),
     (r"perdendo forca|desgast|cansad|fadiga|satura", worn_out),
     (r"(redistribui|dividir|realoca|mover|plano).*(verba|orcamento)|(verba|orcamento).*(redistribui|dividir|realoca)", budget),
 ]
 INTENTS = [
-    (r"(pior|melhor)(es)?\b.*campanha|campanhas?\b.*(pior|melhor|lucr|prejuizo|perd\w+ dinheiro)", extremes),
+    (r"(pior|melhor)(es)?\b.*campanha|campanhas?\b.*(pior|melhor|lucr|prejuizo|perd\w+ dinheiro)|"
+     rf"campanhas?\b.*{NO_RETURN}", extremes),
     (r"sem (gerar )?retorno|desperdi|consumindo|pausar|parar|cortar|piores", pause),
     (r"escalar|investir mais|mais verba|onde (devo )?investir|aumentar (a )?verba", invest_more),
     (r"(qua(l|is)|melhor|pior).*(plataforma|cana(l|is)\b)|plataforma.*(melhor|pior|retorno)", best_platform),
     (rf"(?=.*({'|'.join(m[0] for m in METRICS)})).*(\bcampanhas?\b.*\b({DEGREE})\b|\b({DEGREE})\b.*\bcampanhas?\b)", extremes),
     (r"pais\b|paises|potencial de crescimento|\bmercados?\b", countries),
-    (rf"({WHY}).*(roas|retorno|receita|cpa|acos|ctr|caiu|subiu|queda)|(caiu|queda|subiu).*(roas|receita)", month_answer),
+    (rf"({WHY}).*(roas|retorno|receita|cpa|acos|ctr|{FELL}|{ROSE})|({FELL}|{ROSE}).*(roas|receita)"
+     rf"|\b(roas|receita|faturamento|vendas)\b.*\b({FELL}|{ROSE})", month_answer),
     (r"lucr|margem|rentabil|prejuizo|\bcac\b|ticket medio|\broi\b|resultado sobre|equilibrio|sobr(a|ou)\b", profit),
     (r"resumo|visao geral|como (estamos|estou|vamos|vai|vao|anda|andam)\b|desempenho|indicador|\bkpis?\b", summary),
     ("|".join(m[0] for m in METRICS), metric_now),
@@ -889,6 +901,8 @@ def _reply(ctx, q: str, f: Fmt) -> str | None:
     """Texto da resposta, ou None quando a pergunta não foi reconhecida."""
     if re.search(GOAL, q):
         return goals(ctx, q, f)
+    if re.search(r"\b(qual|quais|que) ((e|sao|foi|foram|o|os|meus?) )*produtos?\b", q):       # os dados chegam aqui por campanha
+        return None
     ents, months = _entities(q, ctx), _months(q)
     fn = _match(ACCOUNT, q)
     if _other_period(q, ctx):
