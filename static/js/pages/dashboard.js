@@ -2,7 +2,7 @@ import { api } from "../api.js";
 import { chartCard, dataTable, FORECAST_BAND, forecastChart, METRIC_COLORS, OTHER, platformColor } from "../charts.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
-import { date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas } from "../format.js";
+import { date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas, verdict } from "../format.js";
 import { alertBox, demoBanner, emptyState, icon, noResults, skeleton, toast } from "../ui.js";
 
 const root = document.getElementById("page");
@@ -67,11 +67,12 @@ function kpiCard(key, value, cur, cmp) {
   if (change != null) {
     const flat = Math.abs(change) < 0.05;
     const up = change > 0;
-    const tone = flat || def.higherIsBetter == null ? "neutral" : (up === def.higherIsBetter ? "good" : "bad");
+    const word = verdict(change, def.higherIsBetter);
+    const tone = { melhorou: "good", piorou: "bad" }[word] || "neutral";
     delta = el("div", { class: "kpi-delta-row" },
       el("span", { class: `delta delta-${tone}` }, icon(flat ? "minus" : up ? "trending-up" : "trending-down"),
         `${up ? "+" : ""}${num(change, 1)}%`),
-      el("span", { class: "delta-note", text: ` ${cmp.label}` }));
+      el("span", { class: "delta-note", text: [word, cmp.label].filter(Boolean).join(" · ") }));
   }
   const ic = el("span", { class: "kpi-icon" }, icon(KPI_ICONS[key], "icon-sm"));
   ic.style.color = METRIC_COLORS[key];

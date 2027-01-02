@@ -97,8 +97,14 @@ function updateScope() {
   clear(scopeLine).append(icon("sliders-horizontal", "icon-sm"), el("span", { text: `Considerando: ${filtersText(activeFilters())}` }));
 }
 
+// No celular o painel cobre a tela toda: a página atrás dele sai da ordem do Tab.
+const fullScreen = window.matchMedia("(max-width: 760px)");
+const lockPage = () => { document.getElementById("shell").inert = fullScreen.matches && !panel.hidden; };
+fullScreen.addEventListener("change", lockPage);
+
 function setOpen(open) {
   panel.hidden = !open;
+  lockPage();
   fab.hidden = open;
   fab.setAttribute("aria-expanded", String(open));
   document.body.classList.toggle("agent-open", open);

@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { date as fmtDate, dateTime, money, num } from "../format.js";
-import { alertBox, confirmDialog, icon, toast } from "../ui.js";
+import { alertBox, announce, confirmDialog, icon, toast } from "../ui.js";
 
 const root = document.getElementById("page");
 const canImport = document.body.dataset.canImport === "true";
@@ -17,25 +17,26 @@ const label = (k) => FIELD_LABELS[k] || k;
 const size = (b) => (b == null ? "—" : b < 1024 ? `${b} B` : b < 1048576 ? `${num(b / 1024, 1)} KB` : `${num(b / 1048576, 1)} MB`);
 const chip = (s) => { const [cls, ic, txt] = STATUS[s] || ["badge-muted", "info", s]; return el("span", { class: `badge ${cls}` }, icon(ic), txt); };
 
-const reportHost = el("div", { id: "report", "aria-live": "polite" });
+const reportHost = el("div", { id: "report" });
+// O leitor de tela ouve só o título do que apareceu, não o relatório inteiro.
+new MutationObserver(() => announce(reportHost.querySelector("h2, strong")?.textContent || "")).observe(reportHost, { childList: true });
 const historyHost = el("div");
 
 // --------------------------------------------------------------------------- //
 // Envio
 // --------------------------------------------------------------------------- //
 function uploader() {
-  const input = el("input", { type: "file", accept: ACCEPT, id: "file-input", class: "visually-hidden" });
+  const input = el("input", { type: "file", accept: ACCEPT, id: "file-input", class: "visually-hidden", tabindex: "-1", "aria-hidden": "true" });
   const currency = el("select", { id: "currency" }, el("option", { value: "" }, "Detectar no arquivo"),
     ["BRL", "USD", "EUR", "GBP", "ARS", "CLP", "COP", "MXN", "CAD", "AUD", "INR", "AED"].map((c) => el("option", { value: c }, c)));
-  const pick = el("button", { class: "btn btn-primary", type: "button", onclick: (e) => { e.preventDefault(); input.click(); } }, icon("file-spreadsheet", "icon-sm"), "Selecionar arquivo");
-  const zone = el("div", { class: "dropzone", role: "button", tabindex: "0", "aria-label": "Área para soltar o arquivo ou selecionar do computador",
-    onclick: (e) => { if (e.target === zone || !pick.contains(e.target)) input.click(); } },
+  const pick = el("button", { class: "btn btn-primary", type: "button" }, icon("file-spreadsheet", "icon-sm"), "Selecionar arquivo");
+  // O clique vale na área toda; no teclado, a parada é só o botão.
+  const zone = el("div", { class: "dropzone", onclick: () => input.click() },
     el("div", { class: "drop-icon" }, icon("cloud-upload", "icon-lg")),
     el("p", { class: "drop-title", text: "Arraste o arquivo de campanhas para cá" }),
     el("p", { class: "drop-hint", text: `CSV, TSV, TXT, XLSX ou JSON · até ${MAX_MB} MB · colunas em português ou inglês` }), pick);
   const send = (file) => upload(file, { currency: currency.value }, zone);
   input.addEventListener("change", () => { if (input.files[0]) send(input.files[0]); input.value = ""; });
-  zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
   ["dragenter", "dragover"].forEach((t) => zone.addEventListener(t, (e) => { e.preventDefault(); zone.classList.add("is-over"); }));
   ["dragleave", "drop"].forEach((t) => zone.addEventListener(t, (e) => { e.preventDefault(); zone.classList.remove("is-over"); }));
   zone.addEventListener("drop", (e) => {

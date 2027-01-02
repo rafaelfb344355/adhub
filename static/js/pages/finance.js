@@ -2,7 +2,7 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
-import { date as fmtDate, money, moneyCompact, num, pct, roas } from "../format.js";
+import { date as fmtDate, money, moneyCompact, num, pct, roas, verdict } from "../format.js";
 import { alertBox, demoBanner, skeleton } from "../ui.js";
 
 const root = document.getElementById("page");
@@ -34,10 +34,11 @@ function kpis(s) {
   return el("div", { class: "mini-grid fin-grid" }, CARDS.map(([k, label, fmt, goodUp, hint]) => {
     const v = s.current[k];
     const ch = s.comparison?.change_pct?.[k];
-    const tone = ch == null || goodUp == null ? "" : (ch >= 0) === goodUp ? "is-up" : "is-down";
+    const word = verdict(ch, goodUp);
+    const tone = { melhorou: "is-up", piorou: "is-down" }[word] || "";
     return el("div", { class: "mini-kpi", title: hint || "" }, el("span", { text: label }),
       el("strong", { text: v == null ? "n/d" : fmt(v, cur) }),
-      el("small", { class: `kpi-delta ${tone}`, text: ch == null ? (v == null ? "sem dados para calcular" : "sem comparação") : `${ch >= 0 ? "+" : ""}${pct(ch, 1)} ${s.comparison.label || "vs. anterior"}` }));
+      el("small", { class: `kpi-delta ${tone}`, text: ch == null ? (v == null ? "sem dados para calcular" : "sem comparação") : [`${ch >= 0 ? "+" : ""}${pct(ch, 1)}`, word, s.comparison.label || "vs. anterior"].filter(Boolean).join(" · ") }));
   }));
 }
 

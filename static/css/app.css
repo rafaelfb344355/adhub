@@ -186,6 +186,9 @@ a { color: var(--lilac); }
 .icon-lg { width: 22px; height: 22px; }
 
 /* ----------------------------------------------------------------- Shell */
+.skip-link { position: fixed; left: 12px; top: -80px; z-index: 80; }
+.skip-link:focus { top: 12px; }
+#conteudo:focus { outline: none; }
 .shell { display: grid; grid-template-columns: var(--sidebar-w) 1fr; min-height: 100vh; transition: grid-template-columns .22s var(--ease); }
 .shell.is-collapsed { grid-template-columns: var(--sidebar-w-collapsed) 1fr; }
 
@@ -485,8 +488,8 @@ a { color: var(--lilac); }
 @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
 
 /* Modal */
-.modal-backdrop { position: fixed; inset: 0; background: var(--overlay); backdrop-filter: blur(3px); display: grid; place-items: center; padding: 16px; z-index: 70; animation: fade .15s; }
-.modal { width: 100%; max-width: 440px; background: var(--card-2); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: 22px; display: grid; gap: 12px; animation: pop .18s var(--ease); }
+.modal::backdrop { background: var(--overlay, rgba(5, 5, 10, .65)); backdrop-filter: blur(3px); animation: fade .15s; }
+.modal { width: calc(100% - 32px); max-width: 440px; margin: auto; color: var(--text); background: var(--card-2); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: 22px; display: grid; gap: 12px; animation: pop .18s var(--ease); }
 .modal p { color: var(--text-2); font-size: .9rem; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
 @keyframes fade { from { opacity: 0; } }

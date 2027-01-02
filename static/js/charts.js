@@ -311,6 +311,18 @@ export function dataTable(host, columns, rows) {
     el("tbody", {}, rows.map((r) => el("tr", {}, columns.map((c) => el("td", { class: c.numeric ? "num" : null, text: c.value(r) }))))))));
 }
 
+/** Botão que troca o gráfico pela tabela equivalente, e volta. */
+export function viewToggle(tableHost, ...chartNodes) {
+  const toggle = el("button", { class: "btn btn-ghost btn-sm view-toggle", type: "button", "aria-pressed": "false",
+    onclick: () => {
+      const showTable = tableHost.hidden;
+      tableHost.hidden = !showTable; chartNodes.forEach((n) => { n.hidden = showTable; });
+      toggle.replaceChildren(icon(showTable ? "chart-line" : "table-2", "icon-sm"), showTable ? "Gráfico" : "Tabela");
+      toggle.setAttribute("aria-pressed", String(showTable));
+    } }, icon("table-2", "icon-sm"), "Tabela");
+  return toggle;
+}
+
 /** Cartão com alternância Gráfico/Tabela. legend: [{label, color, shape: line|dash|band|rect|dot}] */
 export function chartCard({ title, subtitle, legend = [], size = "", extraClass = "", height, id }) {
   const chartHost = el("div", { class: `chart-host ${size}` });
@@ -321,13 +333,7 @@ export function chartCard({ title, subtitle, legend = [], size = "", extraClass 
     if (l.shape === "dash") key.style.borderColor = l.color; else key.style.backgroundColor = l.color;
     return el("li", {}, key, l.label);
   }));
-  const toggle = el("button", { class: "btn btn-ghost btn-sm view-toggle", type: "button", "aria-pressed": "false",
-    onclick: () => {
-      const showTable = tableHost.hidden;
-      tableHost.hidden = !showTable; chartHost.hidden = showTable; legendNode.hidden = showTable;
-      toggle.replaceChildren(icon(showTable ? "chart-line" : "table-2", "icon-sm"), showTable ? "Gráfico" : "Tabela");
-      toggle.setAttribute("aria-pressed", String(showTable));
-    } }, icon("table-2", "icon-sm"), "Tabela");
+  const toggle = viewToggle(tableHost, chartHost, legendNode);
   const card = el("section", { class: `card ${extraClass}`, id },
     el("header", { class: "card-head" },
       el("div", {}, el("h2", { text: title }), subtitle ? el("p", { class: "card-sub", text: subtitle }) : null), toggle),

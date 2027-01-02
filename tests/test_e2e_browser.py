@@ -140,3 +140,58 @@ def test_import_history_has_pages(page, server):
     page.click("text=Mais antigas")
     page.wait_for_selector("text=Página 2 de 2")
     assert page.locator("tr:has-text('h0.csv')").count() == 1 and page.errors == []
+
+
+def test_focus_stays_on_the_control_after_the_screen_redraws(page, server):
+    """V-24 e V-30: filtro, ordenação e aba recriam os controles; o foco fica e a mudança é anunciada."""
+    focused = playwright.expect
+    page.goto(server + "/dashboard")
+    page.wait_for_selector(".scope-line")
+    page.focus("#f-period")
+    for _ in range(2):                                   # a segunda seta só funciona se o foco ficou
+        page.keyboard.press("ArrowDown")
+        focused(page.locator("#f-period")).to_be_focused()
+    assert page.input_value("#f-period") == "90d"
+    focused(page.locator("#status-line")).to_contain_text("Dados atualizados", timeout=20000)
+    page.click("#f-more")
+    page.focus("#more-filters .btn-link")
+    page.keyboard.press("Enter")                         # "Limpar filtros" some: o foco vai para "Filtros"
+    focused(page.locator("#f-more")).to_be_focused()
+    page.goto(server + "/detalhamento")
+    page.focus("th button:has-text('Receita')")
+    page.keyboard.press("Enter")
+    focused(page.locator("th button:has-text('Receita')")).to_be_focused()
+    page.goto(server + "/alertas")
+    page.focus("[role=tab]:has-text('Histórico')")
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".method-note")
+    focused(page.locator("[role=tab]:has-text('Histórico')")).to_be_focused()
+
+
+def test_delete_confirmation_starts_on_cancel(page, server):
+    """V-26: um Enter a mais não pode apagar; o foco circula na janela e volta ao botão ao sair."""
+    page.goto(server + "/importacao")
+    trash = page.locator("[aria-label^='Excluir ']").first
+    trash.focus()
+    page.keyboard.press("Enter")
+    cancel, delete = page.locator("dialog button:has-text('Cancelar')"), page.locator("dialog button:has-text('Excluir')")
+    playwright.expect(cancel).to_be_focused()
+    page.keyboard.press("Tab")
+    playwright.expect(delete).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Enter")
+    playwright.expect(page.locator("dialog")).to_have_count(0)
+    playwright.expect(trash).to_be_focused()
+
+
+def test_skip_link_jumps_over_the_menu(page, server):
+    """V-31 e V-32: a primeira parada leva ao conteúdo, e a área de envio tem uma parada só."""
+    page.goto(server + "/importacao")
+    page.wait_for_selector(".dropzone")
+    page.keyboard.press("Tab")
+    playwright.expect(page.locator(".skip-link")).to_be_focused()
+    page.keyboard.press("Enter")
+    playwright.expect(page.locator("#conteudo")).to_be_focused()
+    page.focus(".dropzone button")
+    page.keyboard.press("Tab")
+    playwright.expect(page.locator("#currency")).to_be_focused()

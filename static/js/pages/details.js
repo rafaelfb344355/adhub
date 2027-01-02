@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { CATEGORICAL, barChart, chartCard, clusterColors, dataTable, entityColor, lineChart, METRIC_COLORS, scatterChart } from "../charts.js";
+import { CATEGORICAL, barChart, chartCard, clusterColors, dataTable, entityColor, lineChart, METRIC_COLORS, scatterChart, viewToggle } from "../charts.js";
 import { downloadCsv } from "../csv.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters, pageParam, setPageParams } from "../filters.js";
@@ -105,7 +105,8 @@ function trendChart(data) {
 
 function evolution(monthly, cur) {
   const specs = [["roas", "ROAS", roas, roas], ["cpa", `CPA (${cur})`, (v) => money(v, cur), (v) => money(v, cur, 2)], ["ctr", "CTR", (v) => pct(v, 1), (v) => pct(v)]];
-  const wrap = el("div", { class: "multiples" });
+  const { card, chartHost: wrap, tableHost } = chartCard({ title: "Evolução dos indicadores", subtitle: "Um gráfico por métrica, cada um na sua escala", extraClass: "span-all" });
+  wrap.className = "multiples";
   for (const [k, title, yf, tf] of specs) {
     const host = el("div", { class: "chart-host chart-small" });
     const key = el("span", { class: "key-line" }); key.style.backgroundColor = METRIC_COLORS[k];
@@ -113,9 +114,9 @@ function evolution(monthly, cur) {
     queueMicrotask(() => lineChart(host, { labels: monthly.map((m) => m.label), ariaLabel: `${title} por mês`,
       series: [{ label: title, color: METRIC_COLORS[k], values: monthly.map((m) => m[k]) }], yFormat: yf, tooltipFormat: tf }));
   }
-  return el("section", { class: "card span-all" },
-    el("header", { class: "card-head" }, el("div", {}, el("h2", { text: "Evolução dos indicadores" }),
-      el("p", { class: "card-sub", text: "Um gráfico por métrica, cada um na sua escala" }))), wrap);
+  dataTable(tableHost, [{ label: "Mês", value: (m) => m.label },
+    ...specs.map(([k, title, , tf]) => ({ label: title, numeric: true, value: (m) => tf(m[k]) }))], monthly);
+  return card;
 }
 
 function ranking(rk, cur) {
@@ -137,6 +138,8 @@ function detailTable(data) {
   const cur = data.meta.currency;
   const cols = metricColumns(cur);
   const body = el("div");
+  // Seta além da cor: quem não distingue verde de vermelho também lê.
+  const side = (r) => (r.roas == null ? { tone: "", mark: "" } : r.roas >= data.totals.roas ? { tone: "text-success", mark: "▲ " } : { tone: "text-error", mark: "▼ " });
   const sorted = () => {
     const q = state.query.trim().toLowerCase();
     const rows = q ? data.rows.filter((r) => segLabel(r, dims).toLowerCase().includes(q)) : data.rows;
@@ -158,7 +161,7 @@ function detailTable(data) {
       el("thead", {}, el("tr", {}, dims.map((d) => header(d.key, d.label, false)), cols.map((c) => header(c.key, c.label, true)))),
       el("tbody", {}, rows.slice(0, state.shown).map((r) => el("tr", {},
         dims.map((d) => el("td", { class: "seg-cell strong", text: r[d.key] })),
-        cols.map((c) => el("td", { class: `num ${c.key === "roas" ? (r.roas >= data.totals.roas ? "text-success" : "text-error") : ""}`, text: c.fmt(r) }))))),
+        cols.map((c) => el("td", { class: `num ${c.key === "roas" ? side(r).tone : ""}`, text: `${c.key === "roas" ? side(r).mark : ""}${c.fmt(r)}` }))))),
       el("tfoot", {}, el("tr", {}, el("th", { colspan: String(dims.length), text: "Total do recorte" }),
         cols.map((c) => el("td", { class: "num", text: c.key === "spend_share" ? "100%" : c.fmt(data.totals) })))))));
     if (!rows.length) body.append(el("p", { class: "card-pad muted", text: "Nenhum segmento encontrado para essa busca." }));
@@ -174,7 +177,7 @@ function detailTable(data) {
     sorted()) }, icon("download", "icon-sm"), "Exportar CSV");
   return el("section", { class: "card span-all" },
     el("header", { class: "card-head" }, el("div", {}, el("h2", { text: "Métricas detalhadas" }),
-      el("p", { class: "card-sub", text: `${num(data.row_count)} ${data.row_count === 1 ? "segmento" : "segmentos"}${data.truncated ? " (mostrando os 2.000 maiores)" : ""}. Clique no título de uma coluna para ordenar; ROAS verde está acima do recorte. ACoS = investimento ÷ receita (usado em marketplaces); n/d = métrica não informada pela plataforma.` })),
+      el("p", { class: "card-sub", text: `${num(data.row_count)} ${data.row_count === 1 ? "segmento" : "segmentos"}${data.truncated ? " (mostrando os 2.000 maiores)" : ""}. Clique no título de uma coluna para ordenar; ROAS com ▲ está acima do recorte e com ▼, abaixo. ACoS = investimento ÷ receita (usado em marketplaces); n/d = métrica não informada pela plataforma.` })),
       el("div", { class: "table-tools" }, search, exportBtn)), body);
 }
 
@@ -224,7 +227,8 @@ function renderClusters(body, r) {
   const entitySel = el("select", { id: "entity", onchange: (e) => { state.entity = e.target.value; state.highlight = null; renderSeg(); } },
     [["campaign", "Campanhas"], ["country_industry", "País × setor"], ["platform_type", "Plataforma × tipo"]].map(([k, v]) =>
       el("option", { value: k, selected: k === state.entity }, v)));
-  body.append(el("div", { class: "toolbar card-pad" }, el("div", { class: "field" }, el("label", { for: "entity", text: "Agrupar" }), entitySel)));
+  const tools = el("div", { class: "toolbar card-pad" }, el("div", { class: "field" }, el("label", { for: "entity", text: "Agrupar" }), entitySel));
+  body.append(tools);
   if (r.status !== "ok") { body.append(el("p", { class: "card-pad muted", text: r.message || "Sem dados suficientes." })); return; }
 
   const colors = clusterColors(r.groups.length);
@@ -237,9 +241,15 @@ function renderClusters(body, r) {
       el("div", {}, el("h3", { text: g.name }), el("p", { text: g.summary }),
         el("p", { class: "ex", text: `Ex.: ${g.examples.slice(0, 2).join("; ")}` })));
   }));
-  body.append(el("div", { class: "seg-layout" }, el("div", {},
+  const tableHost = el("div", { class: "table-host", hidden: true });
+  const layout = el("div", { class: "seg-layout" }, el("div", {},
     el("ul", { class: "legend" }, r.groups.map((g) => { const k = el("span", { class: "key-dot" }); k.style.backgroundColor = colors[g.id - 1]; return el("li", {}, k, names[g.id]); })),
-    chartHost), cards));
+    chartHost), cards);
+  dataTable(tableHost, [{ label: "Item", value: (p) => p.name }, { label: "Grupo", value: (p) => names[p.cluster] },
+    { label: "Investimento", numeric: true, value: (p) => money(p.ad_spend, cur) }, { label: "ROAS", numeric: true, value: (p) => roas(p.roas) }],
+  [...r.points].sort((a, b) => a.cluster - b.cluster || b.ad_spend - a.ad_spend));
+  tools.append(viewToggle(tableHost, layout));
+  body.append(layout, tableHost);
   scatterChart(chartHost, { points: r.points, colors, highlight: state.highlight, groupNames: names,
     xFormat: (v) => moneyCompact(v, cur), yFormat: roas, ariaLabel: "Investimento e ROAS por item, colorido por grupo" });
   body.append(el("p", { class: "method-note", text:

@@ -107,6 +107,7 @@ export class GlobalFilters {
   reset() {
     for (const k of FILTER_KEYS) this.params.delete(k);
     this.set({});
+    document.getElementById("f-more")?.focus();      // "Limpar filtros" some da tela: o foco vai para o botão que fica
   }
 
   render() {
@@ -135,7 +136,7 @@ export class GlobalFilters {
       (o[pKey] || []).map((v) => el("option", { value: v, selected: v === (this.params.get(pKey) || "") }, v)));
 
     const extraActive = DIMENSIONS.slice(1).filter(([k]) => this.params.get(k)).length;
-    const moreBtn = el("button", { class: `btn btn-secondary btn-sm filter-btn ${extraActive ? "has-active" : ""}`, type: "button",
+    const moreBtn = el("button", { class: `btn btn-secondary btn-sm filter-btn ${extraActive ? "has-active" : ""}`, type: "button", id: "f-more",
       "aria-label": extraActive ? `Filtros, ${extraActive} ${extraActive === 1 ? "ativo" : "ativos"}` : "Filtros",
       "aria-expanded": String(this.moreOpen), "aria-controls": "more-filters",
       onclick: () => { this.moreOpen = !this.moreOpen; this.render(); } },

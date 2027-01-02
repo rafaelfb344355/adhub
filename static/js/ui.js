@@ -28,20 +28,26 @@ export function toast(message, kind = "success", ms = 4500) {
   else setTimeout(leave, ms);
 }
 
-/** Modal de confirmação acessível. Resolve true/false. */
+/** Frase curta para o leitor de tela; nada aparece na tela. */
+export function announce(text) {
+  const line = document.getElementById("status-line");
+  if (line) line.textContent = text;
+}
+
+/** Modal de confirmação. Resolve true/false. O <dialog> do navegador prende o foco e deixa o resto da página inerte. */
 export function confirmDialog({ title, text, confirmLabel = "Confirmar", danger = false }) {
   return new Promise((resolve) => {
     const previous = document.activeElement;
-    const close = (value) => { backdrop.remove(); document.removeEventListener("keydown", onKey); previous?.focus?.(); resolve(value); };
-    const onKey = (e) => { if (e.key === "Escape") close(false); };
+    const close = (value) => { dialog.remove(); previous?.focus?.(); resolve(value); };
     const cancel = el("button", { class: "btn btn-secondary", type: "button", onclick: () => close(false) }, "Cancelar");
     const ok = el("button", { class: `btn ${danger ? "btn-danger" : "btn-primary"}`, type: "button", onclick: () => close(true) }, confirmLabel);
-    const backdrop = el("div", { class: "modal-backdrop", onclick: (e) => { if (e.target === backdrop) close(false); } },
-      el("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "modal-title" },
-        el("h2", { id: "modal-title", text: title }), el("p", { text }), el("div", { class: "modal-actions" }, cancel, ok)));
-    document.body.append(backdrop);
-    document.addEventListener("keydown", onKey);
-    ok.focus();
+    const outside = (e) => { const r = dialog.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+    const dialog = el("dialog", { class: "modal", "aria-labelledby": "modal-title", "aria-describedby": "modal-text",
+      oncancel: (e) => { e.preventDefault(); close(false); }, onclick: (e) => { if (e.target === dialog && outside(e)) close(false); } },
+      el("h2", { id: "modal-title", text: title }), el("p", { id: "modal-text", text }), el("div", { class: "modal-actions" }, cancel, ok));
+    document.body.append(dialog);
+    dialog.showModal();
+    (danger ? cancel : ok).focus();                // um Enter a mais não pode apagar nada
   });
 }
 

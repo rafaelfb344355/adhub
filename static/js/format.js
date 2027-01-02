@@ -21,6 +21,10 @@ export const date = (iso) => {
 };
 export const dateTime = (iso) => (iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : DASH);
 
+/** "melhorou" ou "piorou": a variação não pode depender só da cor. Vazio quando subir não é bom nem ruim. */
+export const verdict = (change, higherIsBetter) => (change == null || higherIsBetter == null || Math.abs(change) < 0.05 ? ""
+  : (change > 0) === higherIsBetter ? "melhorou" : "piorou");
+
 // Definição única dos KPIs: rótulo, formatação e se "subir" é bom.
 export const KPI_DEFS = {
   ad_spend: { label: "Investimento", fmt: (v, c) => money(v, c), higherIsBetter: null },
