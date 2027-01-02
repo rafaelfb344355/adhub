@@ -53,8 +53,8 @@ function render(ov, ins, goals) {
       ov.monthly.map((r) => [r.label, money(r.ad_spend, cur), money(r.revenue, cur), roas(r.roas), num(r.conversions)]))),
     ins?.recommendations?.length ? section("Recomendações", el("ol", { class: "rp-list" }, ins.recommendations.slice(0, 5).map((r) =>
       el("li", {}, el("strong", { text: r.title }), el("p", { text: `${r.problem} ${r.action}` }),
-        r.impact?.text ? el("p", { class: "rp-note", text: `Impacto estimado: ${r.impact.text}. ${r.caveat || ""}` }) : null)))) : null,
-    ins?.anomalies?.length ? section("Alertas", table(["Alerta", "Período", "Variação vs. esperado"],
+        r.impact?.value != null || r.caveat ? el("p", { class: "rp-note", text: `${r.impact?.value != null ? `Impacto estimado: ${r.impact.text}. ` : ""}${r.caveat || ""}` }) : null)))) : null,
+    ins?.anomalies?.length ? section("Anomalias", table(["Anomalia", "Período", "Variação vs. esperado"],
       ins.anomalies.map((a) => [`${a.metric_label} em ${a.kind} · ${a.scope}`, a.period.label, `${a.change_pct > 0 ? "+" : ""}${pct(a.change_pct, 0)}`]))) : null,
     goals?.items?.length ? section(`Metas (${goals.period?.label || "—"})`, table(["Meta", "Alvo", "Realizado", "Situação"],
       goals.items.map((i) => [`${i.metric_label} · ${i.scope}`, goalFmt(i.metric, i.value, goals.base_currency), goalFmt(i.metric, i.actual, goals.currency || goals.base_currency),
