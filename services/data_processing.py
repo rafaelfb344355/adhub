@@ -617,12 +617,25 @@ def parse_number(v, decimal_mark: str):
 # --------------------------------------------------------------------------- #
 
 OLDEST_DATE = pd.Timestamp("2000-01-01")
+MONTHS = ("janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
+          "novembro", "dezembro")
 
 
 def _to_datetime(values: pd.Series, **kw) -> pd.Series:
     """Datas que não cabem no calendário do pandas (ano 0205, por exemplo) viram ausentes, sem derrubar o arquivo."""
     out = pd.to_datetime(values, errors="coerce", **kw)
     return out.where(out.dt.year.between(1700, 2250)).astype("datetime64[ns]")
+
+
+def _spelled_out(text: pd.Series) -> pd.Series:
+    """"2 de janeiro de 2025" e "1 de jan. de 2025" -> "2025-1-2". O pandas só conhece os meses em inglês."""
+    parts = text.str.extract(r"^(\d{1,2})º?(?:\s+de\s+|[\s/-]+)([^\W\d_]{3,9})\.?(?:\s+de\s+|[\s/-]+)((?:20)?\d{2})$")
+
+    def number(name):
+        token = normalize_token(name)
+        return next((n for n, full in enumerate(MONTHS, 1) if len(token) > 2 and full.startswith(token)), None)
+    month = parts[1].map(number, na_action="ignore")
+    return "20" + parts[2].str[-2:] + "-" + month.astype("Int64").astype("string") + "-" + parts[0]
 
 
 def _today() -> pd.Timestamp:
@@ -638,26 +651,34 @@ def parse_dates(series: pd.Series, report: ImportReport) -> pd.Series:
     native = s.map(lambda v: isinstance(v, (pd.Timestamp, np.datetime64)) or hasattr(v, "year"))
     text = s.where(~native).astype("string").str.strip()
 
-    # Ano na frente não tem ambiguidade: 2025-01-05, 2025/01/05, 2025.01.05 e 20250105
+    # Ano na frente ou mês por extenso não têm ambiguidade: 2025-01-05, 2025/01/05, 2025.01.05, 20250105, 5 de jan. de 2025
     iso = text.str.extract(r"^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})(?!\d)")
     compact = text.str.extract(r"^((?:19|20)\d{2})(\d{2})(\d{2})$")
     iso = (iso[0] + "-" + iso[2] + "-" + iso[3]).fillna(compact[0] + "-" + compact[1] + "-" + compact[2])
+    year_first = iso.notna().all()
+    iso = iso.fillna(_spelled_out(text.where(iso.isna())))
     iso_mask = iso.notna()
     slash = text.str.extract(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})")
     first, second = pd.to_numeric(slash[0], errors="coerce"), pd.to_numeric(slash[1], errors="coerce")
-    if (second > 12).any() and not (first > 12).any():
+    if (second > 12).sum() > (first > 12).sum():
         dayfirst, report.date_order = False, "mês/dia/ano"
     else:
         dayfirst, report.date_order = True, "dia/mês/ano"
         if not (first > 12).any() and slash[0].notna().any():
             report.warnings.append("Datas no formato dd/mm vs mm/dd são ambíguas neste arquivo; foi usado dia/mês/ano.")
-    if iso_mask.all() and text.notna().any():
+    if year_first and text.notna().any():
         report.date_order = "ano-mês-dia"
 
     out = pd.Series(pd.NaT, index=s.index, dtype="datetime64[ns]")
     out[iso_mask] = _to_datetime(iso[iso_mask], format="%Y-%m-%d")
     other = ~iso_mask & text.notna()
     out[other] = _to_datetime(text[other], dayfirst=dayfirst, format="mixed")
+    # O pandas inverte dia e mês por conta própria quando o mês passa de 12: 01/15/2025 entraria calado como 15/01.
+    other_order = (second if dayfirst else first) > 12
+    if other_order.any():
+        out[other_order] = pd.NaT
+        report.warnings.append(f"As datas foram lidas como {report.date_order}. Nesse formato, {int(other_order.sum())} "
+                               "linha(s) têm um mês que não existe e ficaram de fora. Deixe todas no mesmo formato.")
     out[native] = _to_datetime(s[native])
     return out.dt.normalize()
 
