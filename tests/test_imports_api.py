@@ -222,7 +222,7 @@ def test_monthly_and_platform_add_up_to_totals(loaded):
 
 def test_filters_change_every_number(loaded):
     src = _src()
-    q = "?platform=Meta Ads&country=Brazil,UK&start=2024-03-01&end=2024-06-30"
+    q = "?platform=Meta Ads&country=Brazil&country=UK&start=2024-03-01&end=2024-06-30"
     ov = loaded.get("/api/dashboard/overview" + q).get_json()
     sub = src[(src.platform == "Meta Ads") & src.country.isin(["UK"])
               & (src.date >= "2024-03-01") & (src.date <= "2024-06-30")]
@@ -285,3 +285,14 @@ def test_mixed_currencies_never_summed(admin):
 def test_api_requires_login(client):
     for url in ("/api/imports", "/api/dashboard/overview", "/api/filters/options"):
         assert client.get(url).status_code == 401
+
+
+def test_filter_value_with_comma_in_the_name(client):
+    """B-25: a vírgula faz parte do nome do tipo de campanha."""
+    login(client)
+    csv = ('Data,Plataforma,Campanha,Tipo de campanha,Investimento,Receita\n'
+           '2026-01-01,Google Ads,A,"Busca, marca",100,300\n2026-01-01,Google Ads,B,Display,40,90\n').encode()
+    upload(client, csv, "virgula.csv")
+    assert "Busca, marca" in client.get("/api/filters/options").get_json()["campaign_type"]
+    ov = client.get("/api/dashboard/overview", query_string={"campaign_type": "Busca, marca"}).get_json()
+    assert ov["kpis"]["ad_spend"] == 100

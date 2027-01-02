@@ -34,11 +34,12 @@ class FilterSpec:
 
     @classmethod
     def from_args(cls, args) -> "FilterSpec":
-        """Aceita ?platform=A&platform=B ou ?platform=A,B. Valida tamanho e datas."""
+        """Aceita ?platform=A&platform=B. A vírgula faz parte do nome ("Busca, marca") e não separa valores.
+        Valida tamanho e datas."""
         values = {}
         for f in DIMENSION_FIELDS:
             raw = args.getlist(f) if hasattr(args, "getlist") else ([args[f]] if args.get(f) else [])
-            items = [v.strip() for chunk in raw for v in chunk.split(",") if v.strip()]
+            items = [v.strip() for v in raw if v.strip()]
             if len(items) > MAX_VALUES or any(len(v) > MAX_LEN for v in items):
                 raise FilterError(f"Filtro '{f}' inválido.")
             values[f] = tuple(dict.fromkeys(items))
