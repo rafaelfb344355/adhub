@@ -50,10 +50,22 @@ DERIVED = ("ctr", "cpc", "cpa", "roas")
 NOT_INFORMED = "Não informado"
 DEFAULT_CURRENCY = "BRL"
 
-# Sinônimos já normalizados (minúsculas, sem acento, separador "_").
+# Nome de cada campo nas mensagens do relatório (o nome interno nunca aparece para quem importa).
+FIELD_LABELS = {"date": "data", "platform": "plataforma", "campaign_type": "tipo de campanha", "industry": "setor",
+                "country": "país", "campaign_name": "campanha", "product": "produto", "currency": "moeda",
+                "impressions": "impressões", "clicks": "cliques", "ad_spend": "investimento",
+                "conversions": "conversões", "revenue": "receita", "cogs": "custo dos produtos",
+                "other_costs": "outros custos", "new_customers": "novos clientes"}
+REQUIRED_EXAMPLES = {"date": '"Data", "Dia" ou "Day"', "ad_spend": '"Investimento", "Custo" ou "Amount spent"'}
+
+# Sinônimos já normalizados (ver _column_key: minúsculas, sem acento, separador "_", "/" vira "por").
+# A ordem importa: quando duas colunas do arquivo servem para o mesmo campo, vale a que vem antes na lista.
 COLUMN_SYNONYMS: dict[str, list[str]] = {
     "date": ["date", "data", "dia", "day", "data_do_relatorio", "report_date", "reporting_date",
-             "data_da_campanha", "periodo", "period", "date_start", "data_inicio"],
+             "data_da_campanha", "by_day", "por_dia", "gregorian_date", "data_gregoriana", "periodo", "period",
+             # início do período: só quando não há coluna de dia
+             "date_start", "data_inicio", "start_date", "data_de_inicio", "reporting_starts",
+             "inicio_dos_relatorios", "desde"],
     "platform": ["platform", "plataforma", "canal", "channel", "rede", "network", "ad_platform",
                  "midia", "media", "source", "fonte", "publisher_platform"],
     "campaign_type": ["campaign_type", "tipo_de_campanha", "tipo_campanha", "tipo", "type",
@@ -63,22 +75,38 @@ COLUMN_SYNONYMS: dict[str, list[str]] = {
                  "industria", "sector"],
     "country": ["country", "pais", "country_name", "pais_de_veiculacao", "regiao", "region",
                 "location", "localizacao", "geo"],
-    "campaign_name": ["campaign_name", "campaign", "campanha", "nome_da_campanha", "nome_campanha",
-                      "campaign_id", "id_da_campanha", "ad_campaign"],
+    "campaign_name": ["campaign_name", "campaign", "campanha", "nome_da_campanha", "nome_campanha", "ad_campaign",
+                      "campaign_id", "id_da_campanha", "nome_do_anuncio", "ad_name"],
     "impressions": ["impressions", "impressoes", "impr", "imps", "impressoes_totais", "views_impressions"],
-    "clicks": ["clicks", "cliques", "clique", "click", "link_clicks", "cliques_no_link", "clicks_all"],
+    "clicks": ["clicks", "cliques", "clique", "click", "link_clicks", "cliques_no_link", "clicks_destination",
+               "cliques_destino", "pin_clicks", "clicks_all", "cliques_todos"],
     "ad_spend": ["ad_spend", "spend", "investimento", "gasto", "gastos", "custo", "cost",
-                 "valor_gasto", "valor_investido", "amount_spent", "valor_usado", "custo_total",
+                 "valor_gasto", "valor_investido", "amount_spent", "valor_usado", "despesas", "despesa", "expense",
+                 "total_spent", "total_gasto", "spend_in_account_currency", "custo_do_anuncio", "custo_dos_anuncios",
+                 "gasto_com_anuncios", "investimento_em_anuncios", "investimento_em_midia", "ad_cost", "custo_total",
                  "total_cost", "investimento_total", "verba", "budget_spent"],
-    "conversions": ["conversions", "conversoes", "conversao", "conv", "results", "resultados",
-                    "purchases", "compras", "leads", "total_conversions"],
+    # "Resultados" muda de sentido conforme o objetivo da campanha: compras e pedidos vêm antes.
+    "conversions": ["conversions", "conversoes", "conversao", "conv", "total_conversions", "total_de_conversoes",
+                    "purchases", "compras", "website_purchases", "compras_no_site", "complete_payment",
+                    "pagamento_concluido", "orders", "pedidos", "total_orders", "total_de_pedidos",
+                    "7_day_total_orders", "total_de_pedidos_em_7_dias", "vendas_por_product_ads",
+                    "vendas_por_publicidade", "results", "resultados", "leads"],
     "revenue": ["revenue", "receita", "faturamento", "conversion_value", "valor_de_conversao",
-                "valor_conversao", "purchase_value", "valor_das_compras", "receita_total",
-                "total_revenue", "vendas", "sales", "conv_value"],
-    "currency": ["currency", "moeda", "currency_code", "codigo_moeda"],
+                "valor_conversao", "conv_value", "valor_conv", "valor_de_conv", "valor_da_conv",
+                "total_conversion_value", "valor_total_de_conversao", "purchases_conversion_value",
+                "purchase_conversion_value", "website_purchases_conversion_value",
+                "valor_de_conversao_da_compra", "valor_de_conversao_de_compra", "valor_de_conversao_de_compras",
+                "valor_de_conversao_das_compras", "valor_de_conversao_de_compras_no_site",
+                "purchase_value", "total_purchase_value", "valor_da_compra", "valor_das_compras",
+                "valor_total_da_compra", "valor_total_de_compras", "valor_total_das_compras",
+                "complete_payment_value", "total_complete_payment_value", "gross_revenue", "receita_bruta", "gmv",
+                "total_order_value", "valor_dos_pedidos", "valor_em_vendas", "receita_total", "total_revenue",
+                "7_day_total_sales", "vendas_totais_em_7_dias", "vendas", "sales"],
+    "currency": ["currency", "moeda", "currency_code", "codigo_moeda", "codigo_da_moeda"],
     # Financeiro opcional. "custo" sozinho continua sendo investimento em mídia.
-    "cogs": ["cogs", "cmv", "cpv", "custo_produtos", "custo_dos_produtos", "custo_de_produtos", "custo_mercadoria",
-             "custo_das_mercadorias", "custo_mercadorias_vendidas", "cost_of_goods", "cost_of_goods_sold", "product_cost"],
+    "cogs": ["cogs", "cmv", "cpv", "custo_produtos", "custo_dos_produtos", "custo_de_produtos", "custo_do_produto",
+             "custo_mercadoria", "custo_das_mercadorias", "custo_mercadorias_vendidas", "custo_dos_produtos_vendidos",
+             "cost_of_goods", "cost_of_goods_sold", "product_cost"],
     "other_costs": ["other_costs", "outros_custos", "custos_operacionais", "operating_costs", "taxas", "fees",
                     "frete", "shipping_cost", "custos_adicionais"],
     "new_customers": ["new_customers", "novos_clientes", "clientes_novos", "first_time_customers", "primeiras_compras",
@@ -86,12 +114,14 @@ COLUMN_SYNONYMS: dict[str, list[str]] = {
     "product": ["product", "produto", "sku", "servico", "service", "produto_servico", "item", "product_name",
                 "nome_do_produto", "linha_de_produto"],
     # Derivadas: reconhecidas apenas para serem ignoradas (recalculadas).
-    "ctr": ["ctr", "taxa_de_cliques", "click_through_rate", "ctr_percent", "ctr_pct"],
-    "cpc": ["cpc", "custo_por_clique", "cost_per_click", "cpc_medio", "avg_cpc"],
+    "ctr": ["ctr", "taxa_de_cliques", "click_through_rate", "click_thru_rate", "ctr_percent", "ctr_pct"],
+    "cpc": ["cpc", "custo_por_clique", "cost_per_click", "cpc_medio", "cpc_med", "avg_cpc", "average_cpc"],
     "cpa": ["cpa", "custo_por_aquisicao", "custo_por_conversao", "cost_per_conversion",
-            "cost_per_acquisition", "custo_por_resultado", "cost_per_result"],
+            "cost_per_acquisition", "custo_por_resultado", "cost_per_result", "custo_por_resultados",
+            "cost_per_results", "custo_por_conv", "cost_por_conv", "custo_por_compra", "cost_per_purchase",
+            "custo_por_pedido"],
     "roas": ["roas", "retorno_sobre_investimento_em_anuncios", "return_on_ad_spend",
-             "purchase_roas", "roas_de_compras"],
+             "purchase_roas", "roas_de_compras", "roas_das_compras", "valor_conv_por_custo", "conv_value_por_cost"],
 }
 
 # Plataformas: catálogo em services/platforms.py (nativas + as cadastradas em cada workspace).
@@ -104,6 +134,7 @@ MISSING_TOKENS = {"", "-", "--", "—", "na", "n/a", "nan", "null", "none", "nd"
 CURRENCY_ALIASES = {"r$": "BRL", "brl": "BRL", "real": "BRL", "reais": "BRL",
                     "us$": "USD", "usd": "USD", "$": "USD", "dolar": "USD", "dollar": "USD",
                     "eur": "EUR", "€": "EUR", "euro": "EUR", "gbp": "GBP", "£": "GBP"}
+KNOWN_CURRENCIES = ("BRL", "USD", "EUR", "GBP", "ARS", "CLP", "COP", "MXN", "CAD", "AUD", "INR", "AED")
 
 
 INVALID = "__invalid__"  # sentinela: valor presente mas ilegível (diferente de ausente)
@@ -142,6 +173,7 @@ class ImportReport:
     platforms: dict = field(default_factory=dict)
     unknown_platforms: list[dict] = field(default_factory=list)   # [{value, rows}] para o usuário mapear
     currencies: dict = field(default_factory=dict)                 # moeda -> linhas (quando o arquivo informa)
+    highlights: list[dict] = field(default_factory=list)   # {title, text}: o que não pode passar despercebido
     warnings: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     preview: list[dict] = field(default_factory=list)   # primeiras linhas já padronizadas
@@ -197,11 +229,51 @@ def _decode(raw: bytes) -> tuple[str, str]:
     return raw.decode("cp1252", errors="replace"), "cp1252"
 
 
+NOT_A_TEXT_TABLE = ("O arquivo não parece ser um CSV. Exporte de novo pela plataforma, em CSV ou Excel (.xlsx), "
+                    "e envie sem mudar a extensão.")
+HEADER_SCAN_ROWS = 25
+
+
+def _looks_binary(raw: bytes, text: str) -> bool:
+    """Planilha, PDF ou imagem renomeados para .csv."""
+    if raw.startswith((b"PK\x03\x04", b"\xd0\xcf\x11\xe0", b"%PDF")):
+        return True
+    head = text[:4000]
+    odd = sum(c == "\ufffd" or (ord(c) < 32 and c not in "\t\n\r\f") for c in head)
+    return "\x00" in head or odd > len(head) * 0.02
+
+
+def _head_rows(text: str, sep: str) -> list[tuple[int, list[str]]]:
+    """Primeiras linhas do arquivo: (quantas linhas de texto vêm antes, células)."""
+    reader = csv.reader(io.StringIO(text, newline=None), delimiter=sep)
+    out, before = [], 0
+    try:
+        for row in reader:
+            out.append((before, row))
+            before = reader.line_num
+            if len(out) >= HEADER_SCAN_ROWS:
+                break
+    except csv.Error:      # aspas soltas ou campo enorme: a leitura completa explica o problema
+        pass
+    return out
+
+
+def _find_header(rows: list[list]) -> tuple[int, int]:
+    """(posição, colunas reconhecidas) da linha de cabeçalho. Relatórios exportados costumam trazer título e
+    período antes da tabela; sem pelo menos duas colunas conhecidas, vale a primeira linha."""
+    scores = [len({t for t in (_known_target(c)[0] for c in row) if t}) for row in rows]
+    best = max(scores, default=0)
+    return (scores.index(best), best) if best >= 2 else (0, best)
+
+
 def detect_separator(text: str) -> str:
-    """Escolhe o separador mais consistente nas primeiras linhas (fora de aspas)."""
+    """Separador que revela um cabeçalho conhecido; sem isso, o mais consistente nas primeiras linhas."""
     lines = [ln for ln in text.splitlines()[:50] if ln.strip()]
     if not lines:
         raise ImportError_("O arquivo está vazio.")
+    known = {sep: _find_header([row for _, row in _head_rows(text, sep)])[1] for sep in ("\t", ";", ",", "|")}
+    if max(known.values()) >= 2:
+        return max(known, key=known.get)
     sample = "\n".join(lines)
     try:
         sniffed = csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
@@ -241,29 +313,41 @@ def read_raw(raw: bytes, filename: str, report: ImportReport) -> pd.DataFrame:
     if ext not in SUPPORTED_EXTENSIONS:
         raise ImportError_(f"Formato .{ext or '?'} não suportado. Use CSV, TSV, TXT, XLSX ou JSON.")
     report.file_format = ext
+    skipped = 0      # linhas antes do cabeçalho
     if not raw:
         raise ImportError_("O arquivo está vazio.")
 
     if ext == "xlsx":
         _check_xlsx_safety(raw)
         try:
-            df = pd.read_excel(io.BytesIO(raw), engine="openpyxl", dtype=object)
+            with pd.ExcelFile(io.BytesIO(raw), engine="openpyxl") as book:
+                head = book.parse(header=None, nrows=HEADER_SCAN_ROWS, dtype=object)
+                skipped = _find_header(head.values.tolist())[0]
+                df = book.parse(skiprows=skipped, dtype=object)
         except Exception as exc:  # openpyxl lança vários tipos
-            raise ImportError_(f"Não foi possível ler a planilha: {exc}") from exc
-        report.decimal_mark = "nativo (xlsx)"
+            raise ImportError_("Não foi possível ler a planilha. Abra no Excel, salve de novo como .xlsx ou CSV "
+                               "e envie outra vez.") from exc
+        report.decimal_mark = "da própria planilha"
         df = df.dropna(how="all")
     elif ext == "json":
         text, report.encoding = _decode(raw)
         df = _read_json(text)
     else:
         text, report.encoding = _decode(raw)
+        if _looks_binary(raw, text):
+            raise ImportError_(NOT_A_TEXT_TABLE)
         sep = "\t" if ext == "tsv" else detect_separator(text)
         report.separator = {"\t": "tabulação", ";": "ponto e vírgula", ",": "vírgula", "|": "barra vertical"}[sep]
+        head = _head_rows(text, sep)
+        skipped = head[_find_header([row for _, row in head])[0]][0] if head else 0
+        body = io.StringIO(text, newline=None)
+        for _ in range(skipped):
+            body.readline()
         try:
-            df = pd.read_csv(io.StringIO(text), sep=sep, dtype=str, keep_default_na=False,
+            df = pd.read_csv(body, sep=sep, dtype=str, keep_default_na=False,
                              skip_blank_lines=True, engine="python")
         except Exception as exc:
-            raise ImportError_(f"Não foi possível ler o arquivo de texto: {exc}") from exc
+            raise ImportError_(_text_error(exc, skipped)) from exc
 
     if df.empty or len(df.columns) == 0:
         raise ImportError_("O arquivo não contém linhas de dados.")
@@ -271,8 +355,19 @@ def read_raw(raw: bytes, filename: str, report: ImportReport) -> pd.DataFrame:
         raise ImportError_(f"O arquivo tem {len(df):,} linhas; o limite por importação é {MAX_ROWS:,}.")
     # Linha no arquivo original (cabeçalho = linha 1) para o relatório.
     df = df.reset_index(drop=True)
-    df["__row"] = np.arange(len(df)) + (2 if ext in ("csv", "tsv", "txt", "xlsx") else 1)
+    df["__row"] = np.arange(len(df)) + (2 + skipped if ext in ("csv", "tsv", "txt", "xlsx") else 1)
+    if skipped:
+        report.warnings.append(f"As colunas começam na linha {skipped + 1}; o que vinha antes (título e período) "
+                               "não entrou na conta.")
     return df
+
+
+def _text_error(exc: Exception, skipped: int) -> str:
+    m = re.search(r"Expected (\d+) fields in line (\d+), saw (\d+)", str(exc))
+    if not m:
+        return NOT_A_TEXT_TABLE
+    return (f"A linha {int(m[2]) + skipped} tem {m[3]} colunas e o cabeçalho tem {m[1]}. Corrija essa linha "
+            "(costuma ser uma vírgula fora do lugar) ou exporte o arquivo de novo pela plataforma.")
 
 
 def _read_json(text: str) -> pd.DataFrame:
@@ -300,41 +395,94 @@ def _read_json(text: str) -> pd.DataFrame:
 # --------------------------------------------------------------------------- #
 
 _SYNONYM_INDEX = {syn: target for target, syns in COLUMN_SYNONYMS.items() for syn in syns}
+_SYNONYM_ORDER = {syn: n for syns in COLUMN_SYNONYMS.values() for n, syn in enumerate(syns)}
+_TITLE_CURRENCY = re.compile(r"[(\[]\s*([A-Za-z]{3}|[Uu][Ss]\$|[Rr]\$|[$€£])\s*[)\]]")
+_PER_UNIT = re.compile(r"\s*/\s*(?=(conv|custo|cost|cli|compra|purchase|result|pedido|order))", re.IGNORECASE)
+# Médias, taxas e valores por unidade nunca são investimento, receita ou contagem.
+_RATE_WORDS = re.compile(r"(^|_)(por|per|avg|average|medio|media|med|taxa|rate)(_|$)")
+
+
+def _split_currency(col) -> tuple[str, str | None]:
+    """'Valor usado (BRL)' -> ('Valor usado', 'BRL'). '($)' sai do nome, mas não diz qual é o dólar ou peso."""
+    found: list[str] = []
+
+    def take(m):
+        code = CURRENCY_ALIASES.get(m[1].lower()) or m[1].upper()
+        if code not in KNOWN_CURRENCIES:
+            return m[0]                       # "(CTR)", "(UTC)", "(all)": não é moeda
+        if m[1] != "$":
+            found.append(code)
+        return " "
+    return _TITLE_CURRENCY.sub(take, str(col)), found[0] if found else None
+
+
+def _column_key(name: str) -> str:
+    return normalize_token(_PER_UNIT.sub(" por ", name))    # "Valor / conv." não é "Valor conv."
+
+
+def _column_keys(col) -> tuple[str, str]:
+    """Nome normalizado sem a moeda e, em segundo lugar, também sem as explicações entre parênteses."""
+    name = _split_currency(col)[0]
+    return _column_key(name), _column_key(re.sub(r"\([^)]*\)", " ", name))
+
+
+def _known_target(col) -> tuple[str | None, tuple]:
+    """(campo, prioridade) pelo dicionário de sinônimos. Menor prioridade vence."""
+    full, short = _column_keys(col)
+    if full in _SYNONYM_INDEX:
+        return _SYNONYM_INDEX[full], (0, _SYNONYM_ORDER[full])
+    target = _SYNONYM_INDEX.get(short)
+    # "Network (with search partners)" divide o Google por rede; não diz qual é a plataforma do arquivo.
+    if target and target != "platform":
+        return target, (1, _SYNONYM_ORDER[short])
+    return None, ()
+
+
+def _similar_target(col) -> str | None:
+    for key in dict.fromkeys(_column_keys(col)):
+        for close in difflib.get_close_matches(key, _SYNONYM_INDEX.keys(), n=1, cutoff=0.86):
+            target = _SYNONYM_INDEX[close]
+            if target not in NUMERIC or not _RATE_WORDS.search(key):
+                return target
+    return None
 
 
 def map_columns(columns: list[str], report: ImportReport) -> dict[str, str]:
     """Mapeia colunas de origem -> nome padronizado. Exato > sinônimo > aproximado."""
+    columns = [c for c in columns if c != "__row"]
+    known = {col: _known_target(col) for col in columns}
+    best: dict[str, str] = {}                 # campo -> coluna; no empate vale a ordem do arquivo
+    for col, (target, rank) in known.items():
+        if target and (target not in best or rank < known[best[target]][1]):
+            best[target] = col
     mapping: dict[str, str] = {}
-    used: set[str] = set()
+    used = set(best)
     pending = []
     for col in columns:
-        if col == "__row":
-            continue
-        key = normalize_token(col)
-        target = _SYNONYM_INDEX.get(key)
-        if target and target not in used:
-            method = "exato" if key == target else "sinônimo"
+        target = known[col][0]
+        if target and best[target] == col:
+            method = "exato" if normalize_token(col) == target else "sinônimo"
             mapping[col] = target
-            used.add(target)
             report.columns_identified.append({"source": str(col), "target": target, "method": method})
         else:
-            pending.append((col, key))
+            pending.append(col)
 
-    for col, key in pending:
-        candidates = difflib.get_close_matches(key, _SYNONYM_INDEX.keys(), n=1, cutoff=0.86)
-        target = _SYNONYM_INDEX[candidates[0]] if candidates else None
+    for col in pending:
+        target = known[col][0] or _similar_target(col)
         if target and target not in used:
             mapping[col] = target
             used.add(target)
             report.columns_identified.append({"source": str(col), "target": target, "method": "aproximado"})
-            report.warnings.append(f"A coluna '{col}' foi associada a '{target}' por semelhança de nome. Confira se está correto.")
-        else:
+            if target not in DERIVED:
+                report.warnings.append(f'A coluna "{col}" foi lida como {FIELD_LABELS[target]} por semelhança de nome. '
+                                       "Confira se está certo.")
+        elif target not in DERIVED:           # outra versão de CTR, CPC... também é só recalculada
             report.columns_ignored.append(str(col))
 
     report.derived_recalculated = [t for t in DERIVED if t in used]
     for item in report.columns_identified:
         if item["target"] in DERIVED:
-            item["method"] += " (ignorada: recalculada)"
+            item["method"] = "não usada: o AdHub recalcula"
     report.missing_required = [c for c in REQUIRED if c not in used]
     report.missing_optional = [c for c in (*DIMENSIONS, "impressions", "clicks", "conversions", "revenue")
                                if c not in used]
@@ -422,7 +570,7 @@ def parse_dates(series: pd.Series, report: ImportReport) -> pd.Series:
         if not (first > 12).any() and slash[0].notna().any():
             report.warnings.append("Datas no formato dd/mm vs mm/dd são ambíguas neste arquivo; foi usado dia/mês/ano.")
     if iso_mask.all() and text.notna().any():
-        report.date_order = "ISO (ano-mês-dia)"
+        report.date_order = "ano-mês-dia"
 
     out = pd.Series(pd.NaT, index=s.index, dtype="datetime64[ns]")
     out[iso_mask] = pd.to_datetime(text[iso_mask].str.slice(0, 10), format="mixed", errors="coerce")
@@ -481,18 +629,24 @@ def _add_drop(reasons: dict, reason: str, rows) -> None:
 
 def process_file(raw: bytes, filename: str, currency_override: str | None = None,
                  resolver: Resolver | None = None, ignore_platforms: set[str] | None = None,
-                 default_currency: str = DEFAULT_CURRENCY) -> tuple[pd.DataFrame, ImportReport]:
-    """Executa o pipeline completo. Nunca lança exceção: falhas vão para report.errors."""
+                 default_currency: str = DEFAULT_CURRENCY,
+                 file_platform: str | None = None) -> tuple[pd.DataFrame, ImportReport]:
+    """Executa o pipeline completo. Nunca lança exceção: falhas vão para report.errors.
+
+    file_platform: plataforma de todas as linhas, para relatórios que não trazem essa coluna."""
     report = ImportReport(filename=filename, file_size=len(raw or b""))
     empty = pd.DataFrame(columns=["date", "platform", *DIMENSIONS, "campaign_name", *METRICS, *DERIVED, "source_row"])
     try:
         df_raw = read_raw(raw, filename, report)
         report.rows_total = len(df_raw)
         mapping = map_columns(list(df_raw.columns), report)
+        if file_platform and "platform" in report.missing_required:
+            df_raw["platform"] = file_platform
+            report.missing_required.remove("platform")
+        elif file_platform:
+            report.warnings.append("O arquivo já traz a plataforma de cada linha; a escolha feita no envio não foi usada.")
         if report.missing_required:
-            names = {"date": "data", "platform": "plataforma", "ad_spend": "investimento"}
-            raise ImportError_("Colunas obrigatórias ausentes: "
-                               + ", ".join(f"{c} ({names[c]})" for c in report.missing_required) + ".")
+            raise ImportError_(_missing_required_text(report.missing_required))
         df = _standardize(df_raw, mapping, report, currency_override, resolver, ignore_platforms, default_currency)
     except ImportError_ as exc:
         report.errors.append(str(exc))
@@ -512,6 +666,17 @@ def process_file(raw: bytes, filename: str, currency_override: str | None = None
     report.platforms = {k: int(v) for k, v in df["platform"].value_counts().items()}
     report.preview = _preview(df)
     return df, report
+
+
+def _missing_required_text(missing: list[str]) -> str:
+    absent = [c for c in missing if c != "platform"]
+    if not absent:
+        return ("O arquivo não diz de qual plataforma ele é. Escolha a plataforma no envio ou acrescente "
+                'uma coluna "Plataforma".')
+    text = ("Falta a coluna obrigatória de " if len(absent) == 1 else "Faltam as colunas obrigatórias de ") + " e de ".join(
+        f"{FIELD_LABELS[c]} (por exemplo, {REQUIRED_EXAMPLES[c]})" for c in absent)
+    text += ". Inclua no relatório da plataforma, exporte e envie de novo."
+    return text + (" A plataforma pode ser escolhida no envio." if "platform" in missing else "")
 
 
 PREVIEW_ROWS = 8
@@ -556,10 +721,17 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
         bad = parsed.map(lambda x: isinstance(x, str) and x == INVALID).astype(bool)
         invalid_number |= bad
         out[col] = pd.to_numeric(parsed.where(~bad, np.nan), errors="coerce").astype("float64")
-    _add_drop(reasons, "valor numérico inválido", rows[invalid_number])
 
-    # 2) Datas
+    # 2) Datas. Linhas de total e rodapé saem antes de qualquer contagem.
     out["date"] = parse_dates(src["date"], report)
+    summary = _summary_rows(src, out)
+    if summary.any():
+        found = [str(int(r)) for r in rows[summary]]
+        report.rows_total -= len(found)
+        report.warnings.append(("A linha " + found[0] + " é de total ou rodapé e não entrou na conta.") if len(found) == 1
+                               else ("As linhas " + ", ".join(found) + " são de total ou rodapé e não entraram na conta."))
+        src, out, invalid_number, rows = src[~summary], out[~summary].copy(), invalid_number[~summary], rows[~summary]
+    _add_drop(reasons, "valor numérico inválido", rows[invalid_number])
     _add_drop(reasons, "data ausente ou inválida", rows[out["date"].isna() & ~invalid_number])
 
     # 3) Plataforma
@@ -591,7 +763,7 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
 
     # 5) Regras de negócio
     no_spend = out["ad_spend"].isna() & valid
-    _add_drop(reasons, "investimento (ad_spend) ausente", rows[no_spend])
+    _add_drop(reasons, "investimento ausente", rows[no_spend])
     valid &= ~no_spend
 
     negative = (out[list(NUMERIC)] < 0).any(axis=1) & valid
@@ -605,7 +777,7 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
     for col in INTEGER_METRICS:
         frac = (out[col].notna() & (out[col] % 1 != 0)) & valid
         if frac.any():
-            report.warnings.append(f"{int(frac.sum())} valor(es) fracionário(s) em '{col}' foram arredondados.")
+            report.warnings.append(f"{int(frac.sum())} valor(es) com casas decimais em {FIELD_LABELS[col]} foram arredondados.")
             out.loc[frac, col] = out.loc[frac, col].round()
 
     conv_gt_clicks = (out["conversions"] > out["clicks"]) & valid
@@ -614,7 +786,8 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
                                "(possível conversão pós-visualização). Mantidas.")
 
     # 6) Moeda: por linha (um arquivo pode misturar moedas; a conversão usa as cotações do workspace)
-    report.currency, report.currency_assumed = _resolve_currency(src, out, valid, rows, reasons, report, currency_override, default_currency)
+    report.currency, report.currency_assumed = _resolve_currency(
+        src, valid, report, currency_override, default_currency, _title_currency(mapping))
     if "currency" in src.columns and not currency_override:
         codes = src["currency"].map(normalize_currency)
         out["currency"] = codes.where(codes.notna(), report.currency)
@@ -631,31 +804,119 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
         ({"reason": r, "count": len(v), "rows": sorted(v)[:20]} for r, v in reasons.items()),
         key=lambda d: -d["count"])
 
-    for col in ("impressions", "clicks", "conversions", "revenue"):
+    for col in ("impressions", "clicks", "conversions"):
         if col in report.missing_optional:
-            report.warnings.append(f"Coluna '{col}' ausente: as métricas que dependem dela ficarão sem valor (não zero).")
+            report.warnings.append(f"O arquivo não traz {FIELD_LABELS[col]}: as métricas que dependem desse dado "
+                                   "ficam sem valor (não viram zero).")
 
     result = out[valid].copy()
+    _highlight_revenue(result, mapping, report)
+    _highlight_periods(src[valid], result, report)
     result = recalculate_derived(result)
     ordered = ["date", "platform", *DIMENSIONS, "campaign_name", "product", *METRICS, *FINANCE, *DERIVED,
                "currency", "source_row"]
     return result[ordered].sort_values(["date", "platform"]).reset_index(drop=True)
 
 
-def _resolve_currency(src, out, valid, rows, reasons, report, override, default):
+_TOTAL_LABEL = re.compile(r"\s*(sub\s*|grand\s+)?tota(l|is|ls)\b", re.IGNORECASE)
+
+
+def _summary_rows(src: pd.DataFrame, out: pd.DataFrame) -> pd.Series:
+    """Linhas de total e de rodapé, que dobrariam a conta. Só olha as pontas do arquivo.
+
+    Uma campanha pode se chamar "Total Fit": com data válida, a linha só sai se os números
+    forem mesmo a soma das outras."""
+    mask = pd.Series(False, index=src.index)
+    cols = [c for c in src.columns if c != "__row" and c != "platform"]
+    names = [c for c in dict.fromkeys(["date", "campaign_name", cols[0]]) if c in src.columns]
+    for i in [*src.index[:2], *src.index[2:][-10:]]:
+        dated = pd.notna(out.at[i, "date"])
+        if any(_TOTAL_LABEL.match(str(src.at[i, c])) for c in names):
+            mask[i] = not dated or _is_sum_of_others(out, i, mask)
+        elif not dated and pd.isna(out.at[i, "ad_spend"]):
+            mask[i] = len(cols) > 2 and sum(not _is_missing(src.at[i, c]) for c in cols) == 1
+    if "campaign_name" in src.columns:       # total sem rótulo: só a campanha vem vazia
+        for i in {src.index[0], src.index[-1]}:
+            others = src["campaign_name"].drop(i)[~mask.drop(i)]
+            if not mask[i] and _is_missing(src.at[i, "campaign_name"]) and len(others) and not others.map(_is_missing).any():
+                mask[i] = _is_sum_of_others(out, i, mask) and (len(others) > 1 or out["date"].nunique() == 1)
+    return mask
+
+
+def _is_sum_of_others(out: pd.DataFrame, i, mask: pd.Series) -> bool:
+    others = out.drop(index=i)[~mask.drop(i)]
+    compared = [c for c in ("ad_spend", "impressions", "clicks") if pd.notna(out.at[i, c])]
+    return ("ad_spend" in compared and out.at[i, "ad_spend"] > 0
+            and all(abs(others[c].sum() - out.at[i, c]) <= 0.01 * (len(others) + 1) for c in compared))
+
+
+def _highlight_revenue(result: pd.DataFrame, mapping: dict, report: ImportReport) -> None:
+    """Receita não encontrada fica sem valor; quem importa precisa saber disso e do que sobrou no arquivo."""
+    if not len(result) or result["revenue"].notna().any():
+        return
+    source = next((str(c) for c, t in mapping.items() if t == "revenue"), None)
+    if source:
+        text = f'A coluna "{source}" foi lida como receita, mas está vazia. Receita e ROAS ficam sem valor (não viram zero).'
+    else:
+        text = "Nenhuma coluna foi reconhecida como receita. Receita e ROAS ficam sem valor (não viram zero)."
+    unused = [c for c in report.columns_ignored if not _RATE_WORDS.search(_column_key(c))]
+    if unused:
+        listed = ", ".join(f'"{" ".join(c.split())}"' for c in unused[:12])
+        text += (f" Colunas do arquivo que não foram usadas: {listed}{' e outras' if len(unused) > 12 else ''}."
+                 ' Se uma delas é a receita, troque o título dela por "Receita" e envie de novo.')
+    report.highlights.append({"title": "Importado sem receita.", "text": text})
+
+
+_PERIOD_START = {"date_start", "data_inicio", "start_date", "data_de_inicio", "reporting_starts",
+                 "inicio_dos_relatorios", "desde"}
+_PERIOD_END = {"date_end", "date_stop", "data_fim", "data_final", "end_date", "data_de_termino", "reporting_ends",
+               "termino_dos_relatorios", "ate"}
+
+
+def _highlight_periods(src: pd.DataFrame, result: pd.DataFrame, report: ImportReport) -> None:
+    """Sem detalhamento por dia, cada linha soma o período inteiro e cairia calada no primeiro dia."""
+    source = next(c["source"] for c in report.columns_identified if c["target"] == "date")
+    end = next((c for c in src.columns if _column_keys(c)[1] in _PERIOD_END), None)
+    if not len(result) or end is None or _column_keys(source)[1] not in _PERIOD_START:
+        return
+    longer = int((parse_dates(src[end], ImportReport("")) > result["date"]).sum())
+    if longer:
+        report.highlights.append({
+            "title": "O arquivo soma períodos, não dias.",
+            "text": (f"{longer} de {len(result)} linhas cobrem mais de um dia, e o valor inteiro ficou na data de início. "
+                     "Para ver a evolução dia a dia, exporte o relatório com a divisão por dia.")})
+
+
+def _title_currency(mapping: dict) -> str | None:
+    """Moeda escrita no título das colunas de dinheiro, como em "Valor usado (BRL)"."""
+    found = {t: _split_currency(c)[1] for c, t in mapping.items() if t in ("ad_spend", "revenue")}
+    codes = [found[t] for t in ("ad_spend", "revenue") if found.get(t)]
+    if len(set(codes)) > 1:
+        raise ImportError_(f"O investimento está em {codes[0]} e a receita em {codes[1]}, o que daria um ROAS errado. "
+                           "Exporte as duas colunas na mesma moeda.")
+    return codes[0] if codes else None
+
+
+def _resolve_currency(src, valid, report, override, default, in_title):
     if override:
         code = normalize_currency(override)
         if not code:
             raise ImportError_(f"Moeda inválida: {override}. Use um código de 3 letras, como BRL ou USD.")
         if "currency" in src.columns:
             report.warnings.append("A moeda escolhida no envio substituiu a coluna de moeda do arquivo.")
+        elif in_title and in_title != code:
+            report.warnings.append(f"O título das colunas diz {in_title}, mas vale a moeda escolhida no envio: {code}.")
         return code, False
     if "currency" not in src.columns:
+        if in_title:
+            return in_title, False
         report.warnings.append(f"O arquivo não informa a moeda. Valores tratados como {default} (provisório).")
         return default, True
     codes = src["currency"].map(normalize_currency)
     counts = codes[valid].value_counts()
     if counts.empty:
+        if in_title:
+            return in_title, False
         report.warnings.append(f"Coluna de moeda sem valores válidos. Valores tratados como {default} (provisório).")
         return default, True
     main = counts.index[0]
