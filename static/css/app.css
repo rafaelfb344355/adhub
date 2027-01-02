@@ -475,8 +475,15 @@ a { color: var(--lilac); }
 .skeleton { position: relative; overflow: hidden; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, var(--skeleton-shine), transparent); animation: shimmer 1.4s infinite; }
 @keyframes shimmer { to { transform: translateX(100%); } }
-.sk-ai { height: 190px; }
-.sk-kpi { height: 124px; }
+/* Alturas próximas do conteúdo final: o que vem embaixo quase não pula quando ele chega. */
+.sk-banner { height: 47px; }
+.sk-toolbar { height: 67px; }
+.sk-ai { height: 490px; }
+.sk-kpi { height: 188px; }
+.sk-kpi.is-short { height: 106px; }
+@media (max-width: 1280px) { .sk-kpi { height: 323px; } .sk-kpi.is-short { height: 228px; } }
+@media (max-width: 1100px) { .sk-ai { height: 610px; } }
+@media (max-width: 760px) { .sk-banner { height: 90px; } .sk-kpi { height: 520px; } .sk-kpi.is-short { height: 330px; } .sk-ai { height: 1040px; } }
 .sk-chart { height: 380px; }
 
 /* Toasts */

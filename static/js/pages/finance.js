@@ -74,7 +74,7 @@ async function loadGroup() {
 
 async function load() {
   const my = ++seq;
-  clear(root).append(...skeleton("sk-kpis", "sk-chart"));
+  clear(root).append(...skeleton("sk-chart", "sk-chart"));
   const qs = filters.query();
   try {
     const [s, b] = await Promise.all([api(`/api/finance/summary${qs ? "?" + qs : ""}`),

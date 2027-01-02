@@ -169,7 +169,7 @@ async function loadEntities() {
 
 (async () => {
   try { filters = await new GlobalFilters().init(); }
-  catch (err) { root.append(alertBox("error", "Não foi possível carregar os filtros.", err.message)); return; }
+  catch (err) { clear(root).append(alertBox("error", "Não foi possível carregar os filtros.", err.message)); return; }
   window.addEventListener("filters:changed", loadEntities);
   loadEntities();
 })();

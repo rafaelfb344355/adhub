@@ -335,7 +335,7 @@ function render(data, overviewMonthly) {
 async function load() {
   const my = ++seq;
   segCache = {};
-  if (firstLoad) clear(root).append(toolbar(), ...skeleton("sk-kpi", "sk-chart"));
+  if (firstLoad) clear(root).append(toolbar(), ...(document.body.dataset.demo === "true" ? [demoBanner()] : []), ...skeleton("sk-kpi is-short", "sk-chart"));
   else root.classList.add("is-loading");
   try {
     const q = new URLSearchParams(filters.query());
@@ -355,7 +355,7 @@ async function load() {
 
 (async () => {
   try { filters = await new GlobalFilters().init(); }
-  catch (err) { root.append(alertBox("error", "Não foi possível carregar os filtros.", err.message)); return; }
+  catch (err) { clear(root).append(alertBox("error", "Não foi possível carregar os filtros.", err.message)); return; }
   window.addEventListener("filters:changed", load);
   load();
 })();

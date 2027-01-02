@@ -106,7 +106,8 @@
         </form>{% endif %}
       </div>
       {% endif %}
-      {% block content %}{% endblock %}</main>
+      {# Esqueleto já no HTML: a tela não fica em branco até o script e os filtros chegarem. #}
+      {% block content %}<div id="page" class="page {{ page_class or '' }}"{% if skeletons %} aria-busy="true"{% endif %}>{% for c in skeletons or [] if c != 'sk-banner' or has_demo %}<div class="skeleton {{ c }}" aria-hidden="true"></div>{% endfor %}</div>{% endblock %}</main>
   </div>
 </div>
 <div class="toasts" id="toasts" aria-live="polite"></div>

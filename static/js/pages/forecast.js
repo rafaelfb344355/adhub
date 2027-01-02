@@ -115,7 +115,7 @@ function render(data) {
 
 async function load() {
   const my = ++seq;
-  clear(root).append(el("div", { class: "page-tools" }, horizonBar()), ...skeleton("sk-kpis", "sk-chart"));
+  clear(root).append(el("div", { class: "page-tools" }, horizonBar()), ...skeleton("sk-kpi", "sk-chart"));
   const qs = filters.query();
   try {
     const data = await api(`/api/ml/forecast/daily?horizon=${horizon}${qs ? "&" + qs : ""}`);

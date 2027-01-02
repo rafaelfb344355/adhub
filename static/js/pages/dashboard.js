@@ -266,8 +266,7 @@ function render(ov, ins, fc) {
 
 async function load() {
   const my = ++seq;
-  if (firstLoad) { clear(root).append(...skeleton("sk-kpi", "sk-ai", "sk-chart")); }
-  else root.classList.add("is-loading");
+  if (!firstLoad) root.classList.add("is-loading");   // na primeira vez, o esqueleto já veio no HTML
   const qs = filters.query();
   const q = qs ? "?" + qs : "";
   try {
@@ -289,7 +288,7 @@ async function load() {
 
 (async () => {
   try { filters = await new GlobalFilters().init(); }
-  catch (err) { root.append(alertBox("error", "Não foi possível carregar os filtros.", err.message)); return; }
+  catch (err) { clear(root).append(alertBox("error", "Não foi possível carregar os filtros.", err.message)); return; }
   window.addEventListener("filters:changed", load);
   load();
 })();
