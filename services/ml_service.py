@@ -15,7 +15,7 @@ from services.dashboard_service import load_context
 from services.filters import FilterSpec
 from services.segments import DimensionError, add_campaign_key
 
-MODEL_VERSION = "8"  # mudar ao alterar a lógica de um modelo invalida o cache
+MODEL_VERSION = "9"  # mudar ao alterar a lógica de um modelo invalida o cache
 CLUSTER_ENTITIES = {
     "campaign": "Campanhas",
     "country_industry": "País × setor",
@@ -84,7 +84,7 @@ def anomalies(workspace_id: int, spec: FilterSpec, by: str = "auto") -> dict:
 def classify(workspace_id: int, spec: FilterSpec) -> dict:
     def compute(df):
         df, rule = add_campaign_key(df)
-        return {**classification.classify(df, "campaign"), "campaign_rule": rule}
+        return {**classification.classify(df, "campaign", spec.days()), "campaign_rule": rule}
     return _run(workspace_id, "classification", spec, compute)
 
 

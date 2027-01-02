@@ -8,6 +8,10 @@ import { alertBox, demoBanner, emptyState, icon, skeleton, toast } from "../ui.j
 const root = document.getElementById("page");
 // Sem histórico o detector não roda: "nenhuma anomalia" seria um falso "está tudo bem".
 const anomaliesNotChecked = (ins) => `Não foi possível verificar anomalias neste período. ${ins.anomaly_message || ""} Amplie o período.`;
+// Com poucas campanhas ou poucos dias não há comparação: "nenhuma está abaixo" também seria falso.
+const noRecommendation = (ins) => `${ins.classification_message ? `Sem recomendação prioritária para este recorte. ${ins.classification_message}`
+  : "Nenhuma recomendação prioritária para este recorte: nenhuma campanha está muito abaixo das demais."} ${
+  ins.anomaly_status === "ok" ? "Não há anomalias negativas recentes." : anomaliesNotChecked(ins)}`;
 const canImport = document.body.dataset.canImport === "true";
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const monthLabel = (ym) => { const [y, m] = ym.split("-"); return `${MONTHS[Number(m) - 1]}/${y.slice(2)}`; };
@@ -26,9 +30,7 @@ function aiCard(ins) {
       el("p", { class: "ai-source", text: ins?.narrative?.text ? "Redigido por IA a partir dos modelos do AdHub" : (ins?.source || "Modelos do AdHub aplicados aos seus dados") })));
   if (!ins || ins.status !== "ok" || !ins.top) {
     return el("section", { class: "ai-card" }, head,
-      el("p", { class: "ai-text", text: ins?.status === "ok"
-        ? `Nenhuma recomendação prioritária para este recorte: nenhuma campanha está muito abaixo das demais${ins.anomaly_status === "ok"
-          ? " e não há anomalias negativas recentes." : `. ${anomaliesNotChecked(ins)}`}`
+      el("p", { class: "ai-text", text: ins?.status === "ok" ? noRecommendation(ins)
         : "Não foi possível gerar recomendações para este recorte." }));
   }
   const t = ins.top;
