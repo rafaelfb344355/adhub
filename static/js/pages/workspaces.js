@@ -111,10 +111,11 @@ function membersBlock(ws) {
     const role = el("select", { id: "inv-role" }, ROLE_OPTS.map(([v, l]) => el("option", { value: v }, l)));
     parts.push(el("form", { class: "ws-form card-pad", onsubmit: async (e) => {
       e.preventDefault();
+      e.submitter.disabled = true;
       const r = await act(() => api("/api/workspaces/current/invitations", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.value, role: role.value }) }),
         (res) => res.email_sent ? "Convite criado e e-mail enviado." : "Convite criado. O e-mail não pôde ser enviado; avise a pessoa para entrar no AdHub.");
-      if (r) load();
+      if (r) load(); else e.submitter.disabled = false;
     } }, el("div", { class: "field field-grow" }, el("label", { for: "inv-email", text: "Convidar por e-mail" }), email),
       el("div", { class: "field" }, el("label", { for: "inv-role", text: "Papel" }), role),
       el("button", { class: "btn btn-primary", type: "submit" }, icon("mail", "icon-sm"), "Convidar")));
@@ -183,11 +184,12 @@ function allBlock(list) {
       } }, "Abrir"))));
   const form = el("form", { class: "ws-form card-pad", id: "novo", onsubmit: async (e) => {
     e.preventDefault();
+    e.submitter.disabled = true;                     // clique duplo criaria dois workspaces
     if (await act(() => api("/api/workspaces", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: name.value, description: desc.value }) }), "Workspace criado.")) {
       try { sessionStorage.removeItem("adhub:filters"); sessionStorage.removeItem("adhub:agent"); } catch { /* ignora */ }
       location.reload();
-    }
+    } else e.submitter.disabled = false;
   } }, el("div", { class: "field field-grow" }, el("label", { for: "new-name", text: "Novo workspace compartilhado" }), name),
     el("div", { class: "field field-grow" }, el("label", { for: "new-desc", text: "Descrição" }), desc),
     el("button", { class: "btn btn-primary", type: "submit" }, icon("square-pen", "icon-sm"), "Criar"));
