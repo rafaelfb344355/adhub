@@ -10,6 +10,7 @@ const PRIO = { critical: "badge-error", high: "badge-error", medium: "badge-warn
 const CONF = { alta: "badge-success", média: "badge-warning", baixa: "badge-muted" };
 const PCT_METRICS = new Set(["roi", "media_roi_pct", "ad_spend_change"]);
 let tab = location.hash.replace("#", "") in TABS ? location.hash.replace("#", "") : "problems";
+let seq = 0;
 let counts = { problem: 0, risk: 0, opportunity: 0 };
 
 function value(a, v) {
@@ -60,9 +61,10 @@ function tabsBar() {
       "aria-selected": String(k === tab), onclick: () => { tab = k; history.replaceState(null, "", `#${k}`); load(); } },
       l, badge[k] ? el("span", { class: "count", text: String(badge[k]) }) : null))),
     el("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async (e) => {
-      e.currentTarget.disabled = true;
+      const btn = e.currentTarget;                  // depois do await, e.currentTarget já é nulo
+      btn.disabled = true;
       try { const r = await api("/api/alerts/refresh", { method: "POST" }); toast(`Reavaliado: ${r.created} novo(s), ${r.auto_resolved} resolvido(s) sozinho(s).`); load(); }
-      catch (err) { toast(err.message, "error"); e.currentTarget.disabled = false; }
+      catch (err) { toast(err.message, "error"); btn.disabled = false; }
     } }, icon("refresh-cw", "icon-sm"), "Reavaliar agora"));
 }
 
@@ -104,15 +106,18 @@ async function settingsView() {
 }
 
 async function load() {
+  const my = ++seq;                                 // só a última aba pedida aparece
   clear(root).append(tabsBar(), ...skeleton("sk-chart"));
   try {
     if (tab === "settings") {
       const s = await settingsView();
+      if (my !== seq) return;
       clear(root).append(tabsBar(), s);
       return;
     }
     const q = tab === "problems" ? "status=open&kind=problem,risk" : tab === "opportunities" ? "status=open&kind=opportunity" : "status=resolved";
     const r = await api(`/api/alerts?${q}&per_page=50`);
+    if (my !== seq) return;
     counts = r.open_counts;
     const empty = { problems: "Nenhum problema ou risco aberto nos dados atuais.", opportunities: "Nenhuma oportunidade identificada nos dados atuais.",
       history: "Nenhum alerta resolvido ainda." }[tab];
@@ -120,7 +125,7 @@ async function load() {
       ...(r.alerts.length ? r.alerts.map((a) => alertCard(a, load)) : [alertBox("info", empty, tab === "history" ? "" : "O AdHub reavalia quando os dados mudam e a cada 15 minutos.")]),
       el("p", { class: "method-note", text: `Avaliado em ${dateTime(r.last_run.ran_at)}. Problemas são situações que já aconteceram nos dados; riscos são projeções da previsão diária e não representam prejuízo confirmado. Impactos são estimativas.` }));
   } catch (err) {
-    clear(root).append(tabsBar(), alertBox("error", "Não foi possível carregar os alertas.", err.message));
+    if (my === seq) clear(root).append(tabsBar(), alertBox("error", "Não foi possível carregar os alertas.", err.message));
   }
 }
 load();
