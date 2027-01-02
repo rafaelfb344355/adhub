@@ -95,16 +95,17 @@ def _notes(cur: dict) -> list[str]:
 
 
 def summary(workspace_id: int, spec: FilterSpec, whole_period: bool = False) -> dict:
-    """Sem período no filtro: últimos 30 dias (agente e e-mail) ou, com whole_period, tudo (tela, igual à Visão geral)."""
+    """Sem período no filtro: últimos 30 dias (agente e e-mail) ou, com whole_period, tudo (tela, igual à Visão geral).
+    Só com início ou só com fim, vale o período pedido até onde os dados vão."""
     ctx = load_context(workspace_id, spec)
     df = ctx["frame"]
     cur = compute(df)
     comparison = None
     if spec.start and spec.end:
         window = spec
-    elif whole_period and not df.empty:
+    elif (whole_period or spec.start or spec.end) and not df.empty:
         window = None
-        cur["period"] = _span(df, "todo o período")
+        cur["period"] = _open_span(spec, df)
         months = last_full_months(df)
         if months:
             a, b, end = compute(months[0]), compute(months[1]), months[2]
@@ -133,9 +134,13 @@ def _span(df: pd.DataFrame, label: str) -> dict:
     return {"start": df["date"].min().date().isoformat(), "end": df["date"].max().date().isoformat(), "label": label}
 
 
+def _open_span(spec: FilterSpec, df: pd.DataFrame) -> dict:
+    return _span(df, "período dos filtros" if spec.start or spec.end else "todo o período")
+
+
 def _default_window(spec: FilterSpec, df: pd.DataFrame):
     """Recorte do agente sem período nos filtros: últimos 30 dias dos dados, como em summary()."""
-    if spec.start and spec.end or df.empty:
+    if spec.start or spec.end or df.empty:
         return df, None
     recent = df[df["date"] >= df["date"].max() - timedelta(days=29)]
     return recent, _span(recent, "últimos 30 dias dos dados")
@@ -146,7 +151,7 @@ def breakdown(workspace_id: int, spec: FilterSpec, group_by: str) -> dict:
         raise ValueError("Agrupamento inválido.")
     ctx = load_context(workspace_id, spec)
     df = ctx["frame"]
-    period = None if (spec.start and spec.end) or df.empty else _span(df, "todo o período")
+    period = None if (spec.start and spec.end) or df.empty else _open_span(spec, df)
     if group_by == "campaign":
         df, _ = add_campaign_key(df)
     if group_by == "product":

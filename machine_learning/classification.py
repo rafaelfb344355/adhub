@@ -20,7 +20,8 @@ Três camadas, sempre identificadas separadamente na interface:
    borda. Não exige rótulos nem muitas campanhas.
 
 Campanhas com pouca evidência (investimento abaixo do percentil 10 ou menos de
-3 conversões) ficam como "Sem dados suficientes" em vez de receberem rótulo.
+3 conversões) ficam como "Sem dados suficientes" em vez de receberem rótulo. Com menos de
+uma semana no filtro nenhuma recebe: as vendas de um dia mudam a classe por acaso.
 """
 from __future__ import annotations
 
@@ -39,6 +40,7 @@ from services.metrics import symbol
 CLASSES = ["Escalar", "Manter", "Otimizar", "Pausar"]
 NOT_ENOUGH = "Sem dados suficientes"
 MIN_CONVERSIONS = 3
+MIN_DAYS = 7
 MIN_FOR_ML = 40
 MIN_PER_CLASS = 5
 SEED = 42
@@ -159,9 +161,14 @@ def _why_not(r: pd.Series, min_spend: float, cur: str = "") -> str:
     return " e ".join(reasons)
 
 
-def classify(df: pd.DataFrame, key: str = "campaign") -> dict:
+def classify(df: pd.DataFrame, key: str = "campaign", days: int | None = None) -> dict:
+    """days: tamanho do período pedido no filtro. Não é contado pelas datas porque um arquivo mensal tem um só dia."""
     feats = entity_features(df, key)
     feats = feats[feats["ad_spend"] > 0]
+    if days is not None and days < MIN_DAYS:
+        return {"status": "insufficient", "total": int(len(feats)),
+                "message": f"O período escolhido tem {days} dia{'s' if days > 1 else ''}, e classificar campanhas exige pelo menos "
+                           f"{MIN_DAYS}. Amplie o período."}
     complete = feats.dropna(subset=["roas", "cpa", "ctr"])
     spend_p10 = float(feats["ad_spend"].quantile(.10)) if len(feats) else 0.0
     enough = complete[(complete["ad_spend"] >= spend_p10) & (complete["conversions"] >= MIN_CONVERSIONS)]

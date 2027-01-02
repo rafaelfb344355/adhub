@@ -84,7 +84,7 @@ def anomalies(workspace_id: int, spec: FilterSpec, by: str = "auto") -> dict:
 def classify(workspace_id: int, spec: FilterSpec) -> dict:
     def compute(df):
         df, rule = add_campaign_key(df)
-        return {**classification.classify(df, "campaign"), "campaign_rule": rule}
+        return {**classification.classify(df, "campaign", spec.days()), "campaign_rule": rule}
     return _run(workspace_id, "classification", spec, compute)
 
 

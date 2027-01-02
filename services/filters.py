@@ -51,6 +51,10 @@ class FilterSpec:
     def with_period(self, start: date | None, end: date | None) -> "FilterSpec":
         return FilterSpec(start, end, self.platform, self.campaign_type, self.country, self.industry)
 
+    def days(self) -> int | None:
+        """Tamanho do período escolhido; None quando falta o início ou o fim."""
+        return (self.end - self.start).days + 1 if self.start and self.end else None
+
     def to_dict(self) -> dict:
         d = asdict(self)
         d["start"] = self.start.isoformat() if self.start else None

@@ -290,7 +290,7 @@ function renderClasses(body, r) {
           : el("span", { class: "badge badge-warning" }, icon("triangle-alert"), `sugere ${x.ml_class}`))))))),
     rows.length > state.classShown ? el("div", { class: "more" }, el("button", { class: "btn btn-secondary btn-sm", type: "button",
       onclick: () => { state.classShown += 20; renderClasses(clear(body), r); } }, `Mostrar mais (${num(rows.length - state.classShown)} restantes)`)) : null,
-    r.confidence_method ? el("p", { class: "method-note", text: r.confidence_method }) : null,
+    el("p", { class: "method-note", text: r.confidence_method || "Confiança de cada classe não calculada: são precisas 8 semanas de dados." }),
     el("p", { class: "method-note", text: "Pausar usa limites relativos à sua conta. Uma campanha com ROAS acima de 1x pode dar lucro, dependendo da sua margem; confirme antes de pausar." })].filter(Boolean));
 }
 

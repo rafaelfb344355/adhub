@@ -229,3 +229,38 @@ def test_csrf_mismatch_with_valid_session_is_in_portuguese(client):
     assert r.status_code == 400 and "desatualizada" in r.get_data(as_text=True)
     r = client.post("/login", data={"email": "ana@orga.com"})      # segundo clique em Entrar
     assert r.status_code == 302 and r.headers["Location"] == "/dashboard"
+
+
+def test_deleted_account_leaves_no_email_behind(client, app):
+    """A-12: o e-mail ficava no registro de envios, no convite aceito e na auditoria."""
+    login(client, email="vera@orga.com", password="errada-errada")       # falha de login também guarda o e-mail
+    share_with(client, "ana@orga.com", "vera@orga.com")                   # convite enviado e aceito
+    logout(client)
+    login(client, email="vera@orga.com")
+    _delete_account(client)
+    with app.app_context():
+        from sqlalchemy import text
+        from database.connection import Base, get_session
+        for table in Base.metadata.sorted_tables:
+            rows = get_session().execute(text(f'SELECT * FROM "{table.name}"')).fetchall()
+            assert not [r for r in rows if "vera@orga.com" in str(r)], table.name
+
+
+def test_simultaneous_signup_is_not_a_server_error(client, app, monkeypatch):
+    """A-01: no clique duplo os dois pedidos passam pela checagem de e-mail e o segundo bate no banco."""
+    from database.repositories import UserRepository
+    monkeypatch.setattr(UserRepository, "by_email", staticmethod(lambda email: None))
+    r = signup(client, "ana@orga.com")
+    assert r.status_code == 400 and "Já existe um usuário com este e-mail." in r.get_data(as_text=True)
+
+
+def test_login_after_expired_form_returns_to_the_page_not_to_the_post(client, app):
+    """A-13: com a senha trocada em outro navegador, o login levava a um endereço que só aceita envio de formulário."""
+    login(client)
+    token = csrf_token(client, "/configuracoes")
+    with client.session_transaction() as s:
+        s["sv"] = -1                                                   # senha trocada em outro lugar
+    r = client.post("/configuracoes/perfil", data={"name": "Ana", "csrf_token": token},
+                    headers={"Referer": "http://localhost/configuracoes"})
+    assert r.status_code == 302 and r.headers["Location"] == "/login?next=/configuracoes"
+    assert "não foi salva" in client.get("/login").get_data(as_text=True)

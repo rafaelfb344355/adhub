@@ -90,6 +90,15 @@ def test_goal_value_in_brazilian_format(client, typed, saved):
     assert r.status_code == 201 and r.get_json()["goals"][0]["value"] == saved
 
 
+@pytest.mark.parametrize("metric,typed,saved", [
+    ("roas_min", "3.125", 3.125), ("acos_max", "12.500", 12.5), ("roi_min", "1.234,5", 1234.5),      # ponto só: decimal
+    ("budget_monthly", "50.000", 50000), ("cpa_max", "1.250", 1250), ("cac_max", "1.250", 1250)])    # dinheiro: milhar
+def test_single_dot_is_thousands_only_in_money(client, metric, typed, saved):
+    login(client)
+    r = json_req(client, "POST", "/api/goals", {"metric": metric, "value": typed})
+    assert r.status_code == 201 and r.get_json()["goals"][0]["value"] == saved
+
+
 @pytest.mark.parametrize("typed", ["1e999", "inf", "nan", "1,234.56", "abc", None, True])
 def test_goal_rejects_non_finite_and_unreadable(client, typed):
     login(client)

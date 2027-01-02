@@ -8,6 +8,10 @@ import { alertBox, demoBanner, emptyState, icon, skeleton, toast } from "../ui.j
 const root = document.getElementById("page");
 // Sem histórico o detector não roda: "nenhuma anomalia" seria um falso "está tudo bem".
 const anomaliesNotChecked = (ins) => `Não foi possível verificar anomalias neste período. ${ins.anomaly_message || ""} Amplie o período.`;
+// Com poucas campanhas ou poucos dias não há comparação: "nenhuma está abaixo" também seria falso.
+const noRecommendation = (ins) => `${ins.classification_message ? `Sem recomendação prioritária para este recorte. ${ins.classification_message}`
+  : "Nenhuma recomendação prioritária para este recorte: nenhuma campanha está muito abaixo das demais."} ${
+  ins.anomaly_status === "ok" ? "Não há anomalias negativas recentes." : anomaliesNotChecked(ins)}`;
 const canImport = document.body.dataset.canImport === "true";
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const monthLabel = (ym) => { const [y, m] = ym.split("-"); return `${MONTHS[Number(m) - 1]}/${y.slice(2)}`; };
@@ -26,9 +30,7 @@ function aiCard(ins) {
       el("p", { class: "ai-source", text: ins?.narrative?.text ? "Redigido por IA a partir dos modelos do AdHub" : (ins?.source || "Modelos do AdHub aplicados aos seus dados") })));
   if (!ins || ins.status !== "ok" || !ins.top) {
     return el("section", { class: "ai-card" }, head,
-      el("p", { class: "ai-text", text: ins?.status === "ok"
-        ? `Nenhuma recomendação prioritária para este recorte: nenhuma campanha está muito abaixo das demais${ins.anomaly_status === "ok"
-          ? " e não há anomalias negativas recentes." : `. ${anomaliesNotChecked(ins)}`}`
+      el("p", { class: "ai-text", text: ins?.status === "ok" ? noRecommendation(ins)
         : "Não foi possível gerar recomendações para este recorte." }));
   }
   const t = ins.top;
@@ -112,11 +114,12 @@ function mainChart(ov, fc) {
   ], rows);
 
   let note;
-  if (!fc) note = "Calculando a previsão…";
+  if (fc === undefined) note = "Calculando a previsão…";
+  else if (!fc) note = "Não foi possível calcular a previsão agora. O histórico acima continua válido.";
   else if (fc.status === "insufficient") note = fc.message;
   else if (fc.status === "empty") note = null;
   else note = [...(fc.explanation || []).slice(0, 1), ...(fc.notes || []),
-    document.body.dataset.core === "true" ? "" : "Este gráfico usa o modelo mensal. A tela Previsões usa outro modelo, dia a dia, por isso os valores do mesmo mês podem ser diferentes: compare as faixas de 80%."].join(" ").trim();
+    `Este gráfico usa o modelo mensal. ${document.body.dataset.core === "true" ? "Os alertas usam" : "A tela Previsões e os alertas usam"} outro modelo, dia a dia, por isso os valores do mesmo mês podem ser diferentes: compare as faixas de 80%.`].join(" ").trim();
   if (note) card.card.append(el("div", { class: "forecast-note" }, icon("chart-line", "icon-sm"), el("p", { text: note })));
   return card.card;
 }
