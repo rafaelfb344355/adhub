@@ -103,3 +103,18 @@ def test_agent_chat_answers_in_browser(page, server):
     assert page.locator(".msg-ai .badge-success").count() >= 1          # números conferidos
     page.keyboard.press("Escape")
     assert page.locator(".agent-panel").is_hidden() and page.errors == []
+
+
+def test_import_asks_platform_when_file_has_no_column(page, server):
+    raw = b"Campaign name,Day,Amount spent (BRL),Impressions,Link clicks\nP,2024-06-01,10,100,5\nP,2024-06-02,20,200,9\n"
+    page.errors.clear()
+    page.goto(server + "/importacao")
+    page.set_input_files("#file-input", {"name": "meta.csv", "mimeType": "text/csv", "buffer": raw})
+    page.wait_for_selector("text=De qual plataforma é este arquivo?")
+    go = page.locator(".mapping-card .btn-primary")
+    assert go.is_disabled()
+    page.select_option("#file-platform", "Meta Ads")
+    go.click()
+    page.wait_for_selector("text=Relatório de importação")
+    assert "Meta Ads (2)" in page.inner_text("#report")
+    assert "Importado sem receita." in page.inner_text("#report .alert-warning") and page.errors == []
