@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import calendar
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import timedelta
 
 import pandas as pd
@@ -10,10 +12,31 @@ from services import metrics
 from services.filters import FilterSpec
 
 KPI_KEYS = ("ad_spend", "revenue", "roas", "cpa", "ctr")
+_loaded: ContextVar[dict | None] = ContextVar("recortes_lidos", default=None)
+
+
+@contextmanager
+def shared_reads():
+    """Dentro do bloco, o mesmo recorte é lido uma vez só do banco. Para quem monta várias análises de uma vez, sem gravar."""
+    token = _loaded.set({})
+    try:
+        yield
+    finally:
+        _loaded.reset(token)
 
 
 def load_context(workspace_id: int, spec: FilterSpec) -> dict:
     """Recorte filtrado + metadados. Reutilizado pelo detalhamento e pelo agente."""
+    cache = _loaded.get()
+    if cache is None:
+        return _load_context(workspace_id, spec)
+    if (workspace_id, spec) not in cache:
+        cache[workspace_id, spec] = _load_context(workspace_id, spec)
+    found = cache[workspace_id, spec]
+    return {**found, "frame": found["frame"].copy(), "notes": list(found["notes"])}
+
+
+def _load_context(workspace_id: int, spec: FilterSpec) -> dict:
     from services import currency as fx
     df = CampaignRepository.load_frame(workspace_id, spec)
     df, currency, assumed, excluded, notes = fx.convert(df, workspace_id)

@@ -261,6 +261,11 @@ def _safe(fn, *args):
 
 def build(workspace_id: int, spec: FilterSpec) -> dict:
     """Monta o contexto completo. Devolve {'context': dict, 'hash': str, 'empty': bool}."""
+    with dashboard_service.shared_reads():
+        return _build(workspace_id, spec)
+
+
+def _build(workspace_id: int, spec: FilterSpec) -> dict:
     ov = dashboard_service.overview(workspace_id, spec)
     meta = ov["meta"]
     if ov.get("empty"):

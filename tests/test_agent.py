@@ -138,6 +138,17 @@ def test_guardrails_type_awareness(sample_ctx):
 # Modo de reserva (sem LLM)
 # --------------------------------------------------------------------------- #
 
+def test_context_reads_the_same_rows_once(loaded, app, monkeypatch):
+    """No servidor de 0,1 CPU, cada leitura repetida das linhas custa meio segundo por pergunta."""
+    from database.repositories import CampaignRepository
+    read, original = [], CampaignRepository.load_frame
+    monkeypatch.setattr(CampaignRepository, "load_frame", staticmethod(lambda ws, spec=None: read.append(spec) or original(ws, spec)))
+    with app.app_context():
+        from tests.conftest import personal_ws
+        build(personal_ws("ana@orga.com"), FilterSpec())
+    assert read.count(FilterSpec()) == 1
+
+
 def test_guardrails_read_every_change_as_percentage():
     index = guardrails.build_index({"kpis": {"roas": 5.18}, "change_pct": {"revenue": -24.9, "roas": -14.7, "cpa": 15.5}})
     assert guardrails.check("A receita caiu 24,9%, o ROAS caiu 14,7% e o CPA subiu 15,5%.", index=index)["ok"]
