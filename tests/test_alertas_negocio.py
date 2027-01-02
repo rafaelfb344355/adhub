@@ -77,6 +77,40 @@ def test_without_product_cost_the_alert_says_profit_is_unknown():
     assert "sem custos dos produtos, o lucro real não é conhecido" in f.evidence
 
 
+def _two_products(losing_share):
+    """Campanha com ROAS de 9,60x em que só o produto que perde (`losing_share` da receita) tem custo informado."""
+    df = _df(campaigns={"Kit": (50, 960 * (1 - losing_share), 10, 50, 960 * (1 - losing_share), 10)})
+    bad = _df(campaigns={"Kit": (50, 960 * losing_share, 2, 50, 960 * losing_share, 2)})
+    return pd.concat([df.assign(cogs=np.nan), bad.assign(cogs=bad["revenue"] * 2 / 3)], ignore_index=True)
+
+
+def _media_losses(df):
+    return [f for f in eng.evaluate(df, _cfg(), "BRL")[0] if f.category == "media_loss"]
+
+
+def test_cost_on_a_small_part_of_the_revenue_does_not_make_a_loss():
+    assert _media_losses(_two_products(0.06)) == []                     # 6% da receita com custo, ROAS de 9,60x
+    one_day = _df(campaigns={"Kit": (100, 960, 10, 100, 960, 10)}).assign(cogs=np.nan)
+    one_day.loc[one_day.index[-1], "cogs"] = 950                        # custo em um único dia
+    assert _media_losses(one_day) == []
+
+
+def test_loss_compares_roas_and_breakeven_of_the_same_rows():
+    # 90% da receita tem custo (margem de 20%); a outra parte vende sem custo informado e com pouca mídia
+    df = pd.concat([_df(campaigns={"Kit": (100, 90, 5, 300, 900, 5)}).assign(cogs=lambda d: d["revenue"] * 0.8),
+                    _df(campaigns={"Kit": (10, 10, 5, 10, 100, 5)}).assign(cogs=np.nan)], ignore_index=True)
+    f = _media_losses(df)[0]
+    assert f.current == pytest.approx(3) and f.reference == pytest.approx(5)          # a campanha toda tem ROAS de 3,23x
+    assert "ROAS de 5,00x e está em 3,00x" in f.evidence and "90% da receita" in f.evidence
+
+
+def test_loss_by_roi_says_when_the_cost_covers_too_little():
+    df = _df(campaigns={"Ruim": (100, 80, 10, 100, 80, 10)}).assign(cogs=np.nan)
+    df.loc[df.index[-3:], "cogs"] = 10
+    f = _media_losses(df)[0]
+    assert f.metric == "roi" and "custo dos produtos em só 10% da receita" in f.evidence
+
+
 def test_demo_alerts_use_the_product_cost_and_do_not_fear_january(client):
     alerts = _demo_until(client)
     loss = {a["entity"]: a for a in alerts if a["category"] == "media_loss"}

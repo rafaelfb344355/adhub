@@ -42,7 +42,11 @@ def test_finance_never_invents_profit():
 def test_finance_partial_cost_coverage():
     r = compute(_frame(revenue=[1000, 1000], ad_spend=[100, 100], conversions=[1, 1], cogs=[300, np.nan]))
     assert r["gross_profit"] == 700 and r["coverage"]["gross_revenue_pct"] == 50
-    assert r["after_media"] == 600                        # só a mídia das linhas que trazem custo
+    assert r["after_media"] is None and r["breakeven_roas"] is None      # metade da receita sem custo: não dá veredito
+    r = compute(_frame(revenue=[900, 100], ad_spend=[100, 100], conversions=[1, 1], cogs=[300, np.nan]))
+    assert r["coverage"]["gross_revenue_pct"] == 90
+    assert r["after_media"] == 500 and r["breakeven_roas"] == 1.5        # só a receita e a mídia das linhas com custo
+    assert r["roas"] == 5 and r["coverage"]["gross_roas"] == 9           # o equilíbrio se compara com o ROAS das mesmas linhas
 
 
 def test_breakeven_needs_a_positive_margin():

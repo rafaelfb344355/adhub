@@ -12,6 +12,7 @@ Definições (todas verificáveis nos testes):
 - Sobra depois da mídia = lucro bruto − investimento, nas mesmas linhas. Ainda não desconta taxas do
   marketplace, frete e impostos.
 - ROAS de equilíbrio = receita ÷ lucro bruto: abaixo dele, a margem do produto não paga o anúncio.
+- Sobra e ROAS de equilíbrio só saem quando o custo dos produtos cobre ao menos MIN_COST_COVERAGE da receita.
 - Lucro líquido (estimado) = receita − custo dos produtos − outros custos − investimento, nas
   linhas que trazem os dois custos. A cobertura (quanto da receita tem custos informados) é
   sempre devolvida: lucro calculado sobre 30% da receita não representa o negócio inteiro.
@@ -30,6 +31,9 @@ from services.segments import add_campaign_key
 
 GROUPS = {"platform": "Plataforma", "campaign": "Campanha", "product": "Produto", "country": "País",
           "industry": "Setor", "campaign_type": "Tipo de campanha"}
+# Com menos receita coberta que isto (%), a sobra falaria só de uma parte: um produto que perde, o único com custo
+# informado, faria a campanha inteira parecer no prejuízo. Vale para os alertas, o agente e a tela.
+MIN_COST_COVERAGE = 80.0
 KEYS = ("revenue", "ad_spend", "media_result", "media_roi_pct", "roas", "cpa", "cac", "avg_ticket", "conversions",
         "gross_profit", "gross_margin_pct", "after_media", "breakeven_roas", "net_profit", "net_margin_pct")
 
@@ -55,16 +59,17 @@ def compute(df: pd.DataFrame) -> dict:
     out["cac"] = _div(nc["ad_spend"].sum(), nc["new_customers"].sum()) if len(nc) else None
     cov["cac_spend_pct"] = _div(nc["ad_spend"].sum(), spend, 100) if len(nc) else 0.0
     g = df[df["cogs"].notna() & df["revenue"].notna()] if "cogs" in df else df.iloc[0:0]
+    out["gross_profit"] = out["gross_margin_pct"] = out["after_media"] = out["breakeven_roas"] = None
+    cov["gross_revenue_pct"] = _div(g["revenue"].sum(), rev, 100) if len(g) else 0.0
     if len(g):
-        g_rev = g["revenue"].sum()
+        g_rev, g_spend = g["revenue"].sum(), g["ad_spend"].sum()
         gross = g_rev - g["cogs"].sum()
         out["gross_profit"] = clean(gross)
         out["gross_margin_pct"] = _div(gross, g_rev, 100)
-        out["after_media"] = clean(gross - g["ad_spend"].sum())
-        out["breakeven_roas"] = _div(g_rev, gross) if gross > 0 else None
-    else:
-        out["gross_profit"] = out["gross_margin_pct"] = out["after_media"] = out["breakeven_roas"] = None
-    cov["gross_revenue_pct"] = _div(g["revenue"].sum(), rev, 100) if len(g) else 0.0
+        cov["gross_roas"] = _div(g_rev, g_spend)          # o ROAS a comparar com o de equilíbrio: o das mesmas linhas
+        if cov["gross_revenue_pct"] is None or cov["gross_revenue_pct"] >= MIN_COST_COVERAGE:      # None: nada vendido
+            out["after_media"] = clean(gross - g_spend)
+            out["breakeven_roas"] = _div(g_rev, gross) if gross > 0 else None
     n = g[g["other_costs"].notna()] if len(g) and "other_costs" in g else g.iloc[0:0]
     if len(n):
         n_rev = n["revenue"].sum()
