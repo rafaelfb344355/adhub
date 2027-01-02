@@ -14,21 +14,28 @@ import json
 import math
 import re
 
+import pandas as pd
+
 from machine_learning.trend_detection import by_scope, describe
 from services import alert_service, dashboard_service, finance_service, goals_service, metrics, ml_service, recommendation_service
 from services.dashboard_service import load_context
 from services.details_service import ranking
 from services.filters import FilterSpec
+from services.segments import add_campaign_key
 
 MAX_TEXT = 120
 PER_CLASS = 5
 MAX_ANOMALIES = 10
+MAX_CAMPAIGNS = 20       # maiores em investimento: ficha e série mensal
+MAX_SERIES_MONTHS = 13   # permite comparar com o mesmo mês do ano anterior
+MAX_ANOMALY_CAMPAIGNS = 60   # o detector roda uma vez por campanha: com centenas delas, a pergunta levaria segundos
 MAX_ALERTS = 12
 _CTRL = re.compile(r"[\x00-\x1f\x7f<>`]")
 
 
 LONG_TEXT = 700          # frases montadas pelo próprio AdHub: cortar no meio tiraria a ação ou a ressalva
-LONG_KEYS = {"problem", "reason", "action", "caveat", "recommendation", "evidence", "descricao", "acao", "mensagem"}
+LONG_KEYS = {"problem", "reason", "action", "caveat", "recommendation", "evidence", "descricao", "acao", "mensagem", "legenda",
+             "notas"}
 
 
 def sanitize(value, limit: int = MAX_TEXT):
@@ -48,8 +55,80 @@ def sanitize(value, limit: int = MAX_TEXT):
 
 def _seg(rows, key):
     return [{key: r[key], "investimento": r["ad_spend"], "participacao_invest_pct": r.get("spend_share"),
-             "receita": r["revenue"], "roas": r["roas"], "cpa": r["cpa"], "ctr_pct": r["ctr"],
+             "receita": r["revenue"], "roas": r["roas"], "acos_pct": r["acos"], "cpa": r["cpa"], "ctr_pct": r["ctr"],
              "conversoes": r["conversions"]} for r in rows]
+
+
+def _money_view(df, key: str) -> dict:
+    """Por segmento: quanto sobra depois dos produtos e da mídia e o ROAS que empata (as contas da tela Rentabilidade)."""
+    out = {}
+    for k, part in df.groupby(key):
+        c = finance_service.compute(part)
+        out[str(k)] = {"investimento": c["ad_spend"], "receita": c["revenue"], "roas": c["roas"], "sobra": c["after_media"],
+                       "roas_de_equilibrio": c["breakeven_roas"]}
+    return out
+
+
+def _with_money(rows: list[dict], key: str, df, recent) -> list[dict]:
+    """Junta a sobra a cada linha. `recent`: últimos 30 dias dos dados, só quando a tela não tem período escolhido."""
+    total, last = _money_view(df, key), _money_view(recent, key) if recent is not None else {}
+    return [{**r, **{k: total[r[key]][k] for k in ("sobra", "roas_de_equilibrio")},
+             **({"ultimos_30_dias": last.get(r[key])} if recent is not None else {})} for r in rows]
+
+
+def _campaigns(df, recent, cls: dict) -> list[dict]:
+    """As maiores campanhas em investimento, com classe e sobra."""
+    classes = {r["campaign"]: r for r in cls.get("rows", [])}
+    platform = df.groupby("campaign")["platform"].first()
+    top = sorted(metrics.group(df, "campaign"), key=lambda r: -(r["ad_spend"] or 0))[:MAX_CAMPAIGNS]
+    names = [r["campaign"] for r in top]
+    rows = _with_money(_seg(top, "campaign"), "campaign", df[df["campaign"].isin(names)],
+                       None if recent is None else recent[recent["campaign"].isin(names)])
+    out = []
+    for r in rows:
+        name = r.pop("campaign")
+        c = classes.get(name, {})
+        conf = c.get("class_confidence")
+        out.append({"campanha": name, "plataforma": str(platform[name]), **r, "classe": c.get("class"),
+                    "confianca_pct": conf * 100 if conf is not None else None})
+    return out
+
+
+def _monthly_by(df, key: str, names: list[str]) -> dict:
+    """Receita, investimento, ROAS e sobra por mês de cada segmento, em listas na ordem de `meses` (cabe em menos texto)."""
+    df = df[df[key].isin(names)].assign(mes=df["date"].dt.to_period("M"))
+    months = sorted(df["mes"].unique())[-MAX_SERIES_MONTHS:]
+    cells = {(r[key], r["mes"]): r for r in metrics.group(df, [key, "mes"])}
+    left = df["sobra"].groupby([df[key], df["mes"]]).sum(min_count=1)
+    whole = lambda v: None if v is None or pd.isna(v) else round(v)
+    pick = lambda n, col: [cells.get((n, m), {}).get(col) for m in months]
+    return {"meses": [_mlabel(str(m)) for m in months],
+            "series": [{"s": n, "receita": [whole(v) for v in pick(n, "revenue")],
+                        "investimento": [whole(v) for v in pick(n, "ad_spend")],
+                        "roas": [None if v is None else round(v, 2) for v in pick(n, "roas")],
+                        "sobra": [whole(left.get((n, m))) for m in months]} for n in names]}
+
+
+def _anomaly(a: dict) -> dict:
+    out = {"s": a["scope"], "metrica": a["metric_label"], "tipo": a["kind"], "semana": a["period"]["label"],
+           "inicio": a["period"]["start"], "fim": a["period"]["end"], "variacao_pct": a["change_pct"]}
+    return out | ({"acao": a["action"]} if a.get("tracking") else {})
+
+
+def _anomalies(anom: dict, by_campaign: dict | None) -> dict:
+    if anom.get("status") != "ok":
+        return {"status": anom.get("status"), "mensagem": anom.get("message")}
+    negative = [a for a in anom["alerts"] if a["is_negative"]]
+    out = {"granularidade": anom.get("granularity"), "metodo": anom.get("method"), "total": anom["counts"]["total"],
+           "negativas": len(negative),
+           "nota": "principais traz só as negativas, da mais recente para a mais antiga; as demais são altas ou quedas de custo",
+           "principais": [{k: a[k] for k in ("scope", "metric_label", "kind", "value", "expected", "change_pct",
+                                             "is_negative", "impact", "impact_text")} | {"periodo": a["period"]["label"]}
+                          for a in negative[:MAX_ANOMALIES]]}
+    if by_campaign and by_campaign.get("status") == "ok":
+        out["negativas_por_campanha"] = [_anomaly(a) for a in by_campaign["alerts"]
+                                         if a["is_negative"] and a["scope"] != "Total da conta"][:30]
+    return out
 
 
 def _forecast(fc: dict) -> dict:
@@ -103,7 +182,7 @@ def _budget(plan: dict) -> dict:
             "valor_ganho_minimo": plan["gain_low"], "valor_ganho_maximo": plan["gain_high"], "chance_de_ganho_pct": plan["probability"] * 100,
             "campanhas": [{"campanha": r["campaign"], "investimento_atual": r["spend"], "investimento_sugerido": r["suggested"],
                            "variacao_pct": r["change_pct"], "valor_do_proximo_real": r["marginal_return"]}
-                          for r in plan["rows"] if abs(r["change_pct"]) >= 2][:10],
+                          for r in plan["rows"] if abs(r["change_pct"]) >= 2],
             "aviso": "A verba total não muda. Estimativa observacional; testar aos poucos."}
 
 
@@ -136,7 +215,7 @@ def _daily_forecast(fc: dict) -> dict:
 def _finance(fin: dict) -> dict:
     cur = fin.get("current") or {}
     keys = ("revenue", "ad_spend", "conversions", "media_result", "media_roi_pct", "roas", "cpa", "cac", "avg_ticket",
-            "gross_profit", "gross_margin_pct", "net_profit", "net_margin_pct")
+            "gross_profit", "gross_margin_pct", "after_media", "breakeven_roas", "net_profit", "net_margin_pct")
     comp = fin.get("comparison")
     return {"periodo": cur.get("period"), "valores": {k: cur.get(k) for k in keys},
             "cobertura_pct": cur.get("coverage"),
@@ -144,6 +223,7 @@ def _finance(fin: dict) -> dict:
             "variacao_pct_vs_anterior": comp and {f"{k}_pct": v for k, v in comp["change_pct"].items() if v is not None},
             "notas": fin.get("notes", [])[:4],
             "legenda": "media_result=receita−investimento (NÃO é lucro); media_roi_pct=ROI de mídia em %; "
+                       "after_media=quanto sobra depois dos produtos e da mídia (sem taxas, frete e impostos); breakeven_roas=ROAS que empata; "
                        "lucro/margem são null quando o arquivo não traz custos; cac é null sem a coluna de novos clientes"}
 
 
@@ -189,13 +269,21 @@ def build(workspace_id: int, spec: FilterSpec) -> dict:
                else "A organização ainda não importou dados."}
         return {"context": sanitize(ctx), "hash": _hash(ctx), "empty": True}
 
-    df = load_context(workspace_id, spec)["frame"]
+    df, _ = add_campaign_key(load_context(workspace_id, spec)["frame"])
+    df["sobra"] = df["revenue"] - df["cogs"] - df["ad_spend"]      # vazia nas linhas sem custo dos produtos
+    recent, last30 = finance_service._default_window(spec, df)
+    recent = recent if last30 else None
     cls = ml_service.classify(workspace_id, spec)
     ins = recommendation_service.insights(workspace_id, spec)
     clusters = ml_service.clusters(workspace_id, spec)
     anom = ml_service.anomalies(workspace_id, spec)
+    # Por plataforma, a falha de uma campanha só se dilui no total (ex.: o pixel quebrado da demonstração).
+    anom_campaign = ml_service.anomalies(workspace_id, spec, by="campaign") if df["campaign"].nunique() <= MAX_ANOMALY_CAMPAIGNS else None
     fc = ml_service.forecast(workspace_id, spec)
     rk = ranking(df)
+    platforms = _with_money(_seg(ov["by_platform"], "platform"), "platform", df, recent)
+    campaigns = _campaigns(df, recent, cls)
+    left = df["sobra"].groupby(df["date"].dt.strftime("%Y-%m")).sum(min_count=1)
 
     ctx = {
         "escopo": {"filtros": spec.to_dict(), "periodo": meta["period"], "moeda": meta["currency"],
@@ -203,13 +291,17 @@ def build(workspace_id: int, spec: FilterSpec) -> dict:
                    "registros": ov["kpis"]["rows"], "observacoes": meta["notes"],
                    "aviso_atribuicao": meta.get("attribution_note"),
                    "definicao_de_campanha": rk.get("rule")},
-        "kpis_do_periodo": {k: ov["kpis"][k] for k in ("ad_spend", "revenue", "roas", "cpa", "ctr", "cpc", "conversions",
+        "kpis_do_periodo": {k: ov["kpis"][k] for k in ("ad_spend", "revenue", "roas", "acos", "cpa", "ctr", "cpc", "conversions",
                                                          "impressions", "clicks")},
-        "nota_kpis": "ad_spend=investimento, revenue=receita, ctr em %, cpa e cpc na moeda do escopo",
+        "nota_kpis": "ad_spend=investimento, revenue=receita, ctr e acos em % (acos=investimento÷receita), cpa e cpc na moeda do escopo",
         "comparacao_kpis": ov.get("comparison"),
         "mensal": [{"mes": m["month"], "rotulo": m["label"], "investimento": m["ad_spend"], "receita": m["revenue"],
-                    "roas": m["roas"], "cpa": m["cpa"], "ctr_pct": m["ctr"]} for m in ov["monthly"]],
-        "por_plataforma": _seg(ov["by_platform"], "platform"),
+                    "roas": m["roas"], "acos_pct": m["acos"], "cpa": m["cpa"], "ctr_pct": m["ctr"], "conversoes": m["conversions"],
+                    "sobra": left.get(m["month"])} for m in ov["monthly"]],
+        "por_plataforma": platforms,
+        "campanhas": campaigns, "campanhas_total": int(df["campaign"].nunique()),
+        "mensal_por_plataforma": _monthly_by(df, "platform", [p["platform"] for p in platforms]),
+        "mensal_por_campanha": _monthly_by(df, "campaign", [c["campanha"] for c in campaigns]),
         "por_tipo_de_campanha": _seg(metrics.group(df, "campaign_type"), "campaign_type"),
         "por_pais": _seg(metrics.group(df, "country"), "country"),
         "por_setor": _seg(metrics.group(df, "industry"), "industry"),
@@ -228,12 +320,7 @@ def build(workspace_id: int, spec: FilterSpec) -> dict:
                                             for g in clusters["groups"]], "silhouette": clusters["silhouette_best"],
                                  "qualidade": clusters["quality"]} if clusters.get("status") == "ok"
                                 else {"status": clusters.get("status"), "mensagem": clusters.get("message")}),
-        "anomalias": ({"granularidade": anom.get("granularity"), "metodo": anom.get("method"),
-                       "total": anom.get("counts", {}).get("total"),
-                       "principais": [{k: a[k] for k in ("scope", "metric_label", "kind", "value", "expected", "change_pct",
-                                                         "is_negative", "impact", "impact_text")} | {"periodo": a["period"]["label"]}
-                                      for a in anom.get("alerts", [])[:MAX_ANOMALIES]]}
-                      if anom.get("status") == "ok" else {"status": anom.get("status"), "mensagem": anom.get("message")}),
+        "anomalias": _anomalies(anom, anom_campaign),
         "recomendacoes": [{k: r[k] for k in ("title", "problem", "reason", "action", "caveat")} | {
             "indicador": r["indicator"], "impacto_estimado": r["impact"]} for r in ins.get("recommendations", [])],
         "plano_de_verba": _budget(ins.get("budget_plan") or {}),
@@ -263,8 +350,9 @@ def _hash(ctx: dict) -> str:
 
 
 # Ordem de corte quando o provedor gratuito tem limite de tamanho: do menos para o mais essencial.
-TRIM_ORDER = ("agrupamentos_kmeans", "por_setor", "por_tipo_de_campanha", "por_pais", "variacao_mensal_do_roas",
-              "anomalias", "previsao_3_meses", "mensal", "campanhas_perdendo_forca", "classificacao_campanhas", "plano_de_verba", "recomendacoes")
+TRIM_ORDER = ("agrupamentos_kmeans", "por_setor", "por_tipo_de_campanha", "por_pais", "mensal_por_campanha", "mensal_por_plataforma",
+              "variacao_mensal_do_roas", "anomalias", "previsao_3_meses", "mensal", "campanhas", "campanhas_perdendo_forca",
+              "classificacao_campanhas", "plano_de_verba", "recomendacoes")
 
 
 def fit(ctx: dict, max_chars: int | None) -> dict:

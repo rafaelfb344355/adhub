@@ -27,9 +27,10 @@ _YEAR = re.compile(r"^(19|20)\d{2}$")
 _DATE = re.compile(r"\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b|\b\d{4}-\d{2}(?:-\d{2})?\b|\b[a-zç]{3}/\d{2}\b", re.IGNORECASE)
 
 KEY_TYPES = [  # (padrão na chave do contexto, tipo)
+    (re.compile(r"_pct$"), "pct"),          # antes do resto: "breakeven_roas_pct" é uma variação em %, não um ROAS
     (re.compile(r"roas", re.I), "roas"),
-    (re.compile(r"pct|ctr|change|share|part|mape|erro|acuracia|accuracy|f1|silhouette|variacao", re.I), "pct"),
-    (re.compile(r"invest|receita|revenue|spend|cpa|cpc|impact|previsto|minimo|maximo|min_spend|value|expected|valor", re.I), "money"),
+    (re.compile(r"pct|ctr|acos|change|share|part|mape|erro|acuracia|accuracy|f1|silhouette|variacao", re.I), "pct"),
+    (re.compile(r"invest|receita|revenue|spend|cpa|cpc|impact|previsto|minimo|maximo|min_spend|value|expected|valor|sobra|after_media", re.I), "money"),
 ]
 
 
