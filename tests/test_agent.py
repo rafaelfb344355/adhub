@@ -203,6 +203,45 @@ def test_rules_mode_answers_demo_questions(demo_ctx, question, expected, forbidd
     assert chk["ok"], chk["unsupported"]
 
 
+@pytest.mark.parametrize("question,start,expected", [
+    # ordena pela métrica pedida
+    ("Qual plataforma vendeu mais?", "**Google Ads** tem a maior receita: **R$ 1.836.433**", ["receita R$ 1.511.630"]),
+    ("Qual plataforma gastou mais?", "**Google Ads** tem o maior investimento: **R$ 316.995**", []),
+    ("Qual plataforma vendeu menos?", "**TikTok Ads** tem a menor receita", []),
+    ("Qual plataforma tem o melhor CPA?", "**Shopee Ads** tem o menor CPA: **R$ 14,00**", []),
+    ("Qual campanha gastou mais?", "A campanha com o maior investimento de 01/01 a 31/12/2025 é **Prospecção - Cozinha (Meta Ads)**", []),
+    ("Qual a melhor plataforma para investir?", "**Mercado Ads** tem o melhor retorno: ROAS de 7,96x", []),
+    # atende o mês da comparação
+    ("Compare Google e Meta em novembro", "Em nov/25, **Google Ads** teve o melhor retorno: ROAS de 5,86x", ["receita R$ 78.019", "ROAS 2,88x"]),
+    ("Qual plataforma vendeu mais em novembro?", "Em nov/25, **Google Ads** teve a maior receita: **R$ 231.849**", []),
+    # diz quando não tem a métrica ou a plataforma
+    ("CPA do Google em dezembro", "Não tenho o CPA em **Google Ads** por mês.", ["filtro de período", "O que tenho é o ROAS", "4,61x"]),
+    ("Qual o CPA do Google?", "O CPA de **Google Ads** de 01/01 a 31/12/2025 foi de **R$ 27,62**", []),
+    ("Qual meu CTR nos últimos 30 dias?", "O CTR de 01/01 a 31/12/2025", ["não tenho o CTR só dos últimos 30 dias"]),
+    ("Compare Google e LinkedIn", "**Google Ads**", ["Não há dados de LinkedIn Ads neste recorte"]),
+    # qual mês
+    ("Em que mês vendi mais?", "**nov/25** foi o mês com a maior receita: **R$ 635.093**", ["**mai/25**: R$ 501.970"]),
+    ("Em que mês o Google vendeu mais?", "**nov/25** foi o mês com a maior receita em **Google Ads**", []),
+    ("Qual foi o pior mês?", "**dez/25** foi o mês com o menor ROAS: **4,44x**", []),
+    ("Em que mês o CPA do Google foi menor?", "Não tenho o CPA em **Google Ads** por mês.", []),
+])
+def test_rules_mode_answers_what_was_asked(demo_ctx, question, start, expected):
+    text, state = fallback.respond(demo_ctx, question)
+    assert state == "rules" and text.startswith(start) and all(x in text for x in expected), text
+    assert guardrails.check(text, demo_ctx)["ok"]
+
+
+@pytest.mark.parametrize("question", ["Quanto gastei ontem?", "Quanto vendi na semana passada?", "Quanto gastei nos últimos 7 dias?",
+                                      "Quanto faturei em 2024?", "Como foi a Meta em 10/11?", "Por que o ROAS caiu essa semana?"])
+def test_rules_mode_does_not_answer_another_period(demo_ctx, question):
+    text, state = fallback.respond(demo_ctx, question)
+    assert state == "not_understood" and text.startswith(fallback.UNKNOWN_PERIOD) and "R$" not in text
+
+
+def test_anomalies_of_a_week_say_the_list_is_wider(demo_ctx):
+    assert fallback.answer(demo_ctx, "Teve algo estranho na semana passada?").startswith("Não separo por dia ou semana aqui")
+
+
 def test_demo_margins_match_profitability_screen(demo_ctx, app):
     """A sobra do agente, somada por mês, por plataforma e por campanha, é a mesma conta da Rentabilidade."""
     total = sum(p["sobra"] for p in demo_ctx["por_plataforma"])
