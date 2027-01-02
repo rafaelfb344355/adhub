@@ -16,7 +16,6 @@ from services.filters import FilterSpec
 from services.segments import DimensionError, add_campaign_key
 
 MODEL_VERSION = "8"  # mudar ao alterar a lógica de um modelo invalida o cache
-MAX_ANOMALY_CAMPAIGNS = 60   # o detector roda uma vez por campanha: com centenas delas, a avaliação levaria muitos segundos a mais
 CLUSTER_ENTITIES = {
     "campaign": "Campanhas",
     "country_industry": "País × setor",
@@ -27,6 +26,9 @@ CLUSTER_ENTITIES = {
 def _params_hash(spec: FilterSpec, **params) -> str:
     raw = json.dumps({"v": MODEL_VERSION, "f": spec.to_dict(), **params}, sort_keys=True, default=str)
     return hashlib.sha256(raw.encode()).hexdigest()
+
+
+MAX_ANOMALY_CAMPAIGNS = 60   # o detector roda uma vez por campanha: com centenas delas, a avaliação levaria muitos segundos a mais
 
 
 def _run(workspace_id: int, model_type: str, spec: FilterSpec, compute, **params) -> dict:

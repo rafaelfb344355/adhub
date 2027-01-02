@@ -188,7 +188,8 @@ O frontend usa apenas `Flask`, `requests` e `gunicorn`. Os modelos usam bibliote
 - Lucro líquido = lucro bruto − investimento − outros custos
 - Margem = lucro líquido ÷ receita
 
-Cada indicador informa a cobertura: quantas linhas tinham o dado necessário.
+Cada indicador informa a cobertura: quantas linhas tinham o dado necessário. A sobra depois da mídia, o ROAS de equilíbrio e o lucro
+líquido só aparecem quando os custos cobrem pelo menos 80% da receita. Vale para a tela, os alertas e o agente.
 
 ## 7. Regras dos alertas
 
@@ -202,7 +203,7 @@ Cada indicador informa a cobertura: quantas linhas tinham o dado necessário.
 
 | Regra | Tipo | O que verifica | Limiar padrão | Prioridade | Cooldown |
 |---|---|---|---|---|---|
-| `media_loss` | problema | Receita abaixo do investimento (ROI de mídia abaixo do limiar); com custo dos produtos no arquivo, também margem que não paga os anúncios (desde jan/2027) | 0% | alta | 72 h |
+| `media_loss` | problema | Receita abaixo do investimento (ROI de mídia abaixo do limiar); com custo dos produtos no arquivo, também margem que não paga os anúncios (desde jan/2027; exige custo em 80% da receita ou mais) | 0% | alta | 72 h |
 | `spend_up_no_revenue` | problema | Investimento sobe e a receita não acompanha | +20% | média | 72 h |
 | `goal_breach` | problema | Meta cadastrada (ROAS, ROI, CPA, CAC...) fora da faixa | metas | alta | 24 h |
 | `cac_rising` | problema | CAC em alta | +25% | média | 72 h |

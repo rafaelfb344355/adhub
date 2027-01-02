@@ -24,7 +24,6 @@ from services import alert_engine as eng
 from services import metrics
 from services.dashboard_service import load_context
 from services.filters import FilterSpec
-from services.segments import add_campaign_key
 
 log = logging.getLogger("adhub.alerts")
 STALE_AFTER = timedelta(minutes=15)
@@ -128,6 +127,7 @@ def _negative_anomalies(workspace_id: int, spec: FilterSpec, frame, window_days:
     A falha de uma campanha só (pixel quebrado) some no total da plataforma, por isso o detector roda também por
     campanha. A da plataforma sai quando uma campanha dela explica a mesma métrica no mesmo período."""
     from services import ml_service
+    from services.segments import add_campaign_key
     last_day = frame["date"].max()
     # Pela plataforma dos dados, não pelo nome: sem nome, a campanha é "Google Ads / Search / ...".
     platform_of = add_campaign_key(frame)[0].groupby("campaign")["platform"].first()

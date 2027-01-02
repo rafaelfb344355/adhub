@@ -121,6 +121,59 @@ def test_demo_alerts_use_the_product_cost_and_do_not_fear_january(client):
     assert not [a for a in alerts if a["category"] == "future_risk"]
 
 
+# ------------------------------------------------------------------ anomalias por campanha: teto e dona da campanha
+
+def _broken_campaign_csv(names=True):
+    """Duas plataformas com duas campanhas cada; na última semana, a maior do Google para de registrar a maior parte das vendas."""
+    days = pd.date_range("2025-06-02", periods=140)                      # segunda a domingo, 20 semanas
+    lines = ["date,platform,campaign_type,industry,country,campaign_name,ad_spend,revenue,conversions,clicks,impressions"]
+    rng = np.random.default_rng(3)
+    for i, d in enumerate(days):
+        for platform, kind, spend in (("Google Ads", "Search", 300), ("Google Ads", "Video", 40), ("Meta Ads", "Video", 60), ("Meta Ads", "Display", 50)):
+            sold = spend * 4 * rng.uniform(.95, 1.05) * (.2 if kind == "Search" and i >= 133 else 1)
+            lines.append(f"{d.date()},{platform},{kind},Casa,BR,{f'{platform[:4]} {kind}' if names else ''},{spend},{sold:.2f},{round(sold / 20)},"
+                         f"{spend},{spend * 50}")
+    return "\n".join(lines).encode()
+
+
+def _campaign_anomalies(client, app, names):
+    from services import alert_service
+    from services.filters import FilterSpec
+    from tests.conftest import personal_ws
+    from tests.test_imports_api import upload
+    login(client)
+    assert upload(client, _broken_campaign_csv(names), "quebra.csv").status_code == 201
+    with app.app_context():
+        from services.dashboard_service import load_context
+        ws = personal_ws("ana@orga.com")
+        return alert_service._extras(ws, {}, load_context(ws, FilterSpec())["frame"])["anomalies"]
+
+
+def test_campaign_detector_has_a_ceiling_and_logs_the_cut(client, app, monkeypatch, caplog):
+    from services import ml_service
+    monkeypatch.setattr(ml_service, "MAX_ANOMALY_CAMPAIGNS", 2)
+    with caplog.at_level("INFO", logger="adhub.alerts"):
+        found = _campaign_anomalies(client, app, True)
+    assert "2 ficaram de fora" in caplog.text
+    assert {a["scope"] for a in found if a.get("entity_type") == "campaign"} == {"Goog Search (Google Ads)"}     # a maior em investimento
+
+
+@pytest.mark.parametrize("names", [True, False])
+def test_platform_anomaly_gives_way_to_the_campaign_that_explains_it(client, app, names):
+    found = _campaign_anomalies(client, app, names)
+    campaign = "Goog Search (Google Ads)" if names else "Google Ads / Search / BR / Casa"
+    explained = {(a["metric"], a["period"]["start"]) for a in found if a["scope"] == campaign}
+    assert explained
+    assert not [a for a in found if a["scope"] == "Google Ads" and (a["metric"], a["period"]["start"]) in explained]
+
+
+def test_agent_finds_the_alerts_of_a_campaign_without_name():
+    from ai.fallback import _about
+    google = {"tipo": "plataforma", "nome": "Google Ads"}
+    assert _about(google, "Google Ads / Search / BR / Casa") and _about(google, "Marca (Google Ads)")
+    assert not _about(google, "Meta Ads / Search / BR / Casa")
+
+
 # ------------------------------------------------------------------ marca sazonal
 
 def test_seasonal_mark_is_only_for_peaks_of_revenue_or_spend(demo_anomalies):
@@ -199,56 +252,3 @@ def test_ctr_wear_is_a_hypothesis_to_check_on_the_platform(demo):
     worn = [a for a in demo.get("/api/alerts?per_page=100").get_json()["alerts"]
             if a["category"] == "fatigue" and "TikTok" in a["entity"]]
     assert "pode ser desgaste do criativo" in worn[0]["recommendation"] and "Confira a frequência" in worn[0]["recommendation"]
-
-
-# ------------------------------------------------------------------ anomalias por campanha: teto e dona da campanha
-
-def _broken_campaign_csv(names=True):
-    """Duas plataformas com duas campanhas cada; na última semana, a maior do Google para de registrar a maior parte das vendas."""
-    days = pd.date_range("2025-06-02", periods=140)                      # segunda a domingo, 20 semanas
-    lines = ["date,platform,campaign_type,industry,country,campaign_name,ad_spend,revenue,conversions,clicks,impressions"]
-    rng = np.random.default_rng(3)
-    for i, d in enumerate(days):
-        for platform, kind, spend in (("Google Ads", "Search", 300), ("Google Ads", "Video", 40), ("Meta Ads", "Video", 60), ("Meta Ads", "Display", 50)):
-            sold = spend * 4 * rng.uniform(.95, 1.05) * (.2 if kind == "Search" and i >= 133 else 1)
-            lines.append(f"{d.date()},{platform},{kind},Casa,BR,{f'{platform[:4]} {kind}' if names else ''},{spend},{sold:.2f},{round(sold / 20)},"
-                         f"{spend},{spend * 50}")
-    return "\n".join(lines).encode()
-
-
-def _campaign_anomalies(client, app, names):
-    from services import alert_service
-    from services.filters import FilterSpec
-    from tests.conftest import personal_ws
-    from tests.test_imports_api import upload
-    login(client)
-    assert upload(client, _broken_campaign_csv(names), "quebra.csv").status_code == 201
-    with app.app_context():
-        from services.dashboard_service import load_context
-        ws = personal_ws("ana@orga.com")
-        return alert_service._extras(ws, {}, load_context(ws, FilterSpec())["frame"])["anomalies"]
-
-
-def test_campaign_detector_has_a_ceiling_and_logs_the_cut(client, app, monkeypatch, caplog):
-    from services import ml_service
-    monkeypatch.setattr(ml_service, "MAX_ANOMALY_CAMPAIGNS", 2)
-    with caplog.at_level("INFO", logger="adhub.alerts"):
-        found = _campaign_anomalies(client, app, True)
-    assert "2 ficaram de fora" in caplog.text
-    assert {a["scope"] for a in found if a.get("entity_type") == "campaign"} == {"Goog Search (Google Ads)"}     # a maior em investimento
-
-
-@pytest.mark.parametrize("names", [True, False])
-def test_platform_anomaly_gives_way_to_the_campaign_that_explains_it(client, app, names):
-    found = _campaign_anomalies(client, app, names)
-    campaign = "Goog Search (Google Ads)" if names else "Google Ads / Search / BR / Casa"
-    explained = {(a["metric"], a["period"]["start"]) for a in found if a["scope"] == campaign}
-    assert explained
-    assert not [a for a in found if a["scope"] == "Google Ads" and (a["metric"], a["period"]["start"]) in explained]
-
-
-def test_agent_finds_the_alerts_of_a_campaign_without_name():
-    from ai.fallback import _about
-    google = {"tipo": "plataforma", "nome": "Google Ads"}
-    assert _about(google, "Google Ads / Search / BR / Casa") and _about(google, "Marca (Google Ads)")
-    assert not _about(google, "Meta Ads / Search / BR / Casa")
