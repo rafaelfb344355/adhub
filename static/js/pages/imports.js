@@ -94,7 +94,7 @@ async function upload(file, opts, zone) {
     } else {
       clear(reportHost).append(alertBox("error", "O envio não foi concluído.", err.message));
     }
-  } finally { zone.classList.remove("is-busy"); loadHistory(); }
+  } finally { zone.classList.remove("is-busy"); historyPage = 1; loadHistory(); }
 }
 
 // Nome e categoria de uma plataforma que ainda não está no workspace.
@@ -183,7 +183,7 @@ async function loadDemo(e) {
   btn.disabled = true;
   try { renderReport(await api("/api/imports/demo", { method: "POST" })); toast("Dados de demonstração carregados."); }
   catch (err) { toast(err.status === 409 ? "Os dados de demonstração já estão carregados." : err.message, err.status === 409 ? "info" : "error"); }
-  finally { btn.disabled = false; loadHistory(); }
+  finally { btn.disabled = false; historyPage = 1; loadHistory(); }
 }
 
 // --------------------------------------------------------------------------- //
@@ -262,12 +262,17 @@ async function remove(it) {
   catch (err) { toast(err.message, "error"); }
 }
 
+let historyPage = 1;
+
 async function loadHistory() {
-  let items;
-  try { items = (await api("/api/imports")).imports; }
+  let items, paging;
+  try {
+    ({ imports: items, pagination: paging } = await api(`/api/imports?page=${historyPage}`));
+    if (!items.length && historyPage > 1) { historyPage = paging.pages; return loadHistory(); }   // a última da página foi excluída
+  }
   catch (err) { clear(historyHost).append(alertBox("error", "Não foi possível carregar o histórico.", err.message)); return; }
   const card = el("section", { class: "card" }, el("header", { class: "card-head" }, el("div", {}, el("h2", { text: "Histórico de importações" }),
-    el("p", { class: "card-sub", text: items.length ? `${items.length} ${items.length === 1 ? "arquivo" : "arquivos"}` : "Nenhum arquivo ainda" }))));
+    el("p", { class: "card-sub", text: paging.total ? `${num(paging.total)} ${paging.total === 1 ? "arquivo" : "arquivos"}` : "Nenhum arquivo ainda" }))));
   clear(historyHost).append(card);
   if (!items.length) { card.append(el("p", { class: "card-pad muted", text: canImport ? "O primeiro arquivo enviado aparece aqui." : "Nenhuma importação ainda." })); return; }
   card.append(el("div", { class: "table-scroll" }, el("table", { class: "table" },
@@ -283,6 +288,12 @@ async function loadHistory() {
       el("td", { class: "num row-actions" },
         el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => openReport(it.id) }, icon("file-text", "icon-sm"), "Relatório"),
         it.can_delete ? el("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-label": `Excluir ${it.filename}`, onclick: () => remove(it) }, icon("trash-2", "icon-sm")) : null)))))));
+  if (paging.pages > 1) {
+    const go = (text, page) => el("button", { class: "btn btn-secondary btn-sm", type: "button", disabled: page < 1 || page > paging.pages,
+      onclick: () => { historyPage = page; loadHistory(); } }, text);
+    card.append(el("div", { class: "card-foot row-actions" }, go("Mais recentes", paging.page - 1),
+      el("span", { class: "muted", text: ` Página ${paging.page} de ${paging.pages} ` }), go("Mais antigas", paging.page + 1)));
+  }
   if (items.some((i) => i.currency_assumed)) card.append(el("p", { class: "card-foot", text: "* Moeda não informada no arquivo; tratada provisoriamente como a moeda principal do workspace." }));
 }
 
