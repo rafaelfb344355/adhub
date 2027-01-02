@@ -261,7 +261,9 @@ function renderClasses(body, r) {
   const mlBox = el("div", { class: "ml-box" },
     el("div", {}, el("h3", { text: "Como a classificação é feita" }),
       el("ul", { class: "factor-list" }, r.rules.map((x) => el("li", { text: x }))),
-      el("p", { class: "dim", text: `${num(r.classified)} campanhas classificadas; ${num(r.not_classified)} sem dados suficientes (${r.not_classified_reason})` })),
+      el("p", { class: "dim", text: `${num(r.classified)} campanhas classificadas; ${num(r.not_classified)} sem classe${r.not_classified ? ":" : "."}` }),
+      r.not_classified_rows?.length ? el("ul", { class: "factor-list" }, [...r.not_classified_rows.slice(0, 10).map((x) => el("li", { text: `${x.campaign}: ${x.reason}` })),
+        r.not_classified > 10 ? el("li", { text: `e mais ${num(r.not_classified - 10)}. ${r.not_classified_reason}` }) : null].filter(Boolean)) : null),
     ml.status === "ok" ? el("div", {}, el("h3", { text: `Modelo supervisionado: ${ml.algorithm}` }),
       el("p", { text: `Treinado com ${ml.trained_on}. Validação cruzada (${ml.cv_folds} partes): acurácia ${pct(ml.accuracy * 100, 1)}, F1 ${num(ml.f1_macro, 2)}. ${num(ml.disagreements)} casos de borda em que o modelo discorda das regras.` }),
       ...ml.importance.slice(0, 4).map((i) => { const b = el("div", { class: "imp-bar" }); b.style.width = `${Math.max(2, (i.importance / ml.importance[0].importance) * 100)}%`;
