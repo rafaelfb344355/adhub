@@ -179,3 +179,22 @@ def test_goals_change_alerts_right_away(client):
     assert len(open_goals()) == 1
     json_req(client, "DELETE", f"/api/goals/{goal['id']}")
     assert open_goals() == []
+
+
+def test_goal_saved_during_an_evaluation_is_not_missed(client, monkeypatch):
+    """Duas metas seguidas: a segunda chegava no meio da avaliação da primeira e esperava 15 minutos."""
+    from services import goals_service
+    from tests.test_imports_api import upload
+    login(client)
+    raw = "data;plataforma;campanha;investimento;receita\n" + "".join(f"2026-01-{d:02d};Google;A;100;300\n" for d in range(1, 32))
+    upload(client, raw.encode())
+    evaluate, calls = eng.evaluate, []
+
+    def slow(*args):
+        if not calls:
+            goals_service.save(1, None, None, "roas_min", "5")
+        calls.append(1)
+        return evaluate(*args)
+    monkeypatch.setattr(eng, "evaluate", slow)
+    alerts = lambda: {a["metric"] for a in client.get("/api/alerts?status=open").get_json()["alerts"] if a["category"] == "goal_breach"}
+    assert alerts() == set() and alerts() == {"roas_min"}
