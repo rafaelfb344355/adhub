@@ -9,9 +9,10 @@ const ACCEPT = ".csv,.tsv,.txt,.xlsx,.json";
 const MAX_MB = 25;
 const FIELD_LABELS = { date: "Data", platform: "Plataforma", campaign_type: "Tipo de campanha", industry: "Setor", country: "País",
   campaign_name: "Campanha", impressions: "Impressões", clicks: "Cliques", ad_spend: "Investimento", conversions: "Conversões",
-  revenue: "Receita", currency: "Moeda", ctr: "CTR", cpc: "CPC", cpa: "CPA", roas: "ROAS" };
+  revenue: "Receita", cogs: "Custo dos produtos", other_costs: "Outros custos", new_customers: "Novos clientes", product: "Produto", currency: "Moeda", ctr: "CTR", cpc: "CPC", cpa: "CPA", roas: "ROAS" };
 const STATUS = { success: ["badge-success", "circle-check", "Concluída"], partial: ["badge-warning", "triangle-alert", "Parcial"],
   failed: ["badge-error", "circle-x", "Falhou"] };
+const METHODS = { exato: "nome reconhecido", "sinônimo": "nome reconhecido", aproximado: "nome parecido, confira" };
 const label = (k) => FIELD_LABELS[k] || k;
 const size = (b) => (b == null ? "—" : b < 1024 ? `${b} B` : b < 1048576 ? `${num(b / 1024, 1)} KB` : `${num(b / 1048576, 1)} MB`);
 const chip = (s) => { const [cls, ic, txt] = STATUS[s] || ["badge-muted", "info", s]; return el("span", { class: `badge ${cls}` }, icon(ic), txt); };
@@ -32,7 +33,7 @@ function uploader() {
     el("div", { class: "drop-icon" }, icon("cloud-upload", "icon-lg")),
     el("p", { class: "drop-title", text: "Arraste o arquivo de campanhas para cá" }),
     el("p", { class: "drop-hint", text: `CSV, TSV, TXT, XLSX ou JSON · até ${MAX_MB} MB · colunas em português ou inglês` }), pick);
-  const send = (file, replace = false) => upload(file, currency.value, replace, zone);
+  const send = (file) => upload(file, { currency: currency.value }, zone);
   input.addEventListener("change", () => { if (input.files[0]) send(input.files[0]); input.value = ""; });
   zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
   ["dragenter", "dragover"].forEach((t) => zone.addEventListener(t, (e) => { e.preventDefault(); zone.classList.add("is-over"); }));
@@ -45,61 +46,103 @@ function uploader() {
   });
   return el("section", { class: "card" },
     el("header", { class: "card-head" }, el("div", {}, el("h2", { text: "Importar arquivo de campanhas" }),
-      el("p", { class: "card-sub", text: "Obrigatórias: data, plataforma e investimento. CTR, CPC, CPA e ROAS são recalculados a partir dos dados brutos." }))),
+      el("p", { class: "card-sub", text: "Obrigatórias: data e investimento. Se o arquivo não disser a plataforma, perguntamos qual é. CTR, CPC, CPA e ROAS são recalculados." }))),
     zone, input,
     el("div", { class: "upload-options" },
       el("div", { class: "field" }, el("label", { for: "currency", text: "Moeda dos valores" }), currency),
       el("p", { class: "muted" }, "Sem arquivo à mão? ", el("button", { class: "btn-link", type: "button", onclick: loadDemo }, "Carregar dados de demonstração"))));
 }
 
-async function upload(file, currency, replace, zone, platformMap = null) {
+// opts: { currency, replace, platform, platformMap }, acumuladas a cada resposta que o usuário dá.
+async function upload(file, opts, zone) {
   const ext = file.name.split(".").pop().toLowerCase();
   if (!ACCEPT.split(",").includes("." + ext)) { toast("Formato não suportado. Use CSV, TSV, TXT, XLSX ou JSON.", "error"); return; }
   if (file.size > MAX_MB * 1048576) { toast(`O arquivo tem mais de ${MAX_MB} MB.`, "error"); return; }
   const fd = new FormData();
   fd.append("file", file);
-  if (currency) fd.append("currency", currency);
-  if (replace) fd.append("replace", "true");
-  if (platformMap) fd.append("platform_map", JSON.stringify(platformMap));
+  if (opts.currency) fd.append("currency", opts.currency);
+  if (opts.replace) fd.append("replace", "true");
+  if (opts.platform) fd.append("platform", opts.platform);
+  if (opts.platformMap) fd.append("platform_map", JSON.stringify(opts.platformMap));
+  const again = (more) => upload(file, { ...opts, ...more }, zone);
   zone.classList.add("is-busy");
   clear(reportHost).append(alertBox("info", "Processando", `${file.name} (${size(file.size)})…`, "loader-circle"));
   try {
     const batch = await api("/api/imports", { method: "POST", body: fd });
     renderReport(batch);
-    toast(batch.status === "success" ? `${num(batch.rows_imported)} linhas importadas.` : `Importação parcial: ${num(batch.rows_imported)} linhas aproveitadas.`, batch.status === "success" ? "success" : "warning");
+    const noticed = batch.report?.highlights?.length;
+    toast(batch.status === "success" ? `${num(batch.rows_imported)} linhas importadas.${noticed ? " Veja o aviso no relatório." : ""}`
+      : `Importação parcial: ${num(batch.rows_imported)} linhas aproveitadas.`, batch.status === "success" && !noticed ? "success" : "warning");
   } catch (err) {
     if (err.status === 409) {
       const prev = err.body.duplicate_of;
       clear(reportHost).append(el("div", { class: "alert alert-warning" }, icon("triangle-alert"),
         el("div", {}, el("strong", { text: "Este arquivo já foi importado." }),
           ` Em ${dateTime(prev.created_at)}, com ${num(prev.rows_imported)} linhas. `,
-          el("button", { class: "btn-link", type: "button", onclick: () => upload(file, currency, true, zone, platformMap) }, "Substituir a importação anterior"))));
+          el("button", { class: "btn-link", type: "button", onclick: () => again({ replace: true }) }, "Substituir a importação anterior"))));
     } else if (err.status === 422 && err.body.code === "platform_mapping_required") {
-      clear(reportHost).append(mappingPanel(err.body, (map) => upload(file, currency, replace, zone, map)));
+      clear(reportHost).append(mappingPanel(err.body, (platformMap) => again({ platformMap })));
+    } else if (err.status === 422 && err.body.code === "file_platform_required") {
+      clear(reportHost).append(filePlatformPanel(file, err.body, again));
+      document.getElementById("file-platform").focus();
     } else if (err.status === 422) {
       renderReport(err.body);
-      toast("Nenhuma linha válida no arquivo.", "error");
+      toast("Nada foi importado. Veja o motivo no relatório.", "error");
     } else {
       clear(reportHost).append(alertBox("error", "O envio não foi concluído.", err.message));
     }
   } finally { zone.classList.remove("is-busy"); loadHistory(); }
 }
 
+// Nome e categoria de uma plataforma que ainda não está no workspace.
+function newPlatformFields(info, value = "") {
+  const name = el("input", { class: "input", value, maxlength: 60, placeholder: "Nome da plataforma", "aria-label": "Nome da nova plataforma" });
+  const category = el("select", { class: "select", "aria-label": "Categoria" },
+    Object.entries(info.categories || {}).map(([v, l]) => el("option", { value: v, selected: v === "other" }, l)));
+  return { box: el("div", { class: "map-detail" }, name, category), name, category,
+    choice: () => ({ action: "new", name: name.value.trim(), category: category.value }) };
+}
+
+// Relatório de uma plataforma só, sem a coluna de plataforma: a resposta vale para todas as linhas.
+function filePlatformPanel(file, info, again) {
+  const OTHER = "__other__";
+  const select = el("select", { id: "file-platform", class: "select" }, el("option", { value: "" }, "Escolha a plataforma"),
+    info.platforms.map((p) => el("option", { value: p }, p)), el("option", { value: OTHER }, "Outra (cadastrar nova)"));
+  const extra = newPlatformFields(info);
+  extra.box.hidden = true;
+  const go = el("button", { class: "btn btn-primary", type: "button", disabled: true, onclick: () => {
+    if (select.value !== OTHER) { again({ platform: select.value }); return; }
+    const choice = extra.choice();
+    again({ platform: choice.name, platformMap: { [choice.name]: choice } });
+  } }, icon("upload", "icon-sm"), "Importar");
+  const refresh = () => {
+    extra.box.hidden = select.value !== OTHER;
+    go.disabled = !select.value || (select.value === OTHER && extra.name.value.trim().length < 2);
+  };
+  select.addEventListener("change", refresh);
+  extra.name.addEventListener("input", refresh);
+  return el("section", { class: "card mapping-card" },
+    el("header", { class: "card-head" }, el("div", {}, el("h2", {}, el("label", { for: "file-platform", text: "De qual plataforma é este arquivo?" })),
+      el("p", { class: "card-sub", text: "Nada foi gravado ainda. O arquivo não tem a coluna plataforma; a sua resposta vale para todas as linhas." }))),
+    el("div", { class: "card-pad map-list" }, el("div", { class: "map-row" },
+      el("div", { class: "map-value" }, el("strong", { text: file.name }), el("span", { class: "dim small", text: `${num(info.rows)} ${info.rows === 1 ? "linha" : "linhas"}` })),
+      select, extra.box)),
+    el("div", { class: "card-pad" }, go));
+}
+
 // Plataformas que o workspace ainda não conhece: o usuário decide antes de gravar.
 function mappingPanel(info, resubmit) {
-  const cats = Object.entries(info.categories || {});
   const rows = info.unknown.map((u, i) => {
     const action = el("select", { id: `map-act-${i}`, class: "select", "aria-label": `O que fazer com ${u.value}` },
       el("option", { value: "new" }, "Cadastrar como nova plataforma"),
       el("option", { value: "alias" }, "É a mesma plataforma que…"),
       el("option", { value: "ignore" }, "Não importar estas linhas"));
-    const name = el("input", { class: "input", value: u.value, maxlength: 60, "aria-label": "Nome da nova plataforma" });
-    const category = el("select", { class: "select", "aria-label": "Categoria" }, cats.map(([v, l]) => el("option", { value: v, selected: v === "other" }, l)));
+    const fresh = newPlatformFields(info, u.value);
     const target = el("select", { class: "select", "aria-label": "Plataforma existente" }, info.platforms.map((p) => el("option", { value: p }, p)));
-    const newBox = el("div", { class: "map-detail" }, name, category);
+    const newBox = fresh.box;
     const aliasBox = el("div", { class: "map-detail", hidden: true }, target);
     action.addEventListener("change", () => { newBox.hidden = action.value !== "new"; aliasBox.hidden = action.value !== "alias"; });
-    const get = () => (action.value === "new" ? { action: "new", name: name.value.trim(), category: category.value }
+    const get = () => (action.value === "new" ? fresh.choice()
       : action.value === "alias" ? { action: "alias", target: target.value } : { action: "ignore" });
     return { u, get, node: el("div", { class: "map-row" },
       el("div", { class: "map-value" }, el("strong", { text: u.value }), el("span", { class: "dim small", text: `${num(u.rows)} ${u.rows === 1 ? "linha" : "linhas"}` })),
@@ -140,6 +183,7 @@ function renderReport(batch) {
       el("p", { class: "file-pill" }, icon("file-text", "icon-sm"), `${r.filename} · ${size(r.file_size)} · ${(r.file_format || "").toUpperCase()}`)),
     chip(r.status))];
   if (r.errors?.length) parts.push(el("div", { class: "card-pad" }, alertBox("error", r.errors.join(" "))));
+  (r.highlights || []).forEach((h) => parts.push(el("div", { class: "card-pad" }, alertBox("warning", h.title, h.text))));
   parts.push(el("div", { class: "stat-cards" },
     statCard("database", "info", r.rows_total, "registros processados"),
     statCard("circle-check", "success", r.rows_imported, "aproveitados"),
@@ -166,7 +210,7 @@ function renderReport(batch) {
     parts.push(section("Colunas identificadas", el("div", { class: "table-scroll" }, el("table", { class: "table" },
       el("thead", {}, el("tr", {}, el("th", { text: "No arquivo" }), el("th", { text: "Campo no AdHub" }), el("th", { text: "Como" }))),
       el("tbody", {}, r.columns_identified.map((c) => el("tr", {}, el("td", { class: "strong", text: c.source }), el("td", { text: label(c.target) }),
-        el("td", { class: "dim", text: c.method }))))))));
+        el("td", { class: "dim", text: METHODS[c.method] || c.method }))))))));
   }
   const gaps = [];
   if (r.missing_required?.length) gaps.push(el("p", {}, el("strong", { text: "Obrigatórias ausentes: " }), r.missing_required.map(label).join(", ")));

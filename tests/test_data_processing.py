@@ -119,7 +119,7 @@ not-a-date,Google Ads,1000,10,50,1,100
     reasons = {d["reason"]: d for d in r.drop_reasons}
     assert reasons["data ausente ou inválida"]["rows"] == [3]       # linha no arquivo (cabeçalho = 1)
     assert reasons["plataforma ausente ou não reconhecida"]["rows"] == [4]
-    assert reasons["investimento (ad_spend) ausente"]["rows"] == [5]
+    assert reasons["investimento ausente"]["rows"] == [5]
     assert reasons["valor negativo"]["rows"] == [6]
     assert reasons["cliques maiores que impressões"]["rows"] == [7]
     assert reasons["valor numérico inválido"]["rows"] == [8]

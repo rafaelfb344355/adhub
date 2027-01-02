@@ -482,7 +482,7 @@ def map_columns(columns: list[str], report: ImportReport) -> dict[str, str]:
     report.derived_recalculated = [t for t in DERIVED if t in used]
     for item in report.columns_identified:
         if item["target"] in DERIVED:
-            item["method"] += " (ignorada: recalculada)"
+            item["method"] = "não usada: o AdHub recalcula"
     report.missing_required = [c for c in REQUIRED if c not in used]
     report.missing_optional = [c for c in (*DIMENSIONS, "impressions", "clicks", "conversions", "revenue")
                                if c not in used]
