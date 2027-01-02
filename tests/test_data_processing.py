@@ -386,3 +386,99 @@ def test_sample_files_import_as_before(name, rows, sums):
     df, r = process_file(open(f"sample_data/{name}", "rb").read(), name)
     assert r.status == "success" and len(df) == r.rows_total == rows and r.highlights == []
     assert df[["ad_spend", "revenue", "impressions", "clicks", "conversions"]].sum().round(2).tolist() == sums
+
+
+@pytest.mark.parametrize("other,main", [("vendas", "receita"), ("receita", "vendas")])
+def test_main_name_wins_over_synonym_in_any_order(other, main):
+    values = {"receita": "6500", "vendas": "12"}
+    csv = f"data;plataforma;custo;investimento;{other};{main}\n01/01/2025;Google;30;100;{values[other]};{values[main]}\n"
+    df, r = process_file(csv.encode(), "x.csv")
+    assert df.iloc[0][["ad_spend", "revenue"]].tolist() == [100, 6500]
+    assert any('foi usada a coluna "receita"' in w for w in r.warnings)
+
+
+@pytest.mark.parametrize("days", [("2025/01/02", "2025/01/05", "2025/01/31"), ("20250102", "20250105", "20250131"),
+                                  ("2025.01.02", "2025/01/05 10:00", "2025-01-31T08:00:00")])
+def test_year_first_dates_are_not_swapped(days):
+    df, r = process_file(("date,platform,ad_spend\n" + "".join(f"{d},Google,10\n" for d in days)).encode(), "x.csv")
+    assert df["date"].dt.strftime("%d/%m/%Y").tolist() == ["02/01/2025", "05/01/2025", "31/01/2025"]
+    assert r.date_order == "ano-mês-dia" and not any("ambíguas" in w for w in r.warnings)
+
+
+def test_impossible_and_absurd_dates_are_dropped_with_the_line(monkeypatch):
+    monkeypatch.setattr("services.data_processing._today", lambda: pd.Timestamp("2025-06-01"))
+    days = ["10/01/2025", "10/01/0205", "10/01/1900", "10/01/2035", "10/01/2205", "31/02/2025"]
+    csv = "data;plataforma;investimento\n" + "".join(f"{d};Google;10\n" for d in days)
+    df, r = process_file(csv.encode(), "x.csv")
+    assert len(df) == 1 and r.period_end == "2025-01-10" and r.highlights[0]["title"] == "Importado sem receita."
+    rows = {d["reason"]: d["rows"] for d in r.drop_reasons}
+    assert rows["data ausente ou inválida"] == [3, 7]
+    assert next(v for k, v in rows.items() if "fora da faixa" in k) == [4, 5, 6]
+
+
+def test_near_future_dates_are_kept_and_highlighted(monkeypatch):
+    monkeypatch.setattr("services.data_processing._today", lambda: pd.Timestamp("2025-06-01"))
+    df, r = process_file(b"date,platform,ad_spend,revenue\n2025-05-31,Google,10,20\n2025-12-31,Google,10,20\n", "x.csv")
+    assert len(df) == 2 and "31/12/2025" in r.highlights[0]["text"]
+
+
+def test_mixed_decimal_marks_are_read_right_and_reported():
+    csv = "data;plataforma;investimento\n01/01/2025;Google;1234,56\n02/01/2025;Google;200.10\n03/01/2025;Google;300,00\n04/01/2025;Google;1.500\n"
+    df, r = process_file(csv.encode(), "x.csv")
+    assert df["ad_spend"].tolist() == [1234.56, 200.10, 300.0, 1500.0]
+    assert any("mistura vírgula e ponto" in w and "decimal: 3." in w for w in r.warnings)
+    assert parse_number("1,234.56", ",") == 1234.56 and parse_number("0.500", ",") == 0.5
+    assert parse_number("1.23.4", ",") == "__invalid__"
+    _, r = process_file(csv.replace("200.10", "200,10").encode(), "x.csv")
+    assert not any("mistura" in w for w in r.warnings)
+
+
+def test_total_row_with_date_and_platform_is_not_a_campaign():
+    head = "date,platform,campaign,ad_spend,revenue\n"
+    csv = head + "2025-01-01,Google,A,100,1\n2025-01-01,Google,B,50,1\n2025-01-31,Google,Total,150,2\n"
+    df, r = process_file(csv.encode(), "x.csv")
+    assert df["ad_spend"].sum() == 150 and r.status == "success" and any("linha 4" in w for w in r.warnings)
+    daily = head + "".join(f"2025-01-{d:02d},Google,A,100,1\n2025-01-{d:02d},Google,B,{d},1\n2025-01-{d:02d},Google,Total,{100 + d},2\n"
+                           for d in range(1, 21))                            # um total por dia, no meio do arquivo
+    df, r = process_file(daily.encode(), "x.csv")
+    assert df["ad_spend"].sum() == 20 * 100 + 210 and set(df["campaign_name"]) == {"A", "B"}
+    df, r = process_file((head + "2025-01-01,Google,A,100,1\n2025-01-01,Google,Total,70,2\n").encode(), "x.csv")
+    assert len(df) == 2 and "Linha 3" in r.highlights[0]["text"]             # não é a soma: entra, mas avisa
+
+
+def test_currency_written_in_words_and_unreadable_currency():
+    values = ["BRL", "R$", "Dólar", "xx1", ""]
+    csv = "data;plataforma;investimento;receita;moeda\n" + "".join(f"0{i + 1}/01/2025;Google;100;1;{v}\n" for i, v in enumerate(values))
+    df, r = process_file(csv.encode(), "x.csv")
+    assert df["currency"].tolist() == ["BRL", "BRL", "USD", "BRL", "BRL"]
+    assert '2 de 5 linhas' in r.highlights[0]["text"] and '"xx1"' in r.highlights[0]["text"]
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("Amazonas FM", None), ("Bingo Ads", None), ("Metabase", None), ("Google Orgânico", None), ("Instagram orgânico", None),
+    ("facebook_feed", "Meta Ads"), ("Google Ads - Search", "Google Ads"), ("FacebookAds", "Meta Ads"),
+    ("Amazon Sponsored Products", "Amazon Ads"),
+])
+def test_similar_platform_names_are_not_absorbed(raw, expected):
+    assert normalize_platform(raw) == expected
+
+
+def workbook(**sheets):
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf) as writer:
+        for name, rows in sheets.items():
+            pd.DataFrame(rows).to_excel(writer, sheet_name=name, index=False, header=False)
+    return buf.getvalue()
+
+
+def test_sheet_that_was_read_is_reported():
+    head = ["Data", "Plataforma", "Investimento", "Receita"]
+    jan, feb = ([head, [pd.Timestamp(f"2025-0{m}-01"), "Google", 100 * m, 300]] for m in (1, 2))
+    df, r = process_file(workbook(Janeiro=jan, Fevereiro=feb), "x.xlsx")
+    assert df["ad_spend"].tolist() == [100]
+    assert "Janeiro" in r.highlights[0]["title"] and "Fevereiro" in r.highlights[0]["text"]
+    df, r = process_file(workbook(Capa=[["Relatório da loja"], ["Janeiro"]], Dados=jan), "x.xlsx")       # capa antes dos dados
+    assert df["ad_spend"].tolist() == [100] and r.highlights == []
+    assert any('"Dados"' in w and '"Capa"' in w for w in r.warnings)
+    _, r = process_file(workbook(Dados=jan), "x.xlsx")
+    assert r.highlights == [] and not any("aba" in w for w in r.warnings)

@@ -75,6 +75,9 @@ for _p in BUILTIN:
         BUILTIN_ALIASES[_a] = _p.name
 
 
+_ORGANIC = re.compile(r"(^|_)organic[oa]?s?(_|$)")
+
+
 class Resolver:
     """Traduz o texto da coluna plataforma para o nome canônico (nativas + do workspace)."""
 
@@ -93,8 +96,11 @@ class Resolver:
             return None
         if key in self.aliases:
             return self.aliases[key]
+        if _ORGANIC.search(key):            # "Google Orgânico" não é anúncio: quem importa decide
+            return None
         for alias, name in self._prefixes:
-            if key.startswith(alias):   # ex.: "facebook_feed", "google_ads_search"
+            # ex.: "facebook_feed", "google_ads_search", "facebookads". "amazonas_fm" não é Amazon.
+            if key.startswith(alias) and re.match(r"(ads?)?(_|$)", key[len(alias):]):
                 return name
         return None
 

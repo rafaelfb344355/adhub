@@ -257,6 +257,36 @@ class CampaignRepository:
         return len(rows)
 
     @staticmethod
+    def stored_rows(workspace_id: int, platforms: list[str], start, end) -> pd.DataFrame:
+        """Linhas já gravadas dessas plataformas no período, com o id de cada uma."""
+        cols = [CampaignMetric.id, CampaignMetric.dataset_id, CampaignMetric.date, CampaignMetric.ad_spend,
+                func.coalesce(CampaignMetric.currency, Dataset.currency), *(getattr(Campaign, f) for f in DIMS),
+                Campaign.name, Campaign.product]
+        rows = get_session().execute(
+            select(*cols).join(Campaign, Campaign.id == CampaignMetric.campaign_id)
+            .join(Dataset, Dataset.id == CampaignMetric.dataset_id)
+            .where(CampaignMetric.workspace_id == workspace_id, Campaign.platform.in_(platforms),
+                   CampaignMetric.date >= start, CampaignMetric.date <= end)).all()
+        return pd.DataFrame(rows, columns=["id", "dataset_id", "date", "ad_spend", "currency", *DIMS,
+                                           "campaign_name", "product"])
+
+    @staticmethod
+    def delete_rows(workspace_id: int, ids: list[int], chunk: int = 500) -> None:
+        s = get_session()
+        for i in range(0, len(ids), chunk):
+            s.execute(delete(CampaignMetric).where(CampaignMetric.workspace_id == workspace_id,
+                                                   CampaignMetric.id.in_(ids[i:i + chunk])))
+        used = select(CampaignMetric.campaign_id).where(CampaignMetric.workspace_id == workspace_id)
+        s.execute(delete(Campaign).where(Campaign.workspace_id == workspace_id, Campaign.id.not_in(used)))
+
+    @staticmethod
+    def dataset_extent(workspace_id: int, dataset_id: int) -> tuple:
+        """(linhas, primeira data, última data) que a base ainda tem."""
+        return get_session().execute(
+            select(func.count(), func.min(CampaignMetric.date), func.max(CampaignMetric.date))
+            .where(CampaignMetric.workspace_id == workspace_id, CampaignMetric.dataset_id == dataset_id)).one()
+
+    @staticmethod
     def _filtered(stmt, workspace_id: int, spec):
         stmt = stmt.where(CampaignMetric.workspace_id == workspace_id, Campaign.workspace_id == workspace_id,
                           Dataset.workspace_id == workspace_id)

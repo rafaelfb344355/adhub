@@ -104,6 +104,48 @@ def test_mapping_alias_to_builtin(admin):
     assert upload(admin, b"date,platform,ad_spend\n2024-01-01,X,1\n", "b.csv", platform_map=json.dumps(bad)).status_code == 400
 
 
+def daily(days, spend=100, campaign="A", platform="Google Ads"):
+    rows = "".join(f"{d},{platform},{campaign},{spend},{spend * 3}\n" for d in days)
+    return ("date,platform,campaign,ad_spend,revenue\n" + rows).encode()
+
+
+def test_overlapping_period_asks_before_adding_twice(admin):
+    jan = [f"2025-01-{d:02d}" for d in range(1, 32)]
+    feb = [f"2025-02-{d:02d}" for d in range(1, 29)]
+    spend = lambda: admin.get("/api/dashboard/overview").get_json()["kpis"]["ad_spend"]
+    first = upload(admin, daily(["2024-12-31"] + jan), "jan.csv").get_json()
+    r = upload(admin, daily(jan + feb, spend=110), "jan_fev.csv")
+    body = r.get_json()
+    assert r.status_code == 409 and body["code"] == "period_overlap"
+    assert (body["rows"], body["ad_spend"], body["currency"]) == (31, 3100, "BRL") and body["can_replace"] is True
+    assert (body["period_start"], body["period_end"]) == ("2025-01-01", "2025-01-31")
+    assert body["files"] == [{"id": first["id"], "filename": "jan.csv"}]
+    assert len(admin.get("/api/imports").get_json()["imports"]) == 1 and spend() == 3200        # nada gravado
+    # substituir troca só o trecho repetido: 31/12 continua valendo
+    assert upload(admin, daily(jan + feb, spend=110), "jan_fev.csv", overlap="replace").status_code == 201
+    assert spend() == 100 + 59 * 110
+    old = admin.get(f"/api/imports/{first['id']}").get_json()
+    assert old["rows_imported"] == 1 and old["period_end"] == "2024-12-31"
+    assert any("substituídas" in w for w in old["report"]["warnings"])
+    # quem quiser somar ainda pode
+    assert upload(admin, daily(jan, spend=1), "extra.csv", overlap="keep").status_code == 201
+    assert spend() == 100 + 59 * 110 + 31
+
+
+def test_replacing_everything_removes_the_old_import(admin):
+    upload(admin, daily(["2025-01-01"]), "a.csv")
+    assert upload(admin, daily(["2025-01-01"], spend=70), "b.csv", overlap="replace").status_code == 201
+    assert [i["filename"] for i in admin.get("/api/imports").get_json()["imports"]] == ["b.csv"]
+
+
+def test_same_period_of_other_campaign_or_platform_is_not_overlap(admin):
+    days = ["2025-01-01", "2025-01-02"]
+    for name, kw in (("a.csv", {}), ("b.csv", {"campaign": "B"}), ("c.csv", {"platform": "Meta Ads"})):
+        assert upload(admin, daily(days, **kw), name).status_code == 201
+    br, pt = (f"date,platform,campaign,country,ad_spend\n2025-03-01,Google,A,{c},10\n".encode() for c in ("Brasil", "Portugal"))
+    assert upload(admin, br, "br.csv").status_code == upload(admin, pt, "pt.csv").status_code == 201
+
+
 META_EXPORT = (b"Campaign name,Reporting starts,Reporting ends,Amount spent (USD),Impressions,Clicks (all),Results\n"
                b"Prospecting,2025-03-01,2025-03-01,120.50,10000,200,5\nProspecting,2025-03-02,2025-03-02,99.10,9000,180,4\n")
 
@@ -156,6 +198,11 @@ def test_member_can_import_but_only_delete_own_datasets(client):
     # substituir também exige permissão de excluir
     r = upload(client, SAMPLE.read_bytes(), SAMPLE.name, replace="true")
     assert r.status_code == 403
+    line = SAMPLE.read_bytes().splitlines()
+    same_day = b"\n".join(line[:2]) + b"\n"                                    # nem trocando só um trecho
+    asked = upload(client, same_day, "trecho.csv").get_json()
+    assert asked["code"] == "period_overlap" and asked["can_replace"] is False
+    assert upload(client, same_day, "trecho.csv", overlap="replace").status_code == 403
     vera_ds = upload(client, b"date,platform,ad_spend\n2024-01-01,Google,10\n", "vera.csv").get_json()["id"]
     assert client.delete(f"/api/imports/{vera_ds}", headers={"X-CSRFToken": api_token(client)}).status_code == 200
 

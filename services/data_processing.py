@@ -132,7 +132,8 @@ SUPPORTED_PLATFORMS = tuple(p.name for p in BUILTIN)
 MISSING_TOKENS = {"", "-", "--", "—", "na", "n/a", "nan", "null", "none", "nd", "n.d.", "#n/d", "#n/a"}
 
 CURRENCY_ALIASES = {"r$": "BRL", "brl": "BRL", "real": "BRL", "reais": "BRL",
-                    "us$": "USD", "usd": "USD", "$": "USD", "dolar": "USD", "dollar": "USD",
+                    "us$": "USD", "usd": "USD", "$": "USD", "dolar": "USD", "dolares": "USD", "dollar": "USD",
+                    "dollars": "USD", "euros": "EUR", "libra": "GBP", "libras": "GBP",
                     "eur": "EUR", "€": "EUR", "euro": "EUR", "gbp": "GBP", "£": "GBP"}
 KNOWN_CURRENCIES = ("BRL", "USD", "EUR", "GBP", "ARS", "CLP", "COP", "MXN", "CAD", "AUD", "INR", "AED")
 
@@ -232,6 +233,19 @@ def _decode(raw: bytes) -> tuple[str, str]:
 NOT_A_TEXT_TABLE = ("O arquivo não parece ser um CSV. Exporte de novo pela plataforma, em CSV ou Excel (.xlsx), "
                     "e envie sem mudar a extensão.")
 HEADER_SCAN_ROWS = 25
+MAX_SHEETS = 30
+
+
+def _report_sheets(report: ImportReport, read: str, others: list[str], with_data: list[str]) -> None:
+    def names(items):
+        return ", ".join(f'"{n}"' for n in items[:10]) + (" e outras" if len(items) > 10 else "")
+    if with_data:
+        report.highlights.append({
+            "title": f'Só a aba "{read}" foi lida.',
+            "text": (f"Também parece haver dados em: {names(with_data)}. Se forem dados diferentes, salve cada aba em um "
+                     "arquivo e envie um por vez.")})
+    elif others:
+        report.warnings.append(f'Foi lida a aba "{read}". Ficaram de fora: {names(others)}.')
 
 
 def _looks_binary(raw: bytes, text: str) -> bool:
@@ -321,9 +335,14 @@ def read_raw(raw: bytes, filename: str, report: ImportReport) -> pd.DataFrame:
         _check_xlsx_safety(raw)
         try:
             with pd.ExcelFile(io.BytesIO(raw), engine="openpyxl") as book:
-                head = book.parse(header=None, nrows=HEADER_SCAN_ROWS, dtype=object)
-                skipped = _find_header(head.values.tolist())[0]
-                df = book.parse(skiprows=skipped, dtype=object)
+                heads = {name: _find_header(book.parse(name, header=None, nrows=HEADER_SCAN_ROWS, dtype=object)
+                                            .values.tolist()) for name in book.sheet_names[:MAX_SHEETS]}
+                # A primeira aba com cabeçalho conhecido: a capa não impede a leitura.
+                sheet = next((n for n, (_, known) in heads.items() if known >= 2), book.sheet_names[0])
+                skipped = heads[sheet][0]
+                df = book.parse(sheet, skiprows=skipped, dtype=object)
+                _report_sheets(report, sheet, [n for n in book.sheet_names if n != sheet],
+                               [n for n, (_, known) in heads.items() if known >= 2 and n != sheet])
         except Exception as exc:  # openpyxl lança vários tipos
             raise ImportError_("Não foi possível ler a planilha. Abra no Excel, salve de novo como .xlsx ou CSV "
                                "e envie outra vez.") from exc
@@ -469,6 +488,9 @@ def map_columns(columns: list[str], report: ImportReport) -> dict[str, str]:
 
     for col in pending:
         target = known[col][0] or _similar_target(col)
+        if known[col][0] in ("ad_spend", "revenue", "conversions"):
+            report.warnings.append(f'"{col}" e "{best[target]}" servem para {FIELD_LABELS[target]}; '
+                                   f'foi usada a coluna "{best[target]}".')
         if target and target not in used:
             mapping[col] = target
             used.add(target)
@@ -494,8 +516,8 @@ def map_columns(columns: list[str], report: ImportReport) -> dict[str, str]:
 # --------------------------------------------------------------------------- #
 
 _NUM_ALLOWED = re.compile(r"[+-]?[\d.,]*\d[\d.,]*([eE][+-]?\d+)?")
-_GROUPED_DOT = re.compile(r"^-?\d{1,3}(\.\d{3})+$")
-_GROUPED_COMMA = re.compile(r"^-?\d{1,3}(,\d{3})+$")
+_GROUPED_DOT = re.compile(r"^[+-]?[1-9]\d{0,2}(\.\d{3})+$")
+_GROUPED_COMMA = re.compile(r"^[+-]?[1-9]\d{0,2}(,\d{3})+$")
 
 
 def _clean_numeric_text(v: str) -> str | None:
@@ -528,6 +550,19 @@ def detect_decimal_mark(frames: list[pd.Series], separator: str | None) -> str:
     return "," if separator == "ponto e vírgula" else "."  # empate: convenção do separador
 
 
+def _decimal_of(t: str, decimal_mark: str) -> str | None:
+    """Separador decimal deste número. Vale o do arquivo, a não ser que o próprio número mostre o contrário:
+    "200.10" num arquivo com vírgula não pode ser milhar. None: não dá para saber."""
+    other = "." if decimal_mark == "," else ","
+    if other not in t:
+        return decimal_mark
+    if decimal_mark in t:
+        return max((".", ","), key=t.rfind)
+    if (_GROUPED_DOT if other == "." else _GROUPED_COMMA).match(t):
+        return decimal_mark
+    return other if t.count(other) == 1 else None
+
+
 def parse_number(v, decimal_mark: str):
     """Converte um valor para float respeitando o separador decimal. Retorna NaN se ausente/inválido."""
     if _is_missing(v):
@@ -536,6 +571,9 @@ def parse_number(v, decimal_mark: str):
         return float(v)
     t = _clean_numeric_text(v)
     if t is None:
+        return INVALID
+    decimal_mark = _decimal_of(t, decimal_mark)
+    if decimal_mark is None:
         return INVALID
     thousands = "." if decimal_mark == "," else ","
     t = t.replace(thousands, "")
@@ -551,16 +589,33 @@ def parse_number(v, decimal_mark: str):
 # Datas, plataformas e moeda
 # --------------------------------------------------------------------------- #
 
+OLDEST_DATE = pd.Timestamp("2000-01-01")
+
+
+def _to_datetime(values: pd.Series, **kw) -> pd.Series:
+    """Datas que não cabem no calendário do pandas (ano 0205, por exemplo) viram ausentes, sem derrubar o arquivo."""
+    out = pd.to_datetime(values, errors="coerce", **kw)
+    return out.where(out.dt.year.between(1700, 2250)).astype("datetime64[ns]")
+
+
+def _today() -> pd.Timestamp:
+    return pd.Timestamp.now().normalize()
+
+
 def parse_dates(series: pd.Series, report: ImportReport) -> pd.Series:
     if pd.api.types.is_datetime64_any_dtype(series):
-        report.date_order = "nativo"
-        return pd.to_datetime(series, errors="coerce").dt.normalize()
+        report.date_order = "da própria planilha"
+        return _to_datetime(series).dt.normalize()
 
     s = series.map(lambda v: np.nan if _is_missing(v) else v)
     native = s.map(lambda v: isinstance(v, (pd.Timestamp, np.datetime64)) or hasattr(v, "year"))
     text = s.where(~native).astype("string").str.strip()
 
-    iso_mask = text.str.match(r"^\d{4}-\d{1,2}-\d{1,2}", na=False)
+    # Ano na frente não tem ambiguidade: 2025-01-05, 2025/01/05, 2025.01.05 e 20250105
+    iso = text.str.extract(r"^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})(?!\d)")
+    compact = text.str.extract(r"^((?:19|20)\d{2})(\d{2})(\d{2})$")
+    iso = (iso[0] + "-" + iso[2] + "-" + iso[3]).fillna(compact[0] + "-" + compact[1] + "-" + compact[2])
+    iso_mask = iso.notna()
     slash = text.str.extract(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})")
     first, second = pd.to_numeric(slash[0], errors="coerce"), pd.to_numeric(slash[1], errors="coerce")
     if (second > 12).any() and not (first > 12).any():
@@ -573,10 +628,10 @@ def parse_dates(series: pd.Series, report: ImportReport) -> pd.Series:
         report.date_order = "ano-mês-dia"
 
     out = pd.Series(pd.NaT, index=s.index, dtype="datetime64[ns]")
-    out[iso_mask] = pd.to_datetime(text[iso_mask].str.slice(0, 10), format="mixed", errors="coerce")
+    out[iso_mask] = _to_datetime(iso[iso_mask], format="%Y-%m-%d")
     other = ~iso_mask & text.notna()
-    out[other] = pd.to_datetime(text[other], dayfirst=dayfirst, format="mixed", errors="coerce")
-    out[native] = pd.to_datetime(s[native], errors="coerce")
+    out[other] = _to_datetime(text[other], dayfirst=dayfirst, format="mixed")
+    out[native] = _to_datetime(s[native])
     return out.dt.normalize()
 
 
@@ -593,7 +648,9 @@ def normalize_currency(value) -> str | None:
     if _is_missing(value):
         return None
     t = str(value).strip()
-    return CURRENCY_ALIASES.get(t.lower(), t.upper() if re.fullmatch(r"[A-Za-z]{3}", t) else None)
+    plain = unicodedata.normalize("NFD", t.lower())
+    plain = "".join(c for c in plain if not unicodedata.combining(c))     # "Dólar" é "dolar"
+    return CURRENCY_ALIASES.get(plain, t.upper() if re.fullmatch(r"[A-Za-z]{3}", t) else None)
 
 
 def _clean_text(v) -> str:
@@ -713,6 +770,8 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
 
     out = pd.DataFrame(index=src.index)
     invalid_number = pd.Series(False, index=src.index)
+    swapped = pd.Series(False, index=src.index)      # número com o outro separador decimal
+    other_mark = "." if mark == "," else ","
     for col in NUMERIC:
         if col not in src.columns:
             out[col] = np.nan
@@ -720,19 +779,41 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
         parsed = src[col].map(lambda v: parse_number(v, mark)).astype(object)
         bad = parsed.map(lambda x: isinstance(x, str) and x == INVALID).astype(bool)
         invalid_number |= bad
+        suspects = src[col][src[col].map(lambda v: isinstance(v, str) and other_mark in v) & ~bad]
+        swapped[suspects.index[suspects.map(
+            lambda v: not _is_missing(v) and _decimal_of(_clean_numeric_text(v), mark) == other_mark).astype(bool)]] = True
         out[col] = pd.to_numeric(parsed.where(~bad, np.nan), errors="coerce").astype("float64")
 
     # 2) Datas. Linhas de total e rodapé saem antes de qualquer contagem.
     out["date"] = parse_dates(src["date"], report)
-    summary = _summary_rows(src, out)
+    summary = _summary_rows(src, out, report)
     if summary.any():
         found = [str(int(r)) for r in rows[summary]]
         report.rows_total -= len(found)
         report.warnings.append(("A linha " + found[0] + " é de total ou rodapé e não entrou na conta.") if len(found) == 1
-                               else ("As linhas " + ", ".join(found) + " são de total ou rodapé e não entraram na conta."))
+                               else ("As linhas " + ", ".join(found[:10]) + (" e outras" if len(found) > 10 else "") + " são de total ou rodapé e não entraram na conta."))
         src, out, invalid_number, rows = src[~summary], out[~summary].copy(), invalid_number[~summary], rows[~summary]
+        swapped = swapped[~summary]
+    if swapped.any():
+        lines = [str(int(r)) for r in rows[swapped]]
+        names = {",": "vírgula", ".": "ponto"}
+        report.warnings.append(
+            f"O arquivo mistura vírgula e ponto nos decimais. A maioria usa {names[mark]}; nestas linhas o sinal "
+            f"de {names[other_mark]} foi lido como decimal: {', '.join(lines[:10])}{' e outras' if len(lines) > 10 else ''}. "
+            "Confira os valores.")
     _add_drop(reasons, "valor numérico inválido", rows[invalid_number])
     _add_drop(reasons, "data ausente ou inválida", rows[out["date"].isna() & ~invalid_number])
+    # Um ano digitado errado deslocaria "últimos 30 dias" e todos os períodos, que partem da última data.
+    today = _today()
+    off = (out["date"] < OLDEST_DATE) | (out["date"] > today + pd.Timedelta(days=366))
+    _add_drop(reasons, "data fora da faixa aceita (do ano 2000 até um ano à frente de hoje)", rows[off & ~invalid_number])
+    out.loc[off, "date"] = pd.NaT
+    future = out["date"] > today + pd.Timedelta(days=1)      # o fuso do servidor pode estar um dia atrás
+    if future.any():
+        report.highlights.append({
+            "title": "Há datas no futuro.",
+            "text": (f"{int(future.sum())} linhas têm data depois de hoje, até {out['date'].max():%d/%m/%Y}. Elas foram "
+                     "importadas, mas mudam os períodos das telas, que contam a partir da última data. Confira o ano.")})
 
     # 3) Plataforma
     out["platform"] = src["platform"].map(lambda v: normalize_platform(v, resolver))
@@ -791,6 +872,15 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
     if "currency" in src.columns and not currency_override:
         codes = src["currency"].map(normalize_currency)
         out["currency"] = codes.where(codes.notna(), report.currency)
+        unclear = codes.isna() & valid
+        if unclear.any() and codes[valid].notna().any():
+            read = src.loc[unclear, "currency"]
+            read = [f'"{v}"' for v in read[~read.map(_is_missing)].astype(str).str.strip().unique()[:5]]
+            report.highlights.append({
+                "title": "Há linhas sem moeda reconhecida.",
+                "text": (f"{int(unclear.sum())} de {int(valid.sum())} linhas têm a moeda vazia ou ilegível"
+                         f"{' (' + ', '.join(read) + ')' if read else ''} e foram tratadas como {report.currency}. "
+                         "Se for outra moeda, corrija no arquivo e envie de novo.")})
     else:
         out["currency"] = report.currency
 
@@ -819,10 +909,11 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
 
 
 _TOTAL_LABEL = re.compile(r"\s*(sub\s*|grand\s+)?tota(l|is|ls)\b", re.IGNORECASE)
+_TOTAL_ONLY = re.compile(r"\s*((sub|grand)\s*-?\s*)?tota(l|is|ls)(\s+(geral|do dia|da conta))?\s*:?\s*", re.IGNORECASE)
 
 
-def _summary_rows(src: pd.DataFrame, out: pd.DataFrame) -> pd.Series:
-    """Linhas de total e de rodapé, que dobrariam a conta. Só olha as pontas do arquivo.
+def _summary_rows(src: pd.DataFrame, out: pd.DataFrame, report: ImportReport) -> pd.Series:
+    """Linhas de total e de rodapé, que dobrariam a conta. Sem data, só nas pontas do arquivo.
 
     Uma campanha pode se chamar "Total Fit": com data válida, a linha só sai se os números
     forem mesmo a soma das outras."""
@@ -835,7 +926,19 @@ def _summary_rows(src: pd.DataFrame, out: pd.DataFrame) -> pd.Series:
             mask[i] = not dated or _is_sum_of_others(out, i, mask)
         elif not dated and pd.isna(out.at[i, "ad_spend"]):
             mask[i] = len(cols) > 2 and sum(not _is_missing(src.at[i, c]) for c in cols) == 1
-    if "campaign_name" in src.columns:       # total sem rótulo: só a campanha vem vazia
+    if "campaign_name" in src.columns:       # subtotal de cada dia: campanha "Total" com data, em qualquer linha
+        named = src["campaign_name"].astype(str).str.fullmatch(_TOTAL_ONLY) & ~mask & out["date"].notna()
+        if named.any():
+            sums = out[~named & ~mask].groupby("date")["ad_spend"].agg(["sum", "size"]).reindex(out.loc[named, "date"])
+            spend = out.loc[named, "ad_spend"].to_numpy()
+            mask[named[named].index[(sums["size"] > 0) & (abs(sums["sum"] - spend) <= 0.01 * (sums["size"] + 1))]] = True
+            left = [str(int(r)) for r in src.loc[named & ~mask, "__row"]]
+            if left:
+                report.highlights.append({
+                    "title": "Há linhas chamadas \"Total\" na conta.",
+                    "text": (f"Linha {', '.join(left[:10])}{' e outras' if len(left) > 10 else ''}: o valor não é a soma das "
+                             "demais, então entrou como campanha. Se for um total, apague do arquivo e envie de novo.")})
+        # total sem rótulo: só a campanha vem vazia
         for i in {src.index[0], src.index[-1]}:
             others = src["campaign_name"].drop(i)[~mask.drop(i)]
             if not mask[i] and _is_missing(src.at[i, "campaign_name"]) and len(others) and not others.map(_is_missing).any():
