@@ -892,11 +892,16 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
     else:
         out["currency"] = report.currency
 
-    # 7) Duplicatas exatas
-    key_cols = ["date", "platform", *DIMENSIONS, "campaign_name", *METRICS]
-    dup = out[key_cols].duplicated(keep="first") & valid
+    # 7) Duplicatas exatas: iguais em tudo, também no que o AdHub não usa. Dois produtos ou dois grupos de anúncios
+    # podem ter os mesmos números no dia e são linhas diferentes.
+    key_cols = ["date", "platform", *DIMENSIONS, "campaign_name", "product", *NUMERIC, "currency"]
+    unused = [c for c in src.columns if c != "__row" and c not in out.columns]
+    lines = out.loc[valid, key_cols]
+    lines = lines[lines.duplicated(keep=False)]
+    lines = pd.concat([lines, src.loc[lines.index, unused].astype(str)], axis=1)
+    dup = lines.index[lines.duplicated()]
     _add_drop(reasons, "linha duplicada", rows[dup])
-    valid &= ~dup
+    valid[dup] = False
 
     report.drop_reasons = sorted(
         ({"reason": r, "count": len(v), "rows": sorted(v)[:20]} for r, v in reasons.items()),
