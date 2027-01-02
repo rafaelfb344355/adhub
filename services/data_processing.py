@@ -497,8 +497,8 @@ def map_columns(columns: list[str], report: ImportReport) -> dict[str, str]:
 # --------------------------------------------------------------------------- #
 
 _NUM_ALLOWED = re.compile(r"[+-]?[\d.,]*\d[\d.,]*([eE][+-]?\d+)?")
-_GROUPED_DOT = re.compile(r"^-?\d{1,3}(\.\d{3})+$")
-_GROUPED_COMMA = re.compile(r"^-?\d{1,3}(,\d{3})+$")
+_GROUPED_DOT = re.compile(r"^[+-]?[1-9]\d{0,2}(\.\d{3})+$")
+_GROUPED_COMMA = re.compile(r"^[+-]?[1-9]\d{0,2}(,\d{3})+$")
 
 
 def _clean_numeric_text(v: str) -> str | None:
@@ -531,6 +531,19 @@ def detect_decimal_mark(frames: list[pd.Series], separator: str | None) -> str:
     return "," if separator == "ponto e vírgula" else "."  # empate: convenção do separador
 
 
+def _decimal_of(t: str, decimal_mark: str) -> str | None:
+    """Separador decimal deste número. Vale o do arquivo, a não ser que o próprio número mostre o contrário:
+    "200.10" num arquivo com vírgula não pode ser milhar. None: não dá para saber."""
+    other = "." if decimal_mark == "," else ","
+    if other not in t:
+        return decimal_mark
+    if decimal_mark in t:
+        return max((".", ","), key=t.rfind)
+    if (_GROUPED_DOT if other == "." else _GROUPED_COMMA).match(t):
+        return decimal_mark
+    return other if t.count(other) == 1 else None
+
+
 def parse_number(v, decimal_mark: str):
     """Converte um valor para float respeitando o separador decimal. Retorna NaN se ausente/inválido."""
     if _is_missing(v):
@@ -539,6 +552,9 @@ def parse_number(v, decimal_mark: str):
         return float(v)
     t = _clean_numeric_text(v)
     if t is None:
+        return INVALID
+    decimal_mark = _decimal_of(t, decimal_mark)
+    if decimal_mark is None:
         return INVALID
     thousands = "." if decimal_mark == "," else ","
     t = t.replace(thousands, "")
@@ -733,6 +749,8 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
 
     out = pd.DataFrame(index=src.index)
     invalid_number = pd.Series(False, index=src.index)
+    swapped = pd.Series(False, index=src.index)      # número com o outro separador decimal
+    other_mark = "." if mark == "," else ","
     for col in NUMERIC:
         if col not in src.columns:
             out[col] = np.nan
@@ -740,6 +758,9 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
         parsed = src[col].map(lambda v: parse_number(v, mark)).astype(object)
         bad = parsed.map(lambda x: isinstance(x, str) and x == INVALID).astype(bool)
         invalid_number |= bad
+        suspects = src[col][src[col].map(lambda v: isinstance(v, str) and other_mark in v) & ~bad]
+        swapped[suspects.index[suspects.map(
+            lambda v: not _is_missing(v) and _decimal_of(_clean_numeric_text(v), mark) == other_mark).astype(bool)]] = True
         out[col] = pd.to_numeric(parsed.where(~bad, np.nan), errors="coerce").astype("float64")
 
     # 2) Datas. Linhas de total e rodapé saem antes de qualquer contagem.
@@ -751,6 +772,14 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
         report.warnings.append(("A linha " + found[0] + " é de total ou rodapé e não entrou na conta.") if len(found) == 1
                                else ("As linhas " + ", ".join(found) + " são de total ou rodapé e não entraram na conta."))
         src, out, invalid_number, rows = src[~summary], out[~summary].copy(), invalid_number[~summary], rows[~summary]
+        swapped = swapped[~summary]
+    if swapped.any():
+        lines = [str(int(r)) for r in rows[swapped]]
+        names = {",": "vírgula", ".": "ponto"}
+        report.warnings.append(
+            f"O arquivo mistura vírgula e ponto nos decimais. A maioria usa {names[mark]}; nestas linhas o sinal "
+            f"de {names[other_mark]} foi lido como decimal: {', '.join(lines[:10])}{' e outras' if len(lines) > 10 else ''}. "
+            "Confira os valores.")
     _add_drop(reasons, "valor numérico inválido", rows[invalid_number])
     _add_drop(reasons, "data ausente ou inválida", rows[out["date"].isna() & ~invalid_number])
     # Um ano digitado errado deslocaria "últimos 30 dias" e todos os períodos, que partem da última data.

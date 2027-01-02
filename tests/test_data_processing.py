@@ -420,3 +420,14 @@ def test_near_future_dates_are_kept_and_highlighted(monkeypatch):
     monkeypatch.setattr("services.data_processing._today", lambda: pd.Timestamp("2025-06-01"))
     df, r = process_file(b"date,platform,ad_spend,revenue\n2025-05-31,Google,10,20\n2025-12-31,Google,10,20\n", "x.csv")
     assert len(df) == 2 and "31/12/2025" in r.highlights[0]["text"]
+
+
+def test_mixed_decimal_marks_are_read_right_and_reported():
+    csv = "data;plataforma;investimento\n01/01/2025;Google;1234,56\n02/01/2025;Google;200.10\n03/01/2025;Google;300,00\n04/01/2025;Google;1.500\n"
+    df, r = process_file(csv.encode(), "x.csv")
+    assert df["ad_spend"].tolist() == [1234.56, 200.10, 300.0, 1500.0]
+    assert any("mistura vírgula e ponto" in w and "decimal: 3." in w for w in r.warnings)
+    assert parse_number("1,234.56", ",") == 1234.56 and parse_number("0.500", ",") == 0.5
+    assert parse_number("1.23.4", ",") == "__invalid__"
+    _, r = process_file(csv.replace("200.10", "200,10").encode(), "x.csv")
+    assert not any("mistura" in w for w in r.warnings)
