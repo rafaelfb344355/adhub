@@ -272,6 +272,18 @@ def _head_rows(text: str, sep: str) -> list[tuple[int, list[str]]]:
     return out
 
 
+def _line_numbers(body: io.StringIO, sep: str, before: int) -> list[int]:
+    """Linha do arquivo em que começa cada linha de dados. O pandas pula as vazias, e um texto entre aspas pode
+    ocupar várias, então contar de uma em uma apontaria para a linha errada."""
+    reader = csv.reader(body, delimiter=sep)
+    out, line = [], before + 1
+    for row in reader:
+        if len(row) > 1 or (row and row[0].strip()):
+            out.append(line)
+        line = before + reader.line_num + 1
+    return out[1:]            # a primeira é o cabeçalho
+
+
 def _find_header(rows: list[list]) -> tuple[int, int]:
     """(posição, colunas reconhecidas) da linha de cabeçalho. Relatórios exportados costumam trazer título e
     período antes da tabela; sem pelo menos duas colunas conhecidas, vale a primeira linha."""
@@ -348,6 +360,7 @@ def read_raw(raw: bytes, filename: str, report: ImportReport) -> pd.DataFrame:
                                "e envie outra vez.") from exc
         report.decimal_mark = "da própria planilha"
         df = df.dropna(how="all")
+        lines = list(df.index + skipped + 2)
     elif ext == "json":
         text, report.encoding = _decode(raw)
         df = _read_json(text)
@@ -362,11 +375,16 @@ def read_raw(raw: bytes, filename: str, report: ImportReport) -> pd.DataFrame:
         body = io.StringIO(text, newline=None)
         for _ in range(skipped):
             body.readline()
+        start = body.tell()
         try:
             df = pd.read_csv(body, sep=sep, dtype=str, keep_default_na=False,
                              skip_blank_lines=True, engine="python")
         except Exception as exc:
             raise ImportError_(_text_error(exc, skipped)) from exc
+        body.seek(start)
+        lines = _line_numbers(body, sep, skipped)
+        if len(lines) != len(df):        # linhas malformadas que o pandas junta: fica a contagem simples
+            lines = list(range(skipped + 2, skipped + 2 + len(df)))
 
     if df.empty or len(df.columns) == 0:
         raise ImportError_("O arquivo não contém linhas de dados.")
@@ -374,7 +392,7 @@ def read_raw(raw: bytes, filename: str, report: ImportReport) -> pd.DataFrame:
         raise ImportError_(f"O arquivo tem {len(df):,} linhas; o limite por importação é {MAX_ROWS:,}.")
     # Linha no arquivo original (cabeçalho = linha 1) para o relatório.
     df = df.reset_index(drop=True)
-    df["__row"] = np.arange(len(df)) + (2 + skipped if ext in ("csv", "tsv", "txt", "xlsx") else 1)
+    df["__row"] = np.arange(1, len(df) + 1) if ext == "json" else lines
     if skipped:
         report.warnings.append(f"As colunas começam na linha {skipped + 1}; o que vinha antes (título e período) "
                                "não entrou na conta.")
@@ -421,6 +439,10 @@ _PER_UNIT = re.compile(r"\s*/\s*(?=(conv|custo|cost|cli|compra|purchase|result|p
 # Médias, taxas e valores por unidade nunca são investimento, receita ou contagem.
 _RATE_WORDS = re.compile(r"(^|_)(por|per|avg|average|medio|media|med|taxa|rate)(_|$)")
 
+# "Network (with search partners)" e "Rede (com parceiros de pesquisa)" dividem o Google por rede; não dizem qual é a
+# plataforma do arquivo.
+_SEARCH_PARTNERS = re.compile(r"^(network|rede)_.*(partner|parceir)")
+
 
 def _split_currency(col) -> tuple[str, str | None]:
     """'Valor usado (BRL)' -> ('Valor usado', 'BRL'). '($)' sai do nome, mas não diz qual é o dólar ou peso."""
@@ -452,13 +474,14 @@ def _known_target(col) -> tuple[str | None, tuple]:
     if full in _SYNONYM_INDEX:
         return _SYNONYM_INDEX[full], (0, _SYNONYM_ORDER[full])
     target = _SYNONYM_INDEX.get(short)
-    # "Network (with search partners)" divide o Google por rede; não diz qual é a plataforma do arquivo.
-    if target and target != "platform":
+    if target and target != "platform":      # "Plataforma (origem)" só entra por semelhança, com aviso
         return target, (1, _SYNONYM_ORDER[short])
     return None, ()
 
 
 def _similar_target(col) -> str | None:
+    if _SEARCH_PARTNERS.search(_column_keys(col)[0]):
+        return None
     for key in dict.fromkeys(_column_keys(col)):
         for close in difflib.get_close_matches(key, _SYNONYM_INDEX.keys(), n=1, cutoff=0.86):
             target = _SYNONYM_INDEX[close]
@@ -501,6 +524,9 @@ def map_columns(columns: list[str], report: ImportReport) -> dict[str, str]:
                                        "Confira se está certo.")
         elif target not in DERIVED:           # outra versão de CTR, CPC... também é só recalculada
             report.columns_ignored.append(str(col))
+            if _SEARCH_PARTNERS.search(_column_keys(col)[0]):
+                report.warnings.append(f'A coluna "{col}" divide os resultados dentro do Google e não diz qual é a '
+                                       "plataforma do arquivo. Ela não foi usada.")
 
     report.derived_recalculated = [t for t in DERIVED if t in used]
     for item in report.columns_identified:
@@ -885,11 +911,16 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
     else:
         out["currency"] = report.currency
 
-    # 7) Duplicatas exatas
-    key_cols = ["date", "platform", *DIMENSIONS, "campaign_name", *METRICS]
-    dup = out[key_cols].duplicated(keep="first") & valid
+    # 7) Duplicatas exatas: iguais em tudo, também no que o AdHub não usa. Dois produtos ou dois grupos de anúncios
+    # podem ter os mesmos números no dia e são linhas diferentes.
+    key_cols = ["date", "platform", *DIMENSIONS, "campaign_name", "product", *NUMERIC, "currency"]
+    unused = [c for c in src.columns if c != "__row" and c not in out.columns]
+    lines = out.loc[valid, key_cols]
+    lines = lines[lines.duplicated(keep=False)]
+    lines = pd.concat([lines, src.loc[lines.index, unused].astype(str)], axis=1)
+    dup = lines.index[lines.duplicated()]
     _add_drop(reasons, "linha duplicada", rows[dup])
-    valid &= ~dup
+    valid[dup] = False
 
     report.drop_reasons = sorted(
         ({"reason": r, "count": len(v), "rows": sorted(v)[:20]} for r, v in reasons.items()),

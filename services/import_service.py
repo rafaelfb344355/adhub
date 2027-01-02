@@ -85,16 +85,21 @@ def _overlap(workspace_id: int, frame, skip_dataset: int | None):
     if stored.empty:
         return stored
     keys = ["day", "platform", "campaign_name"]
-    left = stored.assign(day=stored["date"].astype(str))
-    right = frame.assign(day=frame["date"].dt.strftime("%Y-%m-%d"))[[*keys, *dims]]
+    left = stored.assign(day=stored["date"].astype(str))[["id", *keys, *dims]]
+    right = frame.assign(day=frame["date"].dt.strftime("%Y-%m-%d"))[[*keys, *dims]].drop_duplicates()
     for df in (left, right):
         df[["campaign_name", *dims]] = df[["campaign_name", *dims]].astype(object).fillna("").replace(NOT_INFORMED, "")
-    both = left.merge(right.drop_duplicates(), on=keys, suffixes=("", "_new"))
-    same = both["id"].notna()
-    for d in dims:
-        open_ended = (both["campaign_name"] != "") & ((both[d] == "") | (both[f"{d}_new"] == ""))
-        same &= (both[d] == both[f"{d}_new"]) | open_ended
-    return stored[stored["id"].isin(both.loc[same, "id"])]
+        # Quais dimensões a linha informa. Sem nome contam todas: a vazia só é igual a outra vazia.
+        informed = df[dims].ne("").to_numpy() | df[["campaign_name"]].eq("").to_numpy()
+        df["informed"] = informed @ [1 << i for i in range(len(dims))]
+    # Cada grupo cruza só pelas dimensões que os dois lados informam, com chave única à direita: o resultado nunca
+    # passa do que já está gravado. Cruzar só por dia e nome multiplicava todos os produtos do dia entre si.
+    same: set[int] = set()
+    for old, rows in left.groupby("informed"):
+        for new, arriving in right.groupby("informed"):
+            on = [*keys, *(d for i, d in enumerate(dims) if int(old) & int(new) & (1 << i))]
+            same.update(rows[["id", *on]].merge(arriving[on].drop_duplicates(), on=on)["id"])
+    return stored[stored["id"].isin(same)]
 
 
 def _overlap_info(workspace_id: int, rows) -> dict:
@@ -106,13 +111,25 @@ def _overlap_info(workspace_id: int, rows) -> dict:
             "files": [{"id": d.id, "filename": d.filename, "uploaded_by": d.uploaded_by} for d in files]}
 
 
-def _replace_rows(workspace_id: int, rows, filename: str) -> None:
-    """Tira só as linhas repetidas; a importação antiga fica com o que sobrar e, vazia, é excluída."""
+def _delete_files(storage, paths) -> None:
+    """Só depois do commit: se a gravação falhar, a base antiga continua com o arquivo dela."""
+    for path in filter(None, paths):
+        try:
+            storage.delete(path)
+        except Exception:
+            pass
+
+
+def _replace_rows(workspace_id: int, rows, filename: str) -> list:
+    """Tira só as linhas repetidas; a importação antiga fica com o que sobrar e, vazia, é excluída.
+    Devolve os arquivos das excluídas, para apagar depois do commit."""
+    unused = []
     CampaignRepository.delete_rows(workspace_id, [int(i) for i in rows["id"]])
     for dataset_id, count in rows["dataset_id"].value_counts().items():
         ds = DatasetRepository.get(workspace_id, int(dataset_id))
         left, start, end = CampaignRepository.dataset_extent(workspace_id, ds.id)
         if not left:
+            unused.append(ds.storage_path)
             DatasetRepository.delete(workspace_id, ds.id)
             continue
         ds.rows_imported, ds.period_start, ds.period_end = left, start, end
@@ -120,6 +137,7 @@ def _replace_rows(workspace_id: int, rows, filename: str) -> None:
         report["warnings"] = [*report.get("warnings", []), f"{count} linhas desta importação foram substituídas "
                                                            f"depois pelo arquivo {filename}."]
         ds.report_json = report
+    return unused
 
 
 def import_file(*, workspace_id: int, **kwargs) -> Dataset:
@@ -171,12 +189,14 @@ def _import_file(*, workspace_id: int, user_id: int | None, raw: bytes, filename
         session.rollback()          # mapeamento só vale junto com a importação
         raise
     stored = storage.save(workspace_id, filename, raw)
+    unused = []
     try:
         if existing and replace:
+            unused.append(existing.storage_path)
             DatasetRepository.delete(workspace_id, existing.id)
             report.warnings.append(f"Substituiu a importação anterior do mesmo arquivo (#{existing.id}).")
         if overlap == "replace" and len(repeated):
-            _replace_rows(workspace_id, repeated, filename)
+            unused += _replace_rows(workspace_id, repeated, filename)
         ds = DatasetRepository.create(
             workspace_id, uploaded_by=user_id, filename=filename[:255], file_format=report.file_format,
             file_sha256=sha, storage_path=stored, status=report.status, rows_total=report.rows_total,
@@ -192,6 +212,7 @@ def _import_file(*, workspace_id: int, user_id: int | None, raw: bytes, filename
         session.rollback()
         storage.delete(stored)
         raise
+    _delete_files(storage, unused)
     AuditRepository.log("import", workspace_id, user_id,
                         detail=f"#{ds.id} {filename[:80]} {report.status} {report.rows_imported} linhas")
     return ds
@@ -209,10 +230,6 @@ def delete_import(*, workspace_id: int, user_id: int | None, dataset_id: int, st
         return False
     path = ds.storage_path
     session.commit()
-    if path:
-        try:
-            storage.delete(path)
-        except Exception:
-            pass
+    _delete_files(storage, [path])
     AuditRepository.log("import_deleted", workspace_id, user_id, detail=f"#{dataset_id}")
     return True

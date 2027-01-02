@@ -127,6 +127,26 @@ not-a-date,Google Ads,1000,10,50,1,100
     assert any("Orkut Ads" in w for w in r.warnings)
 
 
+@pytest.mark.parametrize("column", ["Produto", "Moeda", "Novos clientes", "Grupo de anúncios"])
+def test_same_numbers_in_another_product_or_ad_group_are_not_a_duplicate(column):
+    a, b = {"Moeda": ("BRL", "USD"), "Novos clientes": (1, 2)}.get(column, ("Panela", "Frigideira"))
+    rows = [f"2025-01-01,Google,Marca,10,{v}" for v in (a, a, b)] + [f"2025-01-02,Google,Marca,5,{a}"]
+    df, r = process_file((f"Data,Plataforma,Campanha,Investimento,{column}\n" + "\n".join(rows)).encode(), "x.csv")
+    assert df["ad_spend"].sum() == 25 and r.rows_imported == 3
+    assert r.drop_reasons == [{"reason": "linha duplicada", "count": 1, "rows": [3]}]       # só a cópia exata
+
+
+def test_report_points_to_the_line_of_the_file():
+    csv = 'Relatório\n\nData,Plataforma,Campanha,Custo\n\n2025-01-01,Google,"Marca\nVerão",10\n  \nxx,Google,B,10\n'
+    df, r = process_file(csv.encode(), "x.csv")
+    assert list(df["source_row"]) == [5] and r.drop_reasons[0]["rows"] == [8]
+    sheet = io.BytesIO()
+    pd.DataFrame([["Data", "Plataforma", "Custo"], ["2025-01-01", "Google", 10], [None] * 3, ["xx", "Google", 10]]
+                 ).to_excel(sheet, index=False, header=False)
+    df, r = process_file(sheet.getvalue(), "x.xlsx")
+    assert list(df["source_row"]) == [2] and r.drop_reasons[0]["rows"] == [4] and r.rows_total == 2
+
+
 def test_missing_values_are_not_zero():
     csv = "date,platform,ad_spend,impressions,clicks,revenue\n2024-01-01,Google Ads,100,,,\n2024-01-02,Google Ads,0,1000,0,0\n"
     df, r = process_file(csv.encode(), "x.csv")
