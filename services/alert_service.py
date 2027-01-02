@@ -24,6 +24,7 @@ from services import alert_engine as eng
 from services import metrics
 from services.dashboard_service import load_context
 from services.filters import FilterSpec
+from services.numbers import parse_number
 
 log = logging.getLogger("adhub.alerts")
 STALE_AFTER = timedelta(minutes=15)
@@ -95,7 +96,7 @@ def save_config(workspace_id: int, user_id: int, body: dict) -> dict:
             r.enabled = bool(val["enabled"])
         if "threshold" in val and eng.CATEGORIES[cat][1] is not None:
             try:
-                t = float(str(val["threshold"]).replace(",", "."))
+                t = parse_number(val["threshold"])
             except ValueError:
                 raise Invalid(f"Limiar inválido em {eng.CATEGORIES[cat][4]}.")
             if not -100 <= t <= 1000:
