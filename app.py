@@ -1,10 +1,12 @@
 import click
-from flask import Flask, g, jsonify, render_template, request, session
+from flask import Flask, flash, g, jsonify, redirect, render_template, request, session, url_for
+from flask_wtf.csrf import CSRFError
 
 from config import get_config
 from database.connection import init_db
 from database.repositories import UserRepository
 from extensions import csrf, limiter
+from security.decorators import login_redirect
 
 
 def create_app(config_name: str | None = None, overrides: dict | None = None) -> Flask:
@@ -72,7 +74,6 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
 
     @app.get("/favicon.ico")
     def favicon():
-        from flask import redirect, url_for
         return redirect(url_for("static", filename="assets/favicon.svg"), code=301)
 
     @app.before_request
@@ -116,6 +117,9 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
         from database.connection import get_session
         from database.rls import refresh
         refresh(get_session())
+
+    # Formulários de quem ainda não entrou.
+    CSRF_FORM_PAGES = {"auth.login", "auth.guest", "auth.signup", "auth.forgot_password", "auth.reset_password"}
 
     # O visitante usa uma conta compartilhada: tudo que grava é recusado, menos o que está nesta lista.
     GUEST_WRITES = {"auth.logout", "ai_agent.chat", "ai_agent.delete_session", "settings.set_theme"}
@@ -178,6 +182,30 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
         if request.path.startswith("/api/"):
             return jsonify(error=getattr(e, "description", "Requisição inválida.")), 400
         return e
+
+    @app.errorhandler(CSRFError)
+    def csrf_error(e):
+        """A proteção CSRF roda antes de load_user. Sem sessão válida, o que falta é entrar de novo."""
+        blocked = load_user()
+        if blocked:
+            return blocked
+        api, form_page = request.path.startswith("/api/"), request.endpoint in CSRF_FORM_PAGES
+        if g.user is None:
+            if api:
+                return jsonify(error="Sua sessão terminou. Entre de novo para continuar."), 401
+            if request.endpoint == "auth.logout":
+                return redirect(url_for("auth.login"))
+            flash("A página expirou. Tente de novo." if form_page else
+                  "Sua sessão terminou e a última alteração não foi salva. Entre de novo para continuar.", "error")
+            if request.endpoint == "auth.guest":     # só aceita POST; o botão fica na tela de login
+                return redirect(url_for("auth.login"))
+            return redirect(request.full_path.rstrip("?")) if form_page else login_redirect()
+        if form_page:                            # já entrou (clique duplo ou outra aba): segue para o app
+            return redirect(url_for("dashboard.overview"))
+        message = "Esta página ficou desatualizada. Recarregue e tente de novo."
+        if api:
+            return jsonify(error=message), 400
+        return render_template("error.html", code=400, message=message), 400
 
     @app.errorhandler(429)
     def too_many(e):

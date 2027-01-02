@@ -185,3 +185,47 @@ def test_delete_account_removes_personal_data_keeps_shared_imports(client, app):
     login(client)                                                     # Ana continua vendo a base
     json_req(client, "POST", f"/api/workspaces/{ws}/switch")
     assert any(i["id"] == shared_ds for i in client.get("/api/imports").get_json()["imports"])
+
+
+def test_session_of_deleted_account_does_not_open_the_next_one(app):
+    """A-10: o SQLite reaproveita o id; a sessão esquecida da conta excluída não pode valer para a nova."""
+    forgotten, other = app.test_client(), app.test_client()
+    signup(forgotten, "antiga@x.com")
+    login(other, email="antiga@x.com", password="senha-nova-forte-1")
+    _delete_account(other, password="senha-nova-forte-1")
+    signup(other, "proxima@x.com")
+    assert other.get("/api/me").status_code == 200
+    assert forgotten.get("/api/me").status_code == 401
+
+
+def test_old_account_keeps_session_version_zero(app, client):
+    with app.app_context():
+        from database.connection import get_session
+        from database.repositories import UserRepository
+        UserRepository.by_email("ana@orga.com").session_version = 0
+        get_session().commit()
+    login(client)
+    assert client.get("/api/me").status_code == 200
+
+
+def test_expired_session_asks_for_login_instead_of_csrf_error(client):
+    """A-02: sem sessão, a proteção CSRF responde antes da checagem de login."""
+    r = client.post("/api/goals", json={}, headers={"X-CSRFToken": "velho"})
+    assert r.status_code == 401 and "sessão terminou" in r.get_json()["error"]
+    r = client.post("/configuracoes/perfil", data={"name": "Ana"}, headers={"Referer": "http://localhost/configuracoes?x=1"})
+    assert r.status_code == 302 and r.headers["Location"] == "/login?next=/configuracoes?x%3D1"
+    assert "não foi salva" in client.get(r.headers["Location"]).get_data(as_text=True)
+    r = client.post("/logout")
+    assert r.status_code == 302 and r.headers["Location"] == "/login"
+    r = client.post("/login?next=/metas", data={"email": "ana@orga.com"})
+    assert r.status_code == 302 and r.headers["Location"] == "/login?next=/metas"
+
+
+def test_csrf_mismatch_with_valid_session_is_in_portuguese(client):
+    login(client)
+    r = client.post("/api/goals", json={}, headers={"X-CSRFToken": "velho"})
+    assert r.status_code == 400 and "Recarregue" in r.get_json()["error"]
+    r = client.post("/configuracoes/perfil", data={"name": "Ana"})
+    assert r.status_code == 400 and "desatualizada" in r.get_data(as_text=True)
+    r = client.post("/login", data={"email": "ana@orga.com"})      # segundo clique em Entrar
+    assert r.status_code == 302 and r.headers["Location"] == "/dashboard"

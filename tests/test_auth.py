@@ -67,7 +67,8 @@ def test_safe_next_is_honored(client):
 
 def test_post_without_csrf_is_rejected(client):
     r = client.post("/login", data={"email": "ana@orga.com", "password": PASSWORD})
-    assert r.status_code == 400
+    assert r.status_code == 302 and r.headers["Location"] == "/login"     # volta ao formulário, sem entrar
+    assert client.get("/api/me").status_code == 401
 
 
 def test_logout_clears_session(client):

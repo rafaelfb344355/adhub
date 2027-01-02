@@ -10,6 +10,7 @@ tabelas também têm Row-Level Security (database/rls.py) como segunda barreira.
                                        ├──< model_results
                                        └──< chat_sessions ──< chat_messages
 """
+import secrets
 from datetime import date, datetime, timezone
 
 from sqlalchemy import (JSON, BigInteger, CheckConstraint, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text,
@@ -28,6 +29,10 @@ def _now():
     return datetime.now(timezone.utc)
 
 
+def _first_session_version():
+    return secrets.randbelow(2**30) + 1
+
+
 class User(Base):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -39,7 +44,9 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(default=True)
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Sobe a cada troca/redefinição de senha: sessões com versão antiga deixam de valer.
-    session_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Começa em valor aleatório: o SQLite reaproveita o id de conta excluída, e uma sessão esquecida
+    # dela não pode valer para a próxima pessoa. Contas antigas seguem com o valor que já tinham.
+    session_version: Mapped[int] = mapped_column(Integer, default=_first_session_version, server_default="0")
     theme: Mapped[str | None] = mapped_column(String(10))          # dark | light | NULL (segue o aparelho)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
