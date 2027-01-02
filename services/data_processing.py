@@ -272,6 +272,18 @@ def _head_rows(text: str, sep: str) -> list[tuple[int, list[str]]]:
     return out
 
 
+def _line_numbers(body: io.StringIO, sep: str, before: int) -> list[int]:
+    """Linha do arquivo em que começa cada linha de dados. O pandas pula as vazias, e um texto entre aspas pode
+    ocupar várias, então contar de uma em uma apontaria para a linha errada."""
+    reader = csv.reader(body, delimiter=sep)
+    out, line = [], before + 1
+    for row in reader:
+        if len(row) > 1 or (row and row[0].strip()):
+            out.append(line)
+        line = before + reader.line_num + 1
+    return out[1:]            # a primeira é o cabeçalho
+
+
 def _find_header(rows: list[list]) -> tuple[int, int]:
     """(posição, colunas reconhecidas) da linha de cabeçalho. Relatórios exportados costumam trazer título e
     período antes da tabela; sem pelo menos duas colunas conhecidas, vale a primeira linha."""
@@ -348,6 +360,7 @@ def read_raw(raw: bytes, filename: str, report: ImportReport) -> pd.DataFrame:
                                "e envie outra vez.") from exc
         report.decimal_mark = "da própria planilha"
         df = df.dropna(how="all")
+        lines = list(df.index + skipped + 2)
     elif ext == "json":
         text, report.encoding = _decode(raw)
         df = _read_json(text)
@@ -362,11 +375,16 @@ def read_raw(raw: bytes, filename: str, report: ImportReport) -> pd.DataFrame:
         body = io.StringIO(text, newline=None)
         for _ in range(skipped):
             body.readline()
+        start = body.tell()
         try:
             df = pd.read_csv(body, sep=sep, dtype=str, keep_default_na=False,
                              skip_blank_lines=True, engine="python")
         except Exception as exc:
             raise ImportError_(_text_error(exc, skipped)) from exc
+        body.seek(start)
+        lines = _line_numbers(body, sep, skipped)
+        if len(lines) != len(df):        # linhas malformadas que o pandas junta: fica a contagem simples
+            lines = list(range(skipped + 2, skipped + 2 + len(df)))
 
     if df.empty or len(df.columns) == 0:
         raise ImportError_("O arquivo não contém linhas de dados.")
@@ -374,7 +392,7 @@ def read_raw(raw: bytes, filename: str, report: ImportReport) -> pd.DataFrame:
         raise ImportError_(f"O arquivo tem {len(df):,} linhas; o limite por importação é {MAX_ROWS:,}.")
     # Linha no arquivo original (cabeçalho = linha 1) para o relatório.
     df = df.reset_index(drop=True)
-    df["__row"] = np.arange(len(df)) + (2 + skipped if ext in ("csv", "tsv", "txt", "xlsx") else 1)
+    df["__row"] = np.arange(1, len(df) + 1) if ext == "json" else lines
     if skipped:
         report.warnings.append(f"As colunas começam na linha {skipped + 1}; o que vinha antes (título e período) "
                                "não entrou na conta.")
