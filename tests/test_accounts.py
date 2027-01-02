@@ -244,3 +244,11 @@ def test_deleted_account_leaves_no_email_behind(client, app):
         for table in Base.metadata.sorted_tables:
             rows = get_session().execute(text(f'SELECT * FROM "{table.name}"')).fetchall()
             assert not [r for r in rows if "vera@orga.com" in str(r)], table.name
+
+
+def test_simultaneous_signup_is_not_a_server_error(client, app, monkeypatch):
+    """A-01: no clique duplo os dois pedidos passam pela checagem de e-mail e o segundo bate no banco."""
+    from database.repositories import UserRepository
+    monkeypatch.setattr(UserRepository, "by_email", staticmethod(lambda email: None))
+    r = signup(client, "ana@orga.com")
+    assert r.status_code == 400 and "Já existe um usuário com este e-mail." in r.get_data(as_text=True)

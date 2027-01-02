@@ -2,6 +2,7 @@
 Microsoft Entra ID (OIDC/MSAL) poderá ser plugado depois."""
 import re
 
+from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from database.connection import get_session
@@ -50,6 +51,9 @@ def create_user(email: str, name: str, password: str, company: str | None = None
             user.email_verified_at = datetime.now(timezone.utc)
         WorkspaceRepository.create(user, "Meu workspace", "personal", "Ambiente individual e privado.")
         get_session().commit()
+    except IntegrityError:                       # dois envios juntos: os dois passam pela checagem acima
+        get_session().rollback()
+        raise ValueError("Já existe um usuário com este e-mail.") from None
     except Exception:
         get_session().rollback()
         raise
