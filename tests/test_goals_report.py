@@ -1,6 +1,8 @@
 """Metas e orçamento, cards de plataforma com 'Outras', aviso de atribuição e páginas novas."""
 from pathlib import Path
 
+import pytest
+
 from tests.conftest import json_req, login, logout, share_with
 from tests.test_imports_api import upload
 
@@ -78,3 +80,18 @@ def test_new_pages_render(client):
     for url in ("/metas", "/relatorio"):
         r = client.get(url)
         assert r.status_code == 200 and "id=\"page\"" in r.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("typed,saved", [("120.000", 120000), ("30.000,00", 30000), ("1.234,56", 1234.56), ("25,90", 25.9),
+                                         ("3.5", 3.5), ("0.125", 0.125), (50.125, 50.125), ("1.234.567", 1234567)])
+def test_goal_value_in_brazilian_format(client, typed, saved):
+    login(client)
+    r = json_req(client, "POST", "/api/goals", {"metric": "budget_monthly", "value": typed})
+    assert r.status_code == 201 and r.get_json()["goals"][0]["value"] == saved
+
+
+@pytest.mark.parametrize("typed", ["1e999", "inf", "nan", "1,234.56", "abc", None, True])
+def test_goal_rejects_non_finite_and_unreadable(client, typed):
+    login(client)
+    r = json_req(client, "POST", "/api/goals", {"metric": "roas_min", "value": typed})
+    assert r.status_code == 400 and client.get("/api/goals").get_json()["goals"] == []
