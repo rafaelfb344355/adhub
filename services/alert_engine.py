@@ -20,7 +20,8 @@ import numpy as np
 import pandas as pd
 
 from machine_learning import trend_detection
-from services import metrics
+from machine_learning.anomaly_detection import calendar_event
+from services import finance_service, metrics
 from services.segments import add_campaign_key
 
 PRIORITY_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
@@ -28,7 +29,7 @@ PRIORITY_LABEL = {"low": "Baixa", "medium": "Média", "high": "Alta", "critical"
 
 # categoria: (tipo, limiar padrão, prioridade padrão, cooldown padrão em horas, rótulo, explicação do limiar)
 CATEGORIES = {
-    "media_loss":          ("problem", 0.0, "high", 72, "Receita abaixo do investimento", "ROI de mídia abaixo de (%)"),
+    "media_loss":          ("problem", 0.0, "high", 72, "Prejuízo nos anúncios", "ROI de mídia abaixo de (%). Com custo dos produtos, avisa também se a margem não pagar os anúncios"),
     "spend_up_no_revenue": ("problem", 20.0, "medium", 72, "Investimento sobe sem receita acompanhar", "Alta mínima do investimento (%)"),
     "goal_breach":         ("problem", None, "high", 24, "Meta fora da faixa", "Usa as metas cadastradas"),
     "cac_rising":          ("problem", 25.0, "medium", 72, "CAC em alta", "Alta mínima do CAC (%)"),
@@ -107,8 +108,12 @@ SEASONAL_SENSITIVE = {"spend_up_no_revenue", "conversions_drop", "revenue_drop",
                       "revenue_growth", "conversions_growth", "cpa_reduction"}
 
 
+# Alertas de campanha que julgam o retorno: uma falha de medição na janela contamina todos eles.
+JUDGES_RETURN = {"media_loss", "spend_up_no_revenue", "cac_rising", "conversions_drop", "revenue_drop", "high_spend_low_return",
+                 "spend_no_results", "below_history"}
+
+
 def _seasonal_note(prev_start, prev_end, cur_start, cur_end) -> str | None:
-    from machine_learning.anomaly_detection import calendar_event
     prev_ev, cur_ev = calendar_event(prev_start, prev_end), calendar_event(cur_start, cur_end)
     if not prev_ev and not cur_ev:
         return None
@@ -118,6 +123,39 @@ def _seasonal_note(prev_start, prev_end, cur_start, cur_end) -> str | None:
     if cur_ev and cur_ev != prev_ev:
         parts.append(f"a janela atual inclui {cur_ev}")
     return "Atenção: " + " e ".join(parts) + "; parte da variação é sazonal. Compare com o mesmo período do ano anterior."
+
+
+def _media_loss(etype: str, name: str, label: str, now: dict, part: pd.DataFrame, min_roi: float, W: int, currency: str) -> Finding | None:
+    """Campanha (ou conta) que perdeu dinheiro na janela. Com custo dos produtos, o empate não é ROAS 1x: com margem
+    de 55% é 1,82x, e entre um e outro a campanha vende e perde. As contas são as da tela Rentabilidade."""
+    fin = finance_service.compute(part)
+    left, breakeven = fin["after_media"], fin["breakeven_roas"]
+    covered = fin["coverage"].get("gross_revenue_pct")
+    if left is not None and left < 0:
+        need = f" Para empatar, precisa de ROAS de {_fmt(breakeven)}x e está em {_fmt(now['roas'])}x." if breakeven else ""
+        rest = "" if covered is None or covered >= 99.5 else f" O cálculo usa {covered:.0f}% da receita, a parte que tem custo dos produtos."
+        return Finding("media_loss", etype, name, "roas", f"Prejuízo {label}", now["roas"], breakeven, "ROAS para empatar",
+                       "Reduza a verba ou reveja preço, oferta e público até o ROAS passar do ponto de empate.",
+                       f"Nos últimos {W} dias, {'a conta' if etype == 'account' else 'esta campanha'} perdeu {_fmt(-left, currency)}: a margem dos "
+                       f"produtos não pagou os anúncios.{need}{rest} O valor é antes de taxas, frete e impostos.",
+                       impact=left, impact_text="sobra depois do custo dos produtos e dos anúncios")
+    if now["roi"] >= min_roi:
+        return None
+    known = (f"Depois do custo dos produtos e dos anúncios sobraram {_fmt(left, currency)}." if left is not None else
+             "É prejuízo sobre a mídia já realizado; sem custos dos produtos, o lucro real não é conhecido.")
+    return Finding("media_loss", etype, name, "roi", f"Receita abaixo do investimento {label}", now["roi"], min_roi, "ROI de mídia mínimo (%)",
+                   "Reduza ou pause o investimento e revise público, oferta e página; compare com campanhas de ROAS acima de 1x.",
+                   f"Nos últimos {W} dias: receita {_fmt(now['revenue'], currency)} contra investimento {_fmt(now['ad_spend'], currency)} "
+                   f"(ROAS {_fmt(now['roas'])}x). {known}", impact=now["revenue"] - now["ad_spend"], impact_text="receita menos investimento no período")
+
+
+def _same_period_last_year(df: pd.DataFrame, end: pd.Timestamp, days: int) -> float | None:
+    """Receita dos `days` dias seguintes a `end`, um ano antes; None se os dados não cobrem o período inteiro."""
+    start = end + pd.Timedelta(days=1) - pd.DateOffset(years=1)
+    part = df[(df["date"] >= start) & (df["date"] < start + pd.Timedelta(days=days))]
+    if df["date"].min() > start or part.empty or part["revenue"].isna().all():
+        return None
+    return float(part["revenue"].sum())
 
 
 FOLLOWS_ACCOUNT_PP = 10.0      # pontos percentuais além da conta para a campanha merecer alerta próprio
@@ -180,16 +218,13 @@ def evaluate(df: pd.DataFrame, cfg: dict, currency: str, extras: dict | None = N
 
     for etype, name, now, prev in scopes:
         label = "na conta" if etype == "account" else f"na campanha {name}"
-        # Receita abaixo do investimento (prejuízo sobre a mídia já realizado)
-        if on("media_loss") and now["roi"] is not None and now["roi"] < th("media_loss") and now["revenue"] is not None:
-            loss = now["revenue"] - now["ad_spend"]
-            out.append(Finding("media_loss", etype, name, "roi", f"Receita abaixo do investimento {label}",
-                               now["roi"], th("media_loss"), "ROI de mídia mínimo (%)",
-                               "Reduza ou pause o investimento e revise público, oferta e página; compare com campanhas de ROAS acima de 1x.",
-                               f"Nos últimos {W} dias: receita {_fmt(now['revenue'], currency)} contra investimento {_fmt(now['ad_spend'], currency)} "
-                               f"(ROAS {_fmt(now['roas'])}x). É prejuízo sobre a mídia já realizado; sem custos dos produtos, o lucro real não é conhecido.",
-                               impact=loss, impact_text="receita menos investimento no período",
-                               priority="critical" if total_spend and -loss > 0.1 * total_spend else None))
+        # Prejuízo já realizado: a receita não pagou a mídia ou, quando há custo dos produtos, a margem não pagou
+        if on("media_loss") and now["roi"] is not None and now["revenue"] is not None:
+            loss = _media_loss(etype, name, label, now, cur_df if etype == "account" else cur_df[cur_df["campaign"] == name],
+                               th("media_loss"), W, currency)
+            if loss:
+                loss.priority = "critical" if total_spend and -loss.impact > 0.1 * total_spend else None
+                out.append(loss)
         if prev is None:
             continue
         sp_ch, rev_ch = _pct(now["ad_spend"], prev["ad_spend"]), _pct(now["revenue"], prev["revenue"])
@@ -296,8 +331,18 @@ def evaluate(df: pd.DataFrame, cfg: dict, currency: str, extras: dict | None = N
                                "Revise as campanhas com pior desempenho nesse escopo ou ajuste a meta se ela não refletir a estratégia atual.",
                                f"Avaliada em {extras.get('goals_period', 'último mês completo')}."))
     for a in extras.get("anomalies", []):
-        if on("anomaly"):
-            out.append(Finding("anomaly", "platform" if a["scope"] != "Total da conta" else "account", a["scope"], a["metric"],
+        etype = a.get("entity_type") or ("platform" if a["scope"] != "Total da conta" else "account")
+        t = a.get("tracking")
+        if on("anomaly") and t:
+            if any(f.category == "anomaly" and f.entity == a["scope"] and f.metric == "conversions" for f in out):
+                continue                             # CPA, ROAS e receita da mesma falha: um alerta só
+            out.append(Finding("anomaly", etype, a["scope"], "conversions", f"Possível falha no rastreamento: {a['scope']}, {a['period']['label']}",
+                               t["conversions"], t["expected_conversions"], "Conversões esperadas pelo histórico", a["action"],
+                               f"Conversões {_fmt(_pct(t['conversions'], t['expected_conversions']), digits=0)}% e cliques "
+                               f"{'+' if t['clicks_change_pct'] >= 0 else ''}{_fmt(t['clicks_change_pct'], digits=0)}% em relação às semanas anteriores.",
+                               impact=t["revenue_gap"], impact_text="receita abaixo do esperado; pode ser venda que não foi registrada", priority="high"))
+        elif on("anomaly"):
+            out.append(Finding("anomaly", etype, a["scope"], a["metric"],
                                f"{a['metric_label']} em {a['kind']} ({a['scope']}, {a['period']['label']})", a["value"], a["expected"],
                                "valor esperado pelo histórico", a["action"],
                                f"Desvio robusto z = {_fmt(a['z'], digits=1)}" + (" · confirmado por dois métodos" if a.get("confirmed") else ""),
@@ -314,13 +359,20 @@ def evaluate(df: pd.DataFrame, cfg: dict, currency: str, extras: dict | None = N
         rev = fc["targets"].get("revenue", {})
         der = fc.get("derived", {})
         if rev.get("status") == "ok" and rev.get("change_pct") is not None and rev["change_pct"] <= -th("future_risk"):
-            out.append(Finding("future_risk", "account", "Conta inteira", "revenue", "Risco de queda de receita nos próximos 30 dias",
-                               rev["total"], rev["previous_period"], "receita dos 30 dias anteriores",
-                               "Risco projetado, não prejuízo confirmado. Revise orçamento e campanhas antes do período; acompanhe a previsão na Visão geral.",
-                               f"A previsão do modelo {rev['model_label']} indica {_fmt(rev['change_pct'], digits=1)}% (faixa de 80%: "
-                               f"{_fmt(rev['low'], currency, 0)} a {_fmt(rev['high'], currency, 0)}). Confiabilidade {rev.get('reliability')}.",
-                               impact=rev["total"] - rev["previous_period"], impact_text="variação projetada da receita",
-                               confidence=rev.get("reliability")))
+            last_year = _same_period_last_year(df, end, 30)
+            yoy = _pct(rev["total"], last_year)
+            event = calendar_event(end - pd.Timedelta(days=29), end) if yoy is None else None
+            context = (f" Em relação ao mesmo período do ano anterior ({_fmt(last_year, currency, 0)}), são {_fmt(yoy, digits=1)}%." if yoy is not None else
+                       f" Atenção: os últimos 30 dias incluem {event}; parte da queda é esperada nesta época e não há dados do ano anterior para comparar."
+                       if event else "")
+            if yoy is None or yoy < 0:               # cai contra o mês passado, mas não contra o ano anterior: é a época do ano
+                out.append(Finding("future_risk", "account", "Conta inteira", "revenue", "Risco de queda de receita nos próximos 30 dias",
+                                   rev["total"], rev["previous_period"], "Receita dos últimos 30 dias",
+                                   "Risco projetado, não prejuízo confirmado. Revise orçamento e campanhas antes do período.",
+                                   f"A previsão do modelo {rev['model_label']} indica {_fmt(rev['change_pct'], digits=1)}% (faixa de 80%: "
+                                   f"{_fmt(rev['low'], currency, 0)} a {_fmt(rev['high'], currency, 0)}). Confiabilidade {rev.get('reliability')}.{context}",
+                                   impact=rev["total"] - rev["previous_period"], impact_text="variação projetada da receita",
+                                   priority="medium" if event else None, confidence=rev.get("reliability")))
         if der.get("roas") is not None and der["roas"] < 1:
             out.append(Finding("future_risk", "account", "Conta inteira", "roas", "Risco de ROAS abaixo de 1x nos próximos 30 dias",
                                der["roas"], 1.0, "ROAS de equilíbrio sobre a mídia",
@@ -333,6 +385,13 @@ def evaluate(df: pd.DataFrame, cfg: dict, currency: str, extras: dict | None = N
                                r["action"], r["problem"], impact=r.get("impact", {}).get("value"),
                                impact_text=r.get("impact", {}).get("text"), confidence="média"))
 
+    for f in out:                                    # com a medição quebrada, "reduza a verba" pode ser a ordem errada
+        for name, label in extras.get("tracking", {}).items():
+            if f.category in JUDGES_RETURN and f.entity == name:
+                f.recommendation = (f"Antes de mexer na verba, confira o rastreamento: as conversões despencaram na {label} e parte deste "
+                                    f"resultado pode ser venda que não foi registrada. Se a medição estiver certa: {f.recommendation[0].lower()}{f.recommendation[1:]}")
+            elif f.category == "budget_reallocation" and name in f.recommendation:
+                f.recommendation += f" Antes de mexer em {name}, confira o rastreamento dela na {label}."
     out = _drop_followers(out, acc_now, acc_prev, seasonal_note, len(camp_now))
     for f in out:
         default = CATEGORIES[f.category][2]
