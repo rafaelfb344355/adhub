@@ -395,3 +395,28 @@ def test_main_name_wins_over_synonym_in_any_order(other, main):
     df, r = process_file(csv.encode(), "x.csv")
     assert df.iloc[0][["ad_spend", "revenue"]].tolist() == [100, 6500]
     assert any('foi usada a coluna "receita"' in w for w in r.warnings)
+
+
+@pytest.mark.parametrize("days", [("2025/01/02", "2025/01/05", "2025/01/31"), ("20250102", "20250105", "20250131"),
+                                  ("2025.01.02", "2025/01/05 10:00", "2025-01-31T08:00:00")])
+def test_year_first_dates_are_not_swapped(days):
+    df, r = process_file(("date,platform,ad_spend\n" + "".join(f"{d},Google,10\n" for d in days)).encode(), "x.csv")
+    assert df["date"].dt.strftime("%d/%m/%Y").tolist() == ["02/01/2025", "05/01/2025", "31/01/2025"]
+    assert r.date_order == "ano-mês-dia" and not any("ambíguas" in w for w in r.warnings)
+
+
+def test_impossible_and_absurd_dates_are_dropped_with_the_line(monkeypatch):
+    monkeypatch.setattr("services.data_processing._today", lambda: pd.Timestamp("2025-06-01"))
+    days = ["10/01/2025", "10/01/0205", "10/01/1900", "10/01/2035", "10/01/2205", "31/02/2025"]
+    csv = "data;plataforma;investimento\n" + "".join(f"{d};Google;10\n" for d in days)
+    df, r = process_file(csv.encode(), "x.csv")
+    assert len(df) == 1 and r.period_end == "2025-01-10" and r.highlights[0]["title"] == "Importado sem receita."
+    rows = {d["reason"]: d["rows"] for d in r.drop_reasons}
+    assert rows["data ausente ou inválida"] == [3, 7]
+    assert next(v for k, v in rows.items() if "fora da faixa" in k) == [4, 5, 6]
+
+
+def test_near_future_dates_are_kept_and_highlighted(monkeypatch):
+    monkeypatch.setattr("services.data_processing._today", lambda: pd.Timestamp("2025-06-01"))
+    df, r = process_file(b"date,platform,ad_spend,revenue\n2025-05-31,Google,10,20\n2025-12-31,Google,10,20\n", "x.csv")
+    assert len(df) == 2 and "31/12/2025" in r.highlights[0]["text"]

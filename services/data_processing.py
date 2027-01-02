@@ -554,16 +554,33 @@ def parse_number(v, decimal_mark: str):
 # Datas, plataformas e moeda
 # --------------------------------------------------------------------------- #
 
+OLDEST_DATE = pd.Timestamp("2000-01-01")
+
+
+def _to_datetime(values: pd.Series, **kw) -> pd.Series:
+    """Datas que não cabem no calendário do pandas (ano 0205, por exemplo) viram ausentes, sem derrubar o arquivo."""
+    out = pd.to_datetime(values, errors="coerce", **kw)
+    return out.where(out.dt.year.between(1700, 2250)).astype("datetime64[ns]")
+
+
+def _today() -> pd.Timestamp:
+    return pd.Timestamp.now().normalize()
+
+
 def parse_dates(series: pd.Series, report: ImportReport) -> pd.Series:
     if pd.api.types.is_datetime64_any_dtype(series):
-        report.date_order = "nativo"
-        return pd.to_datetime(series, errors="coerce").dt.normalize()
+        report.date_order = "da própria planilha"
+        return _to_datetime(series).dt.normalize()
 
     s = series.map(lambda v: np.nan if _is_missing(v) else v)
     native = s.map(lambda v: isinstance(v, (pd.Timestamp, np.datetime64)) or hasattr(v, "year"))
     text = s.where(~native).astype("string").str.strip()
 
-    iso_mask = text.str.match(r"^\d{4}-\d{1,2}-\d{1,2}", na=False)
+    # Ano na frente não tem ambiguidade: 2025-01-05, 2025/01/05, 2025.01.05 e 20250105
+    iso = text.str.extract(r"^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})(?!\d)")
+    compact = text.str.extract(r"^((?:19|20)\d{2})(\d{2})(\d{2})$")
+    iso = (iso[0] + "-" + iso[2] + "-" + iso[3]).fillna(compact[0] + "-" + compact[1] + "-" + compact[2])
+    iso_mask = iso.notna()
     slash = text.str.extract(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})")
     first, second = pd.to_numeric(slash[0], errors="coerce"), pd.to_numeric(slash[1], errors="coerce")
     if (second > 12).any() and not (first > 12).any():
@@ -576,10 +593,10 @@ def parse_dates(series: pd.Series, report: ImportReport) -> pd.Series:
         report.date_order = "ano-mês-dia"
 
     out = pd.Series(pd.NaT, index=s.index, dtype="datetime64[ns]")
-    out[iso_mask] = pd.to_datetime(text[iso_mask].str.slice(0, 10), format="mixed", errors="coerce")
+    out[iso_mask] = _to_datetime(iso[iso_mask], format="%Y-%m-%d")
     other = ~iso_mask & text.notna()
-    out[other] = pd.to_datetime(text[other], dayfirst=dayfirst, format="mixed", errors="coerce")
-    out[native] = pd.to_datetime(s[native], errors="coerce")
+    out[other] = _to_datetime(text[other], dayfirst=dayfirst, format="mixed")
+    out[native] = _to_datetime(s[native])
     return out.dt.normalize()
 
 
@@ -736,6 +753,17 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
         src, out, invalid_number, rows = src[~summary], out[~summary].copy(), invalid_number[~summary], rows[~summary]
     _add_drop(reasons, "valor numérico inválido", rows[invalid_number])
     _add_drop(reasons, "data ausente ou inválida", rows[out["date"].isna() & ~invalid_number])
+    # Um ano digitado errado deslocaria "últimos 30 dias" e todos os períodos, que partem da última data.
+    today = _today()
+    off = (out["date"] < OLDEST_DATE) | (out["date"] > today + pd.Timedelta(days=366))
+    _add_drop(reasons, "data fora da faixa aceita (do ano 2000 até um ano à frente de hoje)", rows[off & ~invalid_number])
+    out.loc[off, "date"] = pd.NaT
+    future = out["date"] > today + pd.Timedelta(days=1)      # o fuso do servidor pode estar um dia atrás
+    if future.any():
+        report.highlights.append({
+            "title": "Há datas no futuro.",
+            "text": (f"{int(future.sum())} linhas têm data depois de hoje, até {out['date'].max():%d/%m/%Y}. Elas foram "
+                     "importadas, mas mudam os períodos das telas, que contam a partir da última data. Confira o ano.")})
 
     # 3) Plataforma
     out["platform"] = src["platform"].map(lambda v: normalize_platform(v, resolver))
