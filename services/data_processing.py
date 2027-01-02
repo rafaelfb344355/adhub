@@ -469,6 +469,9 @@ def map_columns(columns: list[str], report: ImportReport) -> dict[str, str]:
 
     for col in pending:
         target = known[col][0] or _similar_target(col)
+        if known[col][0] in ("ad_spend", "revenue", "conversions"):
+            report.warnings.append(f'"{col}" e "{best[target]}" servem para {FIELD_LABELS[target]}; '
+                                   f'foi usada a coluna "{best[target]}".')
         if target and target not in used:
             mapping[col] = target
             used.add(target)

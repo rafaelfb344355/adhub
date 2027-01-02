@@ -386,3 +386,12 @@ def test_sample_files_import_as_before(name, rows, sums):
     df, r = process_file(open(f"sample_data/{name}", "rb").read(), name)
     assert r.status == "success" and len(df) == r.rows_total == rows and r.highlights == []
     assert df[["ad_spend", "revenue", "impressions", "clicks", "conversions"]].sum().round(2).tolist() == sums
+
+
+@pytest.mark.parametrize("other,main", [("vendas", "receita"), ("receita", "vendas")])
+def test_main_name_wins_over_synonym_in_any_order(other, main):
+    values = {"receita": "6500", "vendas": "12"}
+    csv = f"data;plataforma;custo;investimento;{other};{main}\n01/01/2025;Google;30;100;{values[other]};{values[main]}\n"
+    df, r = process_file(csv.encode(), "x.csv")
+    assert df.iloc[0][["ad_spend", "revenue"]].tolist() == [100, 6500]
+    assert any('foi usada a coluna "receita"' in w for w in r.warnings)
