@@ -2,5 +2,7 @@
 // endereço que o Render mostrar (ex.: https://adhub.onrender.com) e faça o commit.
 window.ADHUB_SITE = {
   appUrl: "https://adhub-ormg.onrender.com",
-  repoUrl: "https://github.com/rafaelfb344355/adhub"
+  repoUrl: "https://github.com/rafaelfb344355/adhub",
+  // Formulário da pesquisa com usuários. Vazio: o link leva aos recados do repositório no GitHub.
+  participarUrl: ""
 };
