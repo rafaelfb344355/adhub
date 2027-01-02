@@ -94,8 +94,11 @@ def fatigue(workspace_id: int, spec: FilterSpec) -> dict:
 
 
 def budget_plan(workspace_id: int, spec: FilterSpec) -> dict:
-    """Redistribuição da mesma verba entre campanhas, pelo retorno marginal estimado."""
-    return _run(workspace_id, "budget_plan", spec, lambda df: budget_optimizer.recommend(add_campaign_key(df)[0], "campaign"))
+    """Redistribuição da mesma verba entre campanhas, pelo retorno marginal estimado.
+
+    O início do filtro não vale aqui: o plano divide a verba das últimas 4 semanas, mas aprende com até 180 dias. Com
+    "Últimos 30 dias" faltaria histórico e a tela trocaria o plano por uma conta simples, que não foi testada."""
+    return _run(workspace_id, "budget_plan", spec.with_period(None, spec.end), lambda df: budget_optimizer.recommend(add_campaign_key(df)[0], "campaign"))
 
 
 def roas_drivers(workspace_id: int, spec: FilterSpec) -> dict:

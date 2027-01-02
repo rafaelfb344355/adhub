@@ -23,7 +23,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from machine_learning.common import clean
+from machine_learning.common import clean, pt
 
 PRIOR_MEAN, PRIOR_SD = 0.70, 0.20     # elasticidade média antes de ver os dados
 BETWEEN_SD = 0.15                     # quanto as campanhas podem diferir entre si
@@ -32,6 +32,7 @@ FIT_DAYS = 180
 RECENT_DAYS = 28
 MIN_FIT_DAYS = 56
 MIN_CAMPAIGN_DAYS = 28                # dias com gasto por campanha: com meia dúzia de registros não há curva a estimar
+MIN_NEW_CUSTOMERS_PCT = 30            # abaixo disso o aumento leva ressalva (corte escolhido pela equipe, não medido)
 MAX_CAMPAIGNS = 30
 MIN_CONVERSIONS = 20                  # no período recente, para a campanha entrar na redistribuição
 MAX_CHANGE = 0.20
@@ -107,6 +108,22 @@ def allocate(spend: np.ndarray, value: np.ndarray, beta: np.ndarray, max_change:
     return at(np.sqrt(lo * hi))
 
 
+def _few_new_customers(recent: pd.DataFrame, rows: list[dict], key: str) -> str | None:
+    """Ressalva para quem recebe aumento e quase só vende a quem já é cliente (busca da marca, remarketing): a plataforma
+    credita a venda, mas parte dela aconteceria sem o anúncio. Não muda a conta do plano."""
+    if "new_customers" not in recent:
+        return None
+    known = recent[recent["new_customers"].notna() & recent["conversions"].notna()].groupby(key)[["new_customers", "conversions"]].sum()
+    share = (known["new_customers"] / known["conversions"].where(known["conversions"] > 0) * 100).dropna()
+    low = [(r["campaign"], share[r["campaign"]]) for r in rows
+           if r["change_pct"] >= MIN_MOVE * 100 and share.get(r["campaign"], 100) < MIN_NEW_CUSTOMERS_PCT]
+    if not low:
+        return None
+    parts = [f"{pt(pct, 0)}% das vendas de {name}" for name, pct in low]
+    return (f"Só {' e '.join([', '.join(parts[:-1]), parts[-1]] if len(parts) > 1 else parts)} são de clientes novos. "
+            "Parte delas poderia acontecer sem o anúncio. Faça um teste antes de aumentar.")
+
+
 def recommend(df: pd.DataFrame, key: str = "campaign", max_change: float = MAX_CHANGE) -> dict:
     end = df["date"].max().normalize()
     df = df[df["date"] > end - pd.Timedelta(days=FIT_DAYS)]
@@ -159,6 +176,7 @@ def recommend(df: pd.DataFrame, key: str = "campaign", max_change: float = MAX_C
         "total_spend": clean(spend.sum()), "moved": clean(np.maximum(new - spend, 0).sum()),
         "gain": clean(gain.mean()), "gain_low": clean(lo), "gain_high": clean(hi), "gain_revenue": clean(gain_rev.mean()),
         "probability": clean(prob), "account_elasticity": clean(fit["pooled"].iloc[0]), "rows": rows,
+        "history_end": end.date().isoformat(), "new_customers_note": _few_new_customers(recent, rows, key) if ok else None,
         "left_out": int(recent[recent["ad_spend"] > 0][key].nunique() - len(g)),
         "method": ("Regressão de Poisson com efeito de campanha e de dia, encolhimento bayesiano da elasticidade e "
                    "otimização do retorno marginal com verba total constante."),

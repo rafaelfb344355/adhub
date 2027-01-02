@@ -121,3 +121,47 @@ def test_projected_drop_after_a_strong_date_without_last_year_is_medium():
     df["date"] += pd.Timestamp("2024-12-31") - df["date"].max()
     f = _risk(df, _forecast(2000, 3000))[0]
     assert f.priority == "medium" and "Natal" in f.evidence
+
+
+# ------------------------------------------------------------------ recorte curto, plano de verba e classe
+
+@pytest.fixture()
+def demo(client):
+    login(client)
+    assert client.post("/api/imports/demo", headers={"X-CSRFToken": api_token(client)}).status_code == 201
+    return client
+
+
+def test_short_period_keeps_the_budget_plan_and_admits_anomalies_were_not_checked(demo):
+    whole = demo.get("/api/ml/insights").get_json()
+    short = demo.get("/api/ml/insights?start=2025-12-02&end=2025-12-31").get_json()
+    assert whole["budget_plan"]["status"] == short["budget_plan"]["status"] == "ok"
+    assert short["budget_plan"]["gain"] == pytest.approx(whole["budget_plan"]["gain"])
+    assert short["budget_plan"]["history_end"] == "2025-12-31"
+    assert not [r for r in short["recommendations"] if r["id"] in ("pause_to_scale", "platform_shift")]
+    assert whole["anomaly_status"] == "ok"
+    assert short["anomaly_status"] == "insufficient" and "12 semanas" in short["anomaly_message"]
+
+
+def test_plan_warns_when_the_increase_goes_to_campaigns_that_sell_to_old_customers(demo):
+    note = demo.get("/api/ml/insights").get_json()["budget_plan"]["new_customers_note"]
+    assert "Pesquisa - Marca" in note and "Remarketing - Carrinho" in note and "clientes novos" in note
+    assert "Panelas (Mercado Ads)" not in note
+
+
+def test_seasonal_peaks_are_listed_for_the_dashboard(demo):
+    peaks = demo.get("/api/ml/insights").get_json()["anomaly_seasonal"]
+    assert "Black Friday" in {p["event"] for p in peaks} and all(p["count"] > 0 for p in peaks)
+
+
+def test_campaigns_without_a_class_are_named_with_the_reason(demo):
+    r = demo.get("/api/ml/classification").get_json()
+    left = {x["campaign"]: x["reason"] for x in r["not_classified_rows"]}
+    assert len(left) == r["not_classified"] == 2 and "YouTube - Institucional (Google Ads)" in left
+    assert all("abaixo do mínimo para classificar" in reason for reason in left.values())
+
+
+def test_ctr_wear_is_a_hypothesis_to_check_on_the_platform(demo):
+    worn = [a for a in demo.get("/api/alerts?per_page=100").get_json()["alerts"]
+            if a["category"] == "fatigue" and "TikTok" in a["entity"]]
+    assert "pode ser desgaste do criativo" in worn[0]["recommendation"] and "Confira a frequência" in worn[0]["recommendation"]
