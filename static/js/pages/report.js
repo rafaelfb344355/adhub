@@ -16,8 +16,8 @@ const table = (head, rows) => el("table", { class: "rp-table" },
   el("thead", {}, el("tr", {}, head.map((h, i) => el("th", { class: i ? "num" : "", text: h })))),
   el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c, i) => el("td", { class: i ? "num" : "" }, c))))));
 
-const goalFmt = (metric, v, cur) => (v == null ? "—" : metric === "roas_min" ? roas(v) : metric === "acos_max" ? pct(v, 1)
-  : money(v, cur, metric === "cpa_max" ? 2 : 0));
+const goalFmt = (metric, v, cur) => (v == null ? "—" : metric === "roas_min" ? roas(v) : ["acos_max", "roi_min"].includes(metric) ? pct(v, 1)
+  : money(v, cur, ["cpa_max", "cac_max"].includes(metric) ? 2 : 0));
 
 function filterLabel(f) {
   const parts = [];
