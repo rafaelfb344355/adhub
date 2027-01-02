@@ -60,19 +60,28 @@ def _seg(rows, key):
 
 
 def _money_view(df, key: str) -> dict:
-    """Por segmento: quanto sobra depois dos produtos e da mídia e o ROAS que empata (as contas da tela Rentabilidade)."""
+    """Por segmento: quanto sobra depois dos produtos e da mídia e o ROAS que empata (as contas da tela Rentabilidade).
+    Se só parte da receita tem custo dos produtos, diz quanto; se for pouca, a sobra vem vazia."""
     out = {}
     for k, part in df.groupby(key):
         c = finance_service.compute(part)
         out[str(k)] = {"investimento": c["ad_spend"], "receita": c["revenue"], "roas": c["roas"], "sobra": c["after_media"],
                        "roas_de_equilibrio": c["breakeven_roas"]}
+        share = c["coverage"].get("gross_revenue_pct") or 0
+        if 0 < share < 99.5:
+            out[str(k)]["receita_com_custo_pct"] = share
+            if c["after_media"] is not None:
+                out[str(k)]["roas_com_custo"] = c["coverage"].get("gross_roas")
     return out
+
+
+_MARGIN = ("sobra", "roas_de_equilibrio", "receita_com_custo_pct", "roas_com_custo")
 
 
 def _with_money(rows: list[dict], key: str, df, recent) -> list[dict]:
     """Junta a sobra a cada linha. `recent`: últimos 30 dias dos dados, só quando a tela não tem período escolhido."""
     total, last = _money_view(df, key), _money_view(recent, key) if recent is not None else {}
-    return [{**r, **{k: total[r[key]][k] for k in ("sobra", "roas_de_equilibrio")},
+    return [{**r, **{k: v for k, v in total[r[key]].items() if k in _MARGIN},
              **({"ultimos_30_dias": last.get(r[key])} if recent is not None else {})} for r in rows]
 
 
@@ -99,7 +108,7 @@ def _monthly_by(df, key: str, names: list[str]) -> dict:
     df = df[df[key].isin(names)].assign(mes=df["date"].dt.to_period("M"))
     months = sorted(df["mes"].unique())[-MAX_SERIES_MONTHS:]
     cells = {(r[key], r["mes"]): r for r in metrics.group(df, [key, "mes"])}
-    left = df["sobra"].groupby([df[key], df["mes"]]).sum(min_count=1)
+    left = finance_service.after_media_by(df, [df[key], df["mes"]])
     whole = lambda v: None if v is None or pd.isna(v) else round(v)
     pick = lambda n, col: [cells.get((n, m), {}).get(col) for m in months]
     return {"meses": [_mlabel(str(m)) for m in months],
@@ -217,14 +226,17 @@ def _finance(fin: dict) -> dict:
     keys = ("revenue", "ad_spend", "conversions", "media_result", "media_roi_pct", "roas", "cpa", "cac", "avg_ticket",
             "gross_profit", "gross_margin_pct", "after_media", "breakeven_roas", "net_profit", "net_margin_pct")
     comp = fin.get("comparison")
-    return {"periodo": cur.get("period"), "valores": {k: cur.get(k) for k in keys},
-            "cobertura_pct": cur.get("coverage"),
+    cov = cur.get("coverage") or {}
+    partial = {"roas_com_custo": cov.get("gross_roas")} if 0 < (cov.get("gross_revenue_pct") or 0) < 99.5 else {}
+    return {"periodo": cur.get("period"), "valores": {k: cur.get(k) for k in keys} | partial,
+            "cobertura_pct": {k: v for k, v in cov.items() if k.endswith("_pct")},
             "periodo_anterior": comp and comp.get("period"),
             "variacao_pct_vs_anterior": comp and {f"{k}_pct": v for k, v in comp["change_pct"].items() if v is not None},
             "notas": fin.get("notes", [])[:4],
             "legenda": "media_result=receita−investimento (NÃO é lucro); media_roi_pct=ROI de mídia em %; "
                        "after_media=quanto sobra depois dos produtos e da mídia (sem taxas, frete e impostos); breakeven_roas=ROAS que empata; "
-                       "lucro/margem são null quando o arquivo não traz custos; cac é null sem a coluna de novos clientes"}
+                       "lucro/margem são null quando o arquivo não traz custos; after_media, breakeven_roas e net_profit também quando eles "
+                       "cobrem pouca receita (cobertura_pct); cac é null sem a coluna de novos clientes"}
 
 
 def _alerts(workspace_id: int) -> dict:
@@ -270,7 +282,6 @@ def build(workspace_id: int, spec: FilterSpec) -> dict:
         return {"context": sanitize(ctx), "hash": _hash(ctx), "empty": True}
 
     df, _ = add_campaign_key(load_context(workspace_id, spec)["frame"])
-    df["sobra"] = df["revenue"] - df["cogs"] - df["ad_spend"]      # vazia nas linhas sem custo dos produtos
     # Sem período no filtro, as fichas também mostram os últimos 30 dias dos dados, o recorte do resumo financeiro.
     recent = None if spec.start and spec.end else df[df["date"] > df["date"].max() - pd.Timedelta(days=30)]
     cls = ml_service.classify(workspace_id, spec)
@@ -283,7 +294,7 @@ def build(workspace_id: int, spec: FilterSpec) -> dict:
     rk = ranking(df)
     platforms = _with_money(_seg(ov["by_platform"], "platform"), "platform", df, recent)
     campaigns = _campaigns(df, recent, cls)
-    left = df["sobra"].groupby(df["date"].dt.strftime("%Y-%m")).sum(min_count=1)
+    left = finance_service.after_media_by(df, [df["date"].dt.strftime("%Y-%m")])
 
     ctx = {
         "escopo": {"filtros": spec.to_dict(), "periodo": meta["period"], "moeda": meta["currency"],

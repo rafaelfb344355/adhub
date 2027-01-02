@@ -13,6 +13,7 @@ import unicodedata
 
 from machine_learning.common import pt
 from services import metrics
+from services.finance_service import MIN_COST_COVERAGE
 from services.platforms import BUILTIN
 
 MONTHS = {"janeiro": 1, "jan": 1, "fevereiro": 2, "fev": 2, "marco": 3, "mar": 3, "abril": 4, "abr": 4, "maio": 5, "mai": 5,
@@ -309,15 +310,23 @@ def _who_moved(ctx, ent, before: str, now: str, key: str, f: Fmt) -> list[str]:
 
 # ---- ficha de uma plataforma ou campanha
 
+def _share(f: Fmt, share: float) -> str:
+    return f.pct(share, 0 if share >= 1 else 1)
+
+
 def _margin_text(f: Fmt, v: dict) -> str:
+    share = v.get("receita_com_custo_pct")
     if v.get("sobra") is None:
-        return "O arquivo não traz custo dos produtos, então não dá para dizer se houve lucro."
+        return (f"Só {_share(f, share)} da receita tem custo dos produtos, então não dá para dizer se houve lucro. Importe o custo que falta."
+                if share else "Falta o custo dos produtos, então não dá para dizer se houve lucro.")
     even = f.roas(v.get("roas_de_equilibrio"))
+    part = (f" A conta usa só as vendas com custo informado: {_share(f, share)} da receita, com ROAS de {f.roas(v.get('roas_com_custo'))}."
+            if share else "")
     if v["sobra"] >= 0:
         return (f"Sobraram **{f.money(v['sobra'])}** depois de pagar os produtos e os anúncios (o ROAS que empata é {even}). "
-                "Taxas do marketplace, frete e impostos não entram nessa conta.")
+                f"Taxas do marketplace, frete e impostos não entram nessa conta.{part}")
     return (f"Perdeu **{f.money(-v['sobra'])}**: a margem dos produtos não pagou os anúncios. Para empatar, o ROAS precisa chegar a {even}. "
-            "Taxas do marketplace, frete e impostos ainda não entram nessa conta.")
+            f"Taxas do marketplace, frete e impostos ainda não entram nessa conta.{part}")
 
 
 def entity_card(ctx, q, f: Fmt, ent: dict) -> str:
@@ -412,11 +421,22 @@ def pause(ctx, q, f: Fmt) -> str:
         losing = sorted(((v["sobra"], c, v) for c, v in camps if (v.get("sobra") or 0) < 0), key=lambda x: x[0])
         when = " nos últimos 30 dias" if any(c.get("ultimos_30_dias") for c, _ in camps) else ""
         lines += ["", f"### Não pagaram o produto e o anúncio{when}"] + ([
-            f"- **{c['campanha']}**: perdeu {f.money(-left)}; ROAS {f.roas(v['roas'])}, e precisa de {f.roas(v['roas_de_equilibrio'])} para empatar"
+            f"- **{c['campanha']}**: perdeu {f.money(-left)}; ROAS {f.roas(_same_rows(v))}, e precisa de {f.roas(v['roas_de_equilibrio'])} para empatar"
             for left, c, v in losing[:5]] or ["- Nenhuma."])
+        lines += _without_cost([v for _, v in camps])
     else:
         lines += ["", "Antes de pausar, confira sua margem: ROAS acima de 1x pode dar lucro dependendo do produto."]
     return "\n".join(lines)
+
+
+def _same_rows(v: dict) -> float | None:
+    """ROAS das mesmas vendas do ROAS de equilíbrio (as que têm custo dos produtos)."""
+    return v.get("roas_com_custo") or v["roas"]
+
+
+def _without_cost(rows: list[dict]) -> list[str]:
+    n = sum(v.get("sobra") is None for v in rows)
+    return ["", f"{n} campanha{'s ficaram' if n > 1 else ' ficou'} fora dessa conta: falta o custo dos produtos."] if n else []
 
 
 def budget(ctx, q, f: Fmt) -> str:
@@ -534,21 +554,26 @@ def profit(ctx, q, f: Fmt) -> str:
         return "Não consegui calcular a rentabilidade agora. Veja a página Rentabilidade."
     v, when = fin["valores"], _dates(fin.get("periodo") or ctx["escopo"].get("periodo"))
     lines = []
+    cover = fin.get("cobertura_pct") or {}
+    share, net_share = cover.get("gross_revenue_pct") or 0, cover.get("net_revenue_pct") or 0
     if v.get("net_profit") is not None:
         lines.append(f"O lucro líquido {when} foi de **{f.money(v['net_profit'])}** (margem de {f.pct(v.get('net_margin_pct'))}).")
         if v.get("gross_profit") is not None:
             lines.append(f"Lucro bruto: {f.money(v['gross_profit'])} (margem bruta de {f.pct(v.get('gross_margin_pct'))}).")
+        if 0 < net_share < 99.5:
+            lines.append(f"A conta usa só as vendas com todos os custos: {f.pct(net_share, 0)} da receita.")
     elif v.get("after_media") is not None:
-        left, share = v["after_media"], (fin.get("cobertura_pct") or {}).get("gross_revenue_pct") or 0
+        left = v["after_media"]
         media = f"{f.money(v['ad_spend'])} de mídia" if share >= 99.5 else "a mídia das mesmas linhas"
         sign = (f"{when[0].upper() + when[1:]} sobraram **{f.money(left)}** depois de pagar os produtos e os anúncios" if left >= 0 else
                 f"{when[0].upper() + when[1:]} a margem dos produtos não pagou os anúncios: faltaram **{f.money(-left)}**")
         lines.append(f"{sign} (lucro bruto de {f.money(v['gross_profit'])} menos {media}). "
                      "Ainda faltam taxas do marketplace, frete e impostos, que o arquivo não traz.")
         if share < 99.5:
-            lines.append(f"A conta usa só as linhas com custo dos produtos: {f.pct(share, 0)} da receita.")
+            lines.append(f"A conta usa só as linhas com custo dos produtos: {f.pct(share, 0)} da receita, com ROAS de {f.roas(v.get('roas_com_custo'))}.")
     else:
-        lines.append("Não dá para calcular lucro: o arquivo importado não traz custo dos produtos nem outros custos.")
+        lines.append(f"Não dá para dizer se houve lucro: só {_share(f, share)} da receita {when} tem custo dos produtos." if share else
+                     "Não dá para calcular lucro: o arquivo importado não traz custo dos produtos nem outros custos.")
         if v.get("media_result") is not None:
             lines.append(f"O **resultado sobre a mídia** (receita − investimento) {when} foi de **{f.money(v['media_result'])}**, "
                          f"com ROI de mídia de {f.pct(v.get('media_roi_pct'))}. Isso não é lucro.")
@@ -567,6 +592,7 @@ def profit(ctx, q, f: Fmt) -> str:
                      + (f", investimento {pt(ch['ad_spend_pct'], 1)}%." if ch.get("ad_spend_pct") is not None else "."))
     if v.get("net_profit") is None:
         lines += ["", "Para ver o lucro líquido, importe uma coluna de outros custos (taxas, frete e impostos)." if v.get("after_media") is not None
+                  else "Importe o custo dos produtos que falta para ver a sobra e o ROAS que empata." if share
                   else "Para incluir lucro e margem, importe colunas de custo dos produtos e outros custos."]
     return "\n".join(lines)
 
@@ -590,10 +616,15 @@ def metric_now(ctx, q, f: Fmt) -> str:
 
 
 def extremes(ctx, q, f: Fmt) -> str:
-    """Piores (ou melhores) campanhas pelo que sobra; sem custo dos produtos, pelo ROAS."""
+    """Piores (ou melhores) campanhas pelo que sobra; sem custo dos produtos na maior parte da receita, pelo ROAS."""
     bad = bool(re.search(r"\bpior|prejuizo|\bperd", q))
     camps = ctx.get("campanhas") or []
-    by_left = any(c.get("sobra") is not None for c in camps)
+
+    def has_cost(get):
+        views = [get(c) or {} for c in camps]
+        sold = lambda vs: sum(v.get("receita") or 0 for v in vs)
+        return 0 < sold(views) * MIN_COST_COVERAGE / 100 <= sold(v for v in views if v.get("sobra") is not None)
+    by_left = has_cost(lambda c: c)
     key = "sobra" if by_left else "roas"
     rank = lambda get: sorted([c for c in camps if (get(c) or {}).get(key) is not None], key=lambda c: get(c)[key], reverse=not bad)
     rows = rank(lambda c: c)
@@ -607,16 +638,20 @@ def extremes(ctx, q, f: Fmt) -> str:
         if not by_left:
             return f"ROAS de {f.roas(v['roas'])} com {f.money(v['investimento'])} investidos"
         money = f"perdeu {f.money(-v['sobra'])}" if v["sobra"] < 0 else f"sobraram {f.money(v['sobra'])}"
-        return f"{money} depois de pagar os produtos e os anúncios; ROAS de {f.roas(v['roas'])}, e {f.roas(v['roas_de_equilibrio'])} empata"
+        return f"{money} depois de pagar os produtos e os anúncios; ROAS de {f.roas(_same_rows(v))}, e {f.roas(v['roas_de_equilibrio'])} empata"
     lines = [f"A {word} campanha {period}{among} é **{rows[0]['campanha']}**: {line(rows[0], rows[0])}."]
     recent = rank(lambda c: c.get("ultimos_30_dias"))
-    if recent:
+    if recent and (not by_left or has_cost(lambda c: c.get("ultimos_30_dias"))):
         r = recent[0]
         same = "continua sendo ela" if r["campanha"] == rows[0]["campanha"] else f"é **{r['campanha']}**"
         lines.append(f"Nos últimos 30 dias {same}: {line(r, r['ultimos_30_dias'])}.")
     lines += ["", f"### {'Piores' if bad else 'Melhores'} {period}"] + [f"- **{c['campanha']}**: {line(c, c)}" for c in rows[:3]]
-    if not by_left:
-        lines += ["", "O arquivo não traz custo dos produtos, então a comparação é pelo ROAS."]
+    if by_left:
+        lines += _without_cost(camps)
+    else:
+        some = any(c.get("sobra") is not None or c.get("receita_com_custo_pct") for c in camps)
+        lines += ["", ("Falta o custo dos produtos em boa parte das vendas" if some else "O arquivo não traz custo dos produtos")
+                  + ", então a comparação é pelo ROAS."]
     return "\n".join(lines)
 
 

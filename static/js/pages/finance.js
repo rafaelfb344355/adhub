@@ -59,7 +59,8 @@ function groupTable(b, cur) {
       el("p", { class: "card-sub", text: `${b.period ? `${b.period.label} (${fmtDate(b.period.start)} a ${fmtDate(b.period.end)}). ` : ""}Ordenado por investimento. Em vermelho: a receita não cobriu o anúncio (resultado de mídia) ou a margem dos produtos não cobriu o anúncio (sobra).` })), tabs),
     b.message ? el("p", { class: "card-pad muted", text: b.message })
       : el("div", { class: "table-scroll" }, el("table", { class: "table" },
-        el("thead", {}, el("tr", {}, head.map((h, i) => el("th", { class: i ? "num" : "", text: h })))), el("tbody", {}, body))));
+        el("thead", {}, el("tr", {}, head.map((h, i) => el("th", { class: i ? "num" : "", text: h })))), el("tbody", {}, body))),
+    b.note ? el("p", { class: "card-pad method-note", text: b.note }) : null);
 }
 
 async function loadGroup() {

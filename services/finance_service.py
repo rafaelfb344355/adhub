@@ -12,10 +12,10 @@ Definições (todas verificáveis nos testes):
 - Sobra depois da mídia = lucro bruto − investimento, nas mesmas linhas. Ainda não desconta taxas do
   marketplace, frete e impostos.
 - ROAS de equilíbrio = receita ÷ lucro bruto: abaixo dele, a margem do produto não paga o anúncio.
-- Sobra e ROAS de equilíbrio só saem quando o custo dos produtos cobre ao menos MIN_COST_COVERAGE da receita.
+- Sobra, ROAS de equilíbrio e lucro líquido só saem quando os custos cobrem ao menos MIN_COST_COVERAGE da receita.
 - Lucro líquido (estimado) = receita − custo dos produtos − outros custos − investimento, nas
   linhas que trazem os dois custos. A cobertura (quanto da receita tem custos informados) é
-  sempre devolvida: lucro calculado sobre 30% da receita não representa o negócio inteiro.
+  sempre devolvida: lucro bruto calculado sobre 30% da receita não representa o negócio inteiro.
 Razões são sempre razão das somas, nunca média de razões.
 """
 from __future__ import annotations
@@ -40,6 +40,18 @@ KEYS = ("revenue", "ad_spend", "media_result", "media_roi_pct", "roas", "cpa", "
 
 def _div(a, b, scale=1.0):
     return clean(a / b * scale) if a is not None and b not in (None, 0) and pd.notna(a) and pd.notna(b) else None
+
+
+def _enough(share: float | None) -> bool:
+    return share is None or share >= MIN_COST_COVERAGE          # None: nada foi vendido, não há receita sem custo
+
+
+def after_media_by(df: pd.DataFrame, keys: list) -> pd.Series:
+    """Sobra depois da mídia de cada grupo, pela regra de compute(); vazia onde falta o custo dos produtos."""
+    known = df["cogs"].notna() & df["revenue"].notna()
+    t = pd.DataFrame({"left": df["revenue"] - df["cogs"] - df["ad_spend"].fillna(0), "known": df["revenue"].where(known),
+                      "revenue": df["revenue"]}).groupby(keys).sum(min_count=1)
+    return t["left"].where(~(t["known"] / t["revenue"] * 100 < MIN_COST_COVERAGE))
 
 
 def compute(df: pd.DataFrame) -> dict:
@@ -67,31 +79,35 @@ def compute(df: pd.DataFrame) -> dict:
         out["gross_profit"] = clean(gross)
         out["gross_margin_pct"] = _div(gross, g_rev, 100)
         cov["gross_roas"] = _div(g_rev, g_spend)          # o ROAS a comparar com o de equilíbrio: o das mesmas linhas
-        if cov["gross_revenue_pct"] is None or cov["gross_revenue_pct"] >= MIN_COST_COVERAGE:      # None: nada vendido
+        if _enough(cov["gross_revenue_pct"]):
             out["after_media"] = clean(gross - g_spend)
             out["breakeven_roas"] = _div(g_rev, gross) if gross > 0 else None
     n = g[g["other_costs"].notna()] if len(g) and "other_costs" in g else g.iloc[0:0]
-    if len(n):
+    out["net_profit"] = out["net_margin_pct"] = None
+    cov["net_revenue_pct"] = _div(n["revenue"].sum(), rev, 100) if len(n) else 0.0
+    if len(n) and _enough(cov["net_revenue_pct"]):
         n_rev = n["revenue"].sum()
         profit = n_rev - n["cogs"].sum() - n["other_costs"].sum() - n["ad_spend"].sum()
         out["net_profit"] = clean(profit)
         out["net_margin_pct"] = _div(profit, n_rev, 100)
-    else:
-        out["net_profit"] = out["net_margin_pct"] = None
-    cov["net_revenue_pct"] = _div(n["revenue"].sum(), rev, 100) if len(n) else 0.0
     out["coverage"] = cov
     return out
 
 
 def _notes(cur: dict) -> list[str]:
     cov = cur.get("coverage", {})
+    gross = cov.get("gross_revenue_pct")
     notes = ["Resultado sobre a mídia = receita − investimento em mídia. Não é lucro: não inclui custo dos produtos nem outros custos."]
-    if not cov.get("gross_revenue_pct"):
+    if not gross:
         notes.append("Lucro e margem indisponíveis: os dados não trazem custo dos produtos. Importe uma coluna "
                      "como 'custo_produtos' (e 'outros_custos' para o lucro líquido).")
-    elif cov["gross_revenue_pct"] < 99.5:
-        notes.append(f"Lucro bruto calculado sobre {cov['gross_revenue_pct']:.0f}% da receita (linhas com custo dos produtos).")
-    if cov.get("gross_revenue_pct") and not cov.get("net_revenue_pct"):
+    elif gross < MIN_COST_COVERAGE:
+        notes.append(f"Só {gross:.0f}% da receita tem custo dos produtos, e o lucro bruto vale só para essa parte. A sobra, o ROAS de "
+                     f"equilíbrio e o lucro líquido aparecem a partir de {MIN_COST_COVERAGE:.0f}%: importe o custo que falta.")
+    elif gross < 99.5:
+        notes.append(f"Lucro bruto, sobra e ROAS de equilíbrio calculados sobre {gross:.0f}% da receita (linhas com custo dos produtos)"
+                     + (f", que teve ROAS de {cov['gross_roas']:.2f}x.".replace(".", ",", 1) if cov.get("gross_roas") else "."))
+    if gross and cur.get("after_media") is not None and cur.get("net_profit") is None:
         notes.append("Sobra depois da mídia = receita − custo dos produtos − anúncios. Ainda faltam taxas do marketplace, frete e "
                      "impostos: importe a coluna 'outros_custos' para ver o lucro líquido.")
     if not cov.get("cac_spend_pct"):
@@ -156,16 +172,18 @@ def breakdown(workspace_id: int, spec: FilterSpec, group_by: str) -> dict:
         df, _ = add_campaign_key(df)
     if group_by == "product":
         df = df[df["product"].notna()] if not df.empty else df
-    rows = []
+    rows, partial = [], False
     if not df.empty:
         total_spend = df["ad_spend"].sum()
         for key, part in df.groupby(group_by, dropna=False):
             r = compute(part)
-            r.pop("coverage", None)
+            partial |= 0 < (r.pop("coverage").get("gross_revenue_pct") or 0) < 99.5
             rows.append({"key": str(key), **r, "spend_share": _div(part["ad_spend"].sum(), total_spend, 100)})
         rows.sort(key=lambda r: -(r["ad_spend"] or 0))
     msg = None
     if group_by == "product" and not rows:
         msg = "Os dados não trazem produto. Importe uma coluna 'produto' (ou 'sku') para comparar produtos."
-    return {"group_by": group_by, "label": GROUPS[group_by], "rows": rows, "message": msg, "period": period,
+    note = (f"Sobra e ROAS de equilíbrio usam só as vendas com custo dos produtos e aparecem quando elas são pelo menos "
+            f"{MIN_COST_COVERAGE:.0f}% da receita.") if partial else None
+    return {"group_by": group_by, "label": GROUPS[group_by], "rows": rows, "message": msg, "note": note, "period": period,
             "meta": {"currency": ctx["currency"], "is_demo": ctx["is_demo"]}}

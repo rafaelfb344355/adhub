@@ -370,3 +370,84 @@ def test_azure_settings_from_env(monkeypatch):
     assert s.deployment == "gpt-4o" and s.api_version == llm_service.DEFAULT_API_VERSION
     provider = llm_service.AzureProvider(s)                     # cria o cliente sem chamar a rede
     assert provider.deployment == "gpt-4o"
+
+
+# --------------------------------------------------------------------------- #
+# Custo dos produtos em só uma parte da receita
+# --------------------------------------------------------------------------- #
+
+def _partial_cost_csv(share):
+    """Meta com ROAS de 9,60x, em que só o produto que perde (`share` da receita) tem custo; Google sem custo nenhum."""
+    lines = ["date,platform,campaign_name,product,ad_spend,revenue,conversions,cogs"]
+    for d in pd.date_range("2025-10-01", periods=90):
+        lines += [f"{d.date()},Meta Ads,Panelas,Bom,50,{960 * (1 - share):.1f},10,",
+                  f"{d.date()},Meta Ads,Panelas,Ruim,50,{960 * share:.1f},2,{960 * share * 2 / 3:.1f}",
+                  f"{d.date()},Google Ads,Busca,Bom,100,300,10,"]
+    return "\n".join(lines).encode()
+
+
+@pytest.fixture()
+def partial_cost(client, app):
+    login(client)
+    assert upload(client, _partial_cost_csv(0.06), "parcial.csv").status_code == 201
+    with app.app_context():
+        from tests.conftest import personal_ws
+        return build(personal_ws("ana@orga.com"), FilterSpec())["context"]
+
+
+@pytest.mark.parametrize("question,expected", [
+    ("Vale a pena a Meta?", "Só 6% da receita tem custo dos produtos, então não dá para dizer se houve lucro"),
+    ("A campanha Panelas está dando prejuízo?", "Só 6% da receita tem custo dos produtos"),
+    ("Qual a pior campanha?", "é **Busca (Google Ads)**: ROAS de 3,00x"),
+    ("Quais campanhas dão prejuízo?", "Falta o custo dos produtos em boa parte das vendas, então a comparação é pelo ROAS"),
+    ("Estou tendo lucro?", "Não dá para dizer se houve lucro: só 5% da receita"),
+])
+def test_little_cost_coverage_gives_no_profit_verdict(partial_cost, question, expected):
+    text = fallback.answer(partial_cost, question)
+    assert expected in text, text
+    assert not any(x in text for x in ("Não. ", "Perdeu", "perdeu", "já empata", "x empata", "não traz custo")), text
+    assert guardrails.check(text, partial_cost)["ok"]
+
+
+def test_context_tells_how_much_revenue_has_cost(partial_cost):
+    meta, google = (next(p for p in partial_cost["por_plataforma"] if p["platform"] == n) for n in ("Meta Ads", "Google Ads"))
+    assert meta["sobra"] is None and meta["roas_de_equilibrio"] is None and meta["receita_com_custo_pct"] == pytest.approx(6, abs=.1)
+    assert google["sobra"] is None and "receita_com_custo_pct" not in google
+    assert all(m["sobra"] is None for m in partial_cost["mensal"])
+    assert all(v is None for s in partial_cost["mensal_por_plataforma"]["series"] for v in s["sobra"])
+
+
+def test_most_revenue_with_cost_compares_the_same_rows(client, app):
+    """90% da receita com custo: dá para responder, com o ROAS e o equilíbrio das vendas que têm custo."""
+    login(client)
+    rows = ["date,platform,campaign_name,ad_spend,revenue,conversions,cogs"]
+    for d in pd.date_range("2025-10-01", periods=90):
+        rows += [f"{d.date()},Meta Ads,Kit,300,900,5,720", f"{d.date()},Meta Ads,Kit,10,100,5,"]
+    upload(client, "\n".join(rows).encode(), "quase.csv")
+    with app.app_context():
+        from tests.conftest import personal_ws
+        ctx = build(personal_ws("ana@orga.com"), FilterSpec())["context"]
+    text = fallback.answer(ctx, "Vale a pena a Meta?")
+    assert text.startswith("Não. ") and "chegar a 5,00x" in text and "90% da receita, com ROAS de 3,00x" in text, text
+    assert "90% da receita, com ROAS de 3,00x" in fallback.answer(ctx, "Estou tendo lucro?")
+
+
+def test_profitability_screen_hides_breakeven_without_enough_cost(client):
+    login(client)
+    upload(client, _partial_cost_csv(0.06), "parcial.csv")
+    s = client.get("/api/finance/summary").get_json()
+    assert s["current"]["after_media"] is None and s["current"]["breakeven_roas"] is None and s["current"]["gross_profit"] is not None
+    assert any("Só 5% da receita tem custo dos produtos" in n for n in s["notes"])
+    b = client.get("/api/finance/breakdown?group_by=campaign").get_json()
+    assert all(r["after_media"] is None and r["breakeven_roas"] is None for r in b["rows"]) and "80% da receita" in b["note"]
+
+
+def test_monthly_margin_follows_the_profitability_rule():
+    """A conta por grupo é a mesma de compute(), inclusive no corte de cobertura."""
+    from services.finance_service import after_media_by, compute
+    df = pd.DataFrame({"g": list("aabbccdd"), "revenue": [100.0, 900, 300, 700, 50, 50, 0, 0], "ad_spend": [10.0, 90, 30, None, 5, 5, 7, 8],
+                       "cogs": [None, 450, None, 300, None, None, 0, 0], "conversions": 1.0})
+    got = after_media_by(df, [df["g"]])
+    for k, part in df.groupby("g"):
+        want = compute(part)["after_media"]
+        assert pd.isna(got[k]) if want is None else got[k] == pytest.approx(want), k
