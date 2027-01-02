@@ -28,6 +28,9 @@ def _params_hash(spec: FilterSpec, **params) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+MAX_ANOMALY_CAMPAIGNS = 60   # o detector roda uma vez por campanha: com centenas delas, a avaliação levaria muitos segundos a mais
+
+
 def _run(workspace_id: int, model_type: str, spec: FilterSpec, compute, **params) -> dict:
     fp = ModelResultRepository.fingerprint(workspace_id)
     ph = _params_hash(spec, **params)
@@ -76,7 +79,7 @@ def anomalies(workspace_id: int, spec: FilterSpec, by: str = "auto") -> dict:
     def compute(df):
         if by == "campaign":
             df, _ = add_campaign_key(df)
-            return anomaly_detection.detect(df, "campaign")
+            return anomaly_detection.detect(df, "campaign", MAX_ANOMALY_CAMPAIGNS)
         return anomaly_detection.detect(df, None if by == "none" else "platform")
     return {**_run(workspace_id, "anomalies", spec, compute, by=by), "scope_by": by}
 

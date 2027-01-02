@@ -13,6 +13,7 @@ import unicodedata
 
 from machine_learning.common import pt
 from services import metrics
+from services.finance_service import MIN_COST_COVERAGE
 from services.platforms import BUILTIN
 
 MONTHS = {"janeiro": 1, "jan": 1, "fevereiro": 2, "fev": 2, "marco": 3, "mar": 3, "abril": 4, "abr": 4, "maio": 5, "mai": 5,
@@ -27,15 +28,17 @@ SUGGESTIONS = ["Por que o ROAS caiu em dezembro?", "Qual plataforma apresenta o 
                "Qual foi meu lucro nos últimos 30 dias?", "Quanto devo faturar nos próximos 30 dias?",
                "Quais alertas estão abertos?", "Estou dentro das metas?"]
 UNKNOWN = "Não consegui responder essa pergunta no modo de regras. Veja o que sei responder:"
+UNKNOWN_PERIOD = ("No modo de regras respondo pelo período dos filtros, por mês ou pelos últimos 30 dias dos dados. Para outro período, escolha "
+                  "as datas no filtro do topo da tela e pergunte sem citar a data. Veja o que sei responder:")
 METRICS = [  # (palavras na pergunta, chave no contexto, chave nos KPIs, nome com artigo, formato, maior é melhor)
     (r"\bt?acos\b", "acos_pct", "acos", "o ACoS", "pct", False),
     (r"\bcpa\b|custo por (conversao|venda|pedido|aquisicao)", "cpa", "cpa", "o CPA", "cents", False),
     (r"\bctr\b|taxa de cliques?", "ctr_pct", "ctr", "o CTR", "pct2", True),
     (r"\broas\b|retorno", "roas", "roas", "o ROAS", "roas", True),
-    (r"lucr|margem|sobr(a|ou)\b|prejuizo", "sobra", None, "a sobra depois dos produtos e dos anúncios", "left", True),
-    (r"receita|fatur|vend(as|i|emos|eu)\b", "receita", "revenue", "a receita", "money", True),
-    (r"\binvest|\bgast(o|ei|amos|ou)\b|verba", "investimento", "ad_spend", "o investimento", "money", True),
-    (r"convers(ao|oes)|pedidos", "conversoes", "conversions", "o número de conversões", "count", True),
+    (r"lucr|margem|sobr(a|ou)\b|prejuizo|perd\w+ dinheiro", "sobra", None, "a sobra depois dos produtos e dos anúncios", "left", True),
+    (r"receita|fatur|vend(as|e|em|endo|i|emos|eu|eram)\b", "receita", "revenue", "a receita", "money", True),
+    (r"\binvisto\b|\binvest(i|iu|imos|iram|ido|imentos?)\b|\bgast(o|a|am|ando|ei|amos|ou|aram)\b|verba", "investimento", "ad_spend", "o investimento", "money", True),
+    (r"convers(ao|oes)|converte|pedidos", "conversoes", "conversions", "o número de conversões", "count", True),
 ]
 
 
@@ -96,6 +99,39 @@ def _dates(period: dict | None) -> str:
 
 def _metric(q: str):
     return next((m for m in METRICS if re.search(m[0], q)), None)
+
+
+DEGREE = r"mais|menos|maior(?:es)?|menor(?:es)?"
+
+
+def _descending(q: str, higher: bool) -> bool:
+    """Ordem pedida: "vendeu mais" do maior para o menor; "melhor CPA", do menor para o maior."""
+    less = re.search(r"\bmeno(s|r|res)\b", q)
+    if re.search(r"prejuizo|\bperd", q):
+        return bool(less)
+    if re.search(rf"\b({DEGREE})\b", q):
+        return not less
+    return higher != bool(re.search(r"\bpior", q))
+
+
+def _superlative(name: str, desc: bool) -> str:
+    return f"{name[:2]}{'maior' if desc else 'menor'} {name[2:]}"                # "a receita" -> "a maior receita"
+
+
+# ---- período citado que as regras não sabem recortar
+
+OTHER_PERIOD = (r"\b(ontem|anteontem|semanas?|quinzena|bimestres?|trimestres?|semestres?)\b|\bdia \d{1,2}\b|\b\d{1,2}/\d{1,4}\b"
+                r"|\bultimos (?!30\b|trinta\b)\w+ (dias|meses)\b|\b(?!30\b)\d+ dias\b|\bquant[oa]s?\b.*\bhoje\b|\bhoje\b.*\bquant[oa]s?\b")
+
+
+def _other_period(q: str, ctx) -> bool:
+    """Dia, semana, trimestre ou um ano que não é o do recorte: responder com o total do período seria responder outra coisa."""
+    if re.search(OTHER_PERIOD, q):
+        return True
+    period, years = ctx["escopo"].get("periodo") or {}, set(re.findall(r"\b20\d\d\b", q))
+    if _months(q) or not period.get("start"):
+        return False
+    return bool(re.search(r"\bano (passado|anterior)\b", q) or years and years != {period["start"][:4], period["end"][:4]})
 
 
 # ---- plataforma ou campanha citada na pergunta
@@ -160,7 +196,8 @@ def _entities(q: str, ctx) -> list[dict]:
 
 def _about(ent: dict | None, scope: str | None) -> bool:
     """O alerta (ou anomalia) é desta plataforma ou campanha?"""
-    return ent is None or scope == ent["nome"] or (ent["tipo"] == "plataforma" and (scope or "").endswith(f"({ent['nome']})"))
+    return ent is None or scope == ent["nome"] or (ent["tipo"] == "plataforma" and (
+        (scope or "").endswith(f"({ent['nome']})") or (scope or "").startswith(f"{ent['nome']} / ")))       # campanha com e sem nome
 
 
 # ---- meses
@@ -195,32 +232,53 @@ def _monthly_rows(ctx, ent: dict | None) -> list[dict]:
             for r in rows if r["receita"] is not None or r["investimento"] is not None]
 
 
+def _find_month(rows: list[dict], month: int | None, year: int | None) -> int | None:
+    """Posição do mês pedido (o mais recente, se o ano não foi dito); sem mês, a do último."""
+    return next((i for i in reversed(range(len(rows))) if month is None or
+                 (_month_key(rows[i]["rotulo"])[1] == month and year in (None, _month_key(rows[i]["rotulo"])[0]))), None)
+
+
+def _who(ent: dict | None) -> str:
+    return "" if ent is None else f" em **{ent['nome']}**" if ent["tipo"] == "plataforma" else f" da campanha **{ent['nome']}**"
+
+
+def _monthly_metric(rows: list[dict], q: str, who: str):
+    """Métrica pedida ou, se ela não existe por mês, o ROAS e um aviso."""
+    asked, roas = _metric(q), next(m for m in METRICS if m[1] == "roas")
+    if asked is None or any(r.get(asked[1]) is not None for r in rows):
+        return asked or roas, ""
+    if asked[1] == "sobra":
+        return roas, f"Falta o custo dos produtos para calcular {asked[3]}{who} por mês."
+    return roas, f"Não tenho {asked[3]}{who} por mês. Para ver, escolha o mês no filtro de período no topo da tela e pergunte sem citar o mês."
+
+
 def _month_key(label: str) -> tuple[int, int]:
     m, y = label.split("/")
     return int(y), MONTHS[m]
 
 
 WHY = r"por ?que|motivo|causa|explica|explique|o que (houve|aconteceu)"
+EACH_MONTH = r"\b(por|cada) mes\b|\bmes a mes\b"
+WHICH_MONTH = (r"\b(que|qual|quais) (foi o |foram os |o |os )?mes(es)?\b|\b(melhor|pior)(es)? mes(es)?\b"
+               rf"|\bmes(es)? (com|de) (o |a )?({DEGREE}|melhor|pior)\b|{EACH_MONTH}")
 COMPARE = r"em relacao|compara|\bvs\b|contra|diferenca|subiu|caiu|queda|aumentou|diminuiu"
 
 
 def month_answer(ctx, q, f: Fmt, ent: dict | None = None) -> str:
     """Um mês contra outro (o citado ou o anterior) e o que mais pesou na diferença."""
     rows = _monthly_rows(ctx, ent)
-    who = "" if ent is None else f" em **{ent['nome']}**" if ent["tipo"] == "plataforma" else f" da campanha **{ent['nome']}**"
+    who = _who(ent)
     if not rows:
         return f"Não tenho os números por mês{who} neste recorte."
-    asked = _metric(q)
-    _, key, _, name, kind, _ = asked if asked and rows[-1].get(asked[1]) is not None else next(m for m in METRICS if m[1] == "roas")
+    (_, key, _, name, kind, _), notice = _monthly_metric(rows, q, who)
     value = lambda r: r.get(key)
     picked, intro = [], ""
     for month, year in _months(q):
-        hit = [i for i, r in enumerate(rows) if month is None or
-               (_month_key(r["rotulo"])[1] == month and year in (None, _month_key(r["rotulo"])[0]))]
-        if not hit:
+        hit = _find_month(rows, month, year)
+        if hit is None:
             label = metrics.MONTHS_PT[month - 1] + (f"/{year:02d}" if year is not None else "")
             return f"Não há dados de {label}{who} neste recorte. Os dados vão de {rows[0]['rotulo']} a {rows[-1]['rotulo']}."
-        picked.append(hit[-1])
+        picked.append(hit)
     if not picked:                                    # "por que o ROAS caiu?": o mês em que mais caiu (ou subiu)
         steps = [(value(b) - value(a), i + 1) for i, (a, b) in enumerate(zip(rows, rows[1:])) if None not in (value(a), value(b))]
         if not steps:
@@ -248,7 +306,7 @@ def month_answer(ctx, q, f: Fmt, ent: dict | None = None) -> str:
             text = f"Em **{cur['rotulo']}** {name}{who} {fix}{'subiu' if rose else 'caiu'} de {a} para **{b}** em relação a {prev['rotulo']}."
         else:
             text = f"Em **{cur['rotulo']}** {name}{who} foi de **{b}**, {'acima' if rose else 'abaixo'} de {prev['rotulo']} ({a})."
-    lines = [intro + text, "", f"### {cur['rotulo']}" + (f" contra {prev['rotulo']}" if prev else "")]
+    lines = [(notice + " O que tenho é o ROAS:\n\n" if notice else "") + intro + text, "", f"### {cur['rotulo']}" + (f" contra {prev['rotulo']}" if prev else "")]
     for _, k, _, label, kd, _ in METRICS:
         if k != key and k in ("receita", "investimento", "roas", "sobra") and cur.get(k) is not None:
             old = f"de {f.show(prev[k], kd)} para " if prev and prev.get(k) is not None else ""
@@ -265,6 +323,24 @@ def month_answer(ctx, q, f: Fmt, ent: dict | None = None) -> str:
         if odd:
             lines += ["", "### Fora do normal nesse mês"] + _anomaly_lines(odd, 3)
     return "\n".join(lines)
+
+
+def months_ranking(ctx, q, f: Fmt, ent: dict | None = None) -> str:
+    """"Em que mês vendi mais?": os meses em ordem da métrica pedida; "quanto gastei por mês?": todos, na ordem do tempo."""
+    rows, who = _monthly_rows(ctx, ent), _who(ent)
+    if not rows:
+        return f"Não tenho os números por mês{who} neste recorte."
+    (_, key, _, name, kind, higher), notice = _monthly_metric(rows, q, who)
+    if notice:
+        return notice
+    rows = [r for r in rows if r.get(key) is not None]
+    item = lambda r: f"- **{r['rotulo']}**: {f.show(r[key], kind)}" + (f", ROAS de {f.roas(r['roas'])}" if key != "roas" else "")
+    if re.search(EACH_MONTH, q):
+        return "\n".join([f"{name[0].upper() + name[1:]}{who} por mês:", ""] + [item(r) for r in rows])
+    desc = _descending(q, higher)
+    rows = sorted(rows, key=lambda r: r[key], reverse=desc)
+    return "\n".join([f"**{rows[0]['rotulo']}** foi o mês com {_superlative(name, desc)}{who}: **{f.show(rows[0][key], kind)}**.", "",
+                      f"### {'Maiores' if desc else 'Menores'}"] + [item(r) for r in rows[:3]])
 
 
 def _drivers(ctx, label: str, f: Fmt) -> list[str]:
@@ -309,15 +385,23 @@ def _who_moved(ctx, ent, before: str, now: str, key: str, f: Fmt) -> list[str]:
 
 # ---- ficha de uma plataforma ou campanha
 
+def _share(f: Fmt, share: float) -> str:
+    return f.pct(share, 0 if share >= 1 else 1)
+
+
 def _margin_text(f: Fmt, v: dict) -> str:
+    share = v.get("receita_com_custo_pct")
     if v.get("sobra") is None:
-        return "O arquivo não traz custo dos produtos, então não dá para dizer se houve lucro."
+        return (f"Só {_share(f, share)} da receita tem custo dos produtos, então não dá para dizer se houve lucro. Importe o custo que falta."
+                if share else "Falta o custo dos produtos, então não dá para dizer se houve lucro.")
     even = f.roas(v.get("roas_de_equilibrio"))
+    part = (f" A conta usa só as vendas com custo informado: {_share(f, share)} da receita, com ROAS de {f.roas(v.get('roas_com_custo'))}."
+            if share else "")
     if v["sobra"] >= 0:
         return (f"Sobraram **{f.money(v['sobra'])}** depois de pagar os produtos e os anúncios (o ROAS que empata é {even}). "
-                "Taxas do marketplace, frete e impostos não entram nessa conta.")
+                f"Taxas do marketplace, frete e impostos não entram nessa conta.{part}")
     return (f"Perdeu **{f.money(-v['sobra'])}**: a margem dos produtos não pagou os anúncios. Para empatar, o ROAS precisa chegar a {even}. "
-            "Taxas do marketplace, frete e impostos ainda não entram nessa conta.")
+            f"Taxas do marketplace, frete e impostos ainda não entram nessa conta.{part}")
 
 
 def entity_card(ctx, q, f: Fmt, ent: dict) -> str:
@@ -331,6 +415,10 @@ def entity_card(ctx, q, f: Fmt, ent: dict) -> str:
     acos = f", ACoS de {f.pct(r['acos_pct'])}"
     lines = [f"{verdict}**{name}** {when}{' (últimos 30 dias dos dados)' if last else ''}: investimento de {f.money(now['investimento'])}, "
              f"receita de {f.money(now['receita'])}, ROAS de {f.roas(now['roas'])}{'' if last else acos}.", _margin_text(f, now)]
+    asked = _metric(q)
+    if asked and asked[1] in ("acos_pct", "cpa", "ctr_pct", "conversoes") and r.get(asked[1]) is not None:
+        lines.insert(0, f"{asked[3][0].upper() + asked[3][1:]} de **{name}** {_dates(ctx['escopo'].get('periodo'))} foi de "
+                        f"**{f.show(r[asked[1]], asked[4])}**.")
     if last:
         left = f", sobra de {f.left(r['sobra'])}" if r.get("sobra") is not None else ""
         lines.append(f"No período todo ({_dates(ctx['escopo'].get('periodo'))}): investimento de {f.money(r['investimento'])}, receita de "
@@ -353,22 +441,62 @@ def entity_card(ctx, q, f: Fmt, ent: dict) -> str:
     return "\n".join(lines)
 
 
+def _ranking(rows: list[dict], dim: str, q: str, f: Fmt, month: str | None = None) -> list[str]:
+    """Plataformas ou países em ordem da métrica pedida (sem métrica, o ROAS), com a primeira em destaque."""
+    metric, notice = _metric(q) or _metric("roas"), ""
+    if all(r.get(metric[1]) is None for r in rows):
+        why = (f"Falta o custo dos produtos para comparar {metric[3]}" if metric[1] == "sobra" else
+               f"Não tenho {metric[3]} de cada {DIM_LABEL[dim]}{' por mês' if month else ''}")
+        metric, notice = _metric("roas"), f"{why}. A comparação é pelo ROAS:\n\n"
+    _, key, _, name, kind, higher = metric
+    desc = bool(notice) or _descending(q, higher)           # trocou de métrica: do melhor ROAS para o pior
+    known = sorted([r for r in rows if r.get(key) is not None], key=lambda r: r[key], reverse=desc)
+    if not known:
+        return ["Não há dados de receita e investimento para comparar neste recorte."]
+    top = known[0]
+    what = (f"o {'melhor' if desc else 'pior'} retorno: ROAS de {f.roas(top[key])}" if key == "roas" else
+            f"{_superlative(name, desc)}: **{f.show(top[key], kind)}**")
+    share = lambda r: f.pct(r["participacao_invest_pct"]) + " do investimento"
+    lines = [notice + (f"Em {month}, " if month else "") + f"**{top[dim]}** {'teve' if month else 'tem'} {what}"
+             + (f", com {share(top)}" if top.get("participacao_invest_pct") is not None else "") + ".", "",
+             f"### Por {DIM_LABEL[dim]}" + (f" em {month}" if month else "")]
+    for r in known:
+        cells = [] if key in ("roas", "acos_pct", "cpa") else [f"{name.split(' depois')[0][2:]} {f.show(r[key], kind)}"]
+        cells += [f"{k} {f.money(r[k])}" for k in ("receita", "investimento") if month and k != key and r.get(k) is not None]
+        cells += [f"{label} {f.show(r[k], kd)}" for k, label, kd in (("roas", "ROAS", "roas"), ("acos_pct", "ACoS", "pct"), ("cpa", "CPA", "cents"))
+                  if r.get(k) is not None and (k != "acos_pct" or not month or key == k)]
+        cells += [share(r)] if r.get("participacao_invest_pct") is not None else []
+        lines.append(f"- **{r[dim]}**: {', '.join(cells)}")
+    missing = [r[dim] for r in rows if r.get(key) is None]
+    return lines + (["", f"Sem esse número: {', '.join(missing)}."] if missing else [])
+
+
+ATTRIBUTION = "Cada plataforma atribui conversões pelo próprio modelo; parte da diferença pode ser atribuição."
+
+
 def best_platform(ctx, q, f: Fmt) -> str:
-    rows = sorted([r for r in ctx["por_plataforma"] if r["roas"] is not None], key=lambda r: -r["roas"])
+    rows = [r for r in ctx["por_plataforma"] if r["roas"] is not None]
     if not rows:
         return "Não há dados de receita e investimento por plataforma neste recorte."
-    b = rows[0]
     if len(rows) == 1:
-        return (f"O filtro atual inclui só **{b['platform']}** (ROAS de {f.roas(b['roas'])}, CPA de {f.money(b['cpa'], 2)}). "
+        return (f"O filtro atual inclui só **{rows[0]['platform']}** (ROAS de {f.roas(rows[0]['roas'])}, CPA de {f.money(rows[0]['cpa'], 2)}). "
                 "Para comparar plataformas, remova o filtro de plataforma no topo da tela.")
-    worst = re.search(r"\bpior", q)
-    b = rows[-1] if worst else b
-    lines = [f"**{b['platform']}** tem o {'pior' if worst else 'melhor'} retorno: ROAS de {f.roas(b['roas'])}, com "
-             f"{f.pct(b['participacao_invest_pct'])} do investimento.", "", "### Por plataforma"]
-    lines += [f"- **{r['platform']}**: ROAS {f.roas(r['roas'])}, ACoS {f.pct(r['acos_pct'])}, CPA {f.money(r['cpa'], 2)}, "
-              f"{f.pct(r['participacao_invest_pct'])} do investimento" for r in rows]
-    lines += ["", "Cada plataforma atribui conversões pelo próprio modelo; parte da diferença pode ser atribuição."]
-    return "\n".join(lines)
+    return "\n".join(_ranking(rows, "platform", q, f) + ["", ATTRIBUTION])
+
+
+def platforms_in_month(ctx, q, f: Fmt, ents: list[dict]) -> str:
+    """Plataformas comparadas dentro do mês citado; com mais de um mês, cada uma contra ela mesma."""
+    months = _months(q)
+    if len(months) > 1:
+        return "\n\n".join(month_answer(ctx, q, f, e) for e in ents)
+    at = _find_month(ctx["mensal"], *months[0])
+    if at is None:
+        return month_answer(ctx, q, f)
+    label = ctx["mensal"][at]["rotulo"]
+    rows = [{"platform": e["nome"], **r} for e in ents for r in _monthly_rows(ctx, e) if r["rotulo"] == label]
+    if not rows:
+        return f"Não tenho os números de cada plataforma em {label}. Escolha o mês no filtro de período no topo da tela e pergunte sem citar o mês."
+    return "\n".join(_ranking(rows, "platform", q, f, label) + ["", ATTRIBUTION])
 
 
 def _class_list(ctx, name, f: Fmt, n=5) -> list[str]:
@@ -412,11 +540,22 @@ def pause(ctx, q, f: Fmt) -> str:
         losing = sorted(((v["sobra"], c, v) for c, v in camps if (v.get("sobra") or 0) < 0), key=lambda x: x[0])
         when = " nos últimos 30 dias" if any(c.get("ultimos_30_dias") for c, _ in camps) else ""
         lines += ["", f"### Não pagaram o produto e o anúncio{when}"] + ([
-            f"- **{c['campanha']}**: perdeu {f.money(-left)}; ROAS {f.roas(v['roas'])}, e precisa de {f.roas(v['roas_de_equilibrio'])} para empatar"
+            f"- **{c['campanha']}**: perdeu {f.money(-left)}; ROAS {f.roas(_same_rows(v))}, e precisa de {f.roas(v['roas_de_equilibrio'])} para empatar"
             for left, c, v in losing[:5]] or ["- Nenhuma."])
+        lines += _without_cost([v for _, v in camps])
     else:
         lines += ["", "Antes de pausar, confira sua margem: ROAS acima de 1x pode dar lucro dependendo do produto."]
     return "\n".join(lines)
+
+
+def _same_rows(v: dict) -> float | None:
+    """ROAS das mesmas vendas do ROAS de equilíbrio (as que têm custo dos produtos)."""
+    return v.get("roas_com_custo") or v["roas"]
+
+
+def _without_cost(rows: list[dict]) -> list[str]:
+    n = sum(v.get("sobra") is None for v in rows)
+    return ["", f"{n} campanha{'s ficaram' if n > 1 else ' ficou'} fora dessa conta: falta o custo dos produtos."] if n else []
 
 
 def budget(ctx, q, f: Fmt) -> str:
@@ -467,6 +606,8 @@ def countries(ctx, q, f: Fmt) -> str:
         return "Não há dados por país neste recorte."
     if len(rows) == 1:
         return f"Os seus dados têm um país só ({rows[0]['country']}), então não há outro para comparar."
+    if _metric(q) and re.search(rf"\b({DEGREE}|melhor|pior)", q) and "potencial" not in q:
+        return "\n".join(_ranking(rows, "country", q, f))
     avg = ctx["kpis_do_periodo"]["roas"]
     potential = sorted([r for r in rows if r["roas"] >= avg], key=lambda r: (r["participacao_invest_pct"] or 0))
     lines = [f"Países com ROAS acima da média do recorte ({f.roas(avg)}) e participação pequena no investimento têm mais espaço "
@@ -534,21 +675,26 @@ def profit(ctx, q, f: Fmt) -> str:
         return "Não consegui calcular a rentabilidade agora. Veja a página Rentabilidade."
     v, when = fin["valores"], _dates(fin.get("periodo") or ctx["escopo"].get("periodo"))
     lines = []
+    cover = fin.get("cobertura_pct") or {}
+    share, net_share = cover.get("gross_revenue_pct") or 0, cover.get("net_revenue_pct") or 0
     if v.get("net_profit") is not None:
         lines.append(f"O lucro líquido {when} foi de **{f.money(v['net_profit'])}** (margem de {f.pct(v.get('net_margin_pct'))}).")
         if v.get("gross_profit") is not None:
             lines.append(f"Lucro bruto: {f.money(v['gross_profit'])} (margem bruta de {f.pct(v.get('gross_margin_pct'))}).")
+        if 0 < net_share < 99.5:
+            lines.append(f"A conta usa só as vendas com todos os custos: {f.pct(net_share, 0)} da receita.")
     elif v.get("after_media") is not None:
-        left, share = v["after_media"], (fin.get("cobertura_pct") or {}).get("gross_revenue_pct") or 0
+        left = v["after_media"]
         media = f"{f.money(v['ad_spend'])} de mídia" if share >= 99.5 else "a mídia das mesmas linhas"
         sign = (f"{when[0].upper() + when[1:]} sobraram **{f.money(left)}** depois de pagar os produtos e os anúncios" if left >= 0 else
                 f"{when[0].upper() + when[1:]} a margem dos produtos não pagou os anúncios: faltaram **{f.money(-left)}**")
         lines.append(f"{sign} (lucro bruto de {f.money(v['gross_profit'])} menos {media}). "
                      "Ainda faltam taxas do marketplace, frete e impostos, que o arquivo não traz.")
         if share < 99.5:
-            lines.append(f"A conta usa só as linhas com custo dos produtos: {f.pct(share, 0)} da receita.")
+            lines.append(f"A conta usa só as linhas com custo dos produtos: {f.pct(share, 0)} da receita, com ROAS de {f.roas(v.get('roas_com_custo'))}.")
     else:
-        lines.append("Não dá para calcular lucro: o arquivo importado não traz custo dos produtos nem outros custos.")
+        lines.append(f"Não dá para dizer se houve lucro: só {_share(f, share)} da receita {when} tem custo dos produtos." if share else
+                     "Não dá para calcular lucro: o arquivo importado não traz custo dos produtos nem outros custos.")
         if v.get("media_result") is not None:
             lines.append(f"O **resultado sobre a mídia** (receita − investimento) {when} foi de **{f.money(v['media_result'])}**, "
                          f"com ROI de mídia de {f.pct(v.get('media_roi_pct'))}. Isso não é lucro.")
@@ -563,19 +709,25 @@ def profit(ctx, q, f: Fmt) -> str:
         lines.append(cac)
     ch = fin.get("variacao_pct_vs_anterior") or {}
     if ch.get("revenue_pct") is not None:
-        lines.append(f"Em relação aos {'30 dias anteriores' if fin.get('periodo') else 'dias anteriores, em período igual'}: receita {pt(ch['revenue_pct'], 1)}%"
+        before = fin.get("periodo_anterior")                 # texto ("dez/25 vs. nov/25") quando a comparação é entre meses
+        lines.append((f"Comparando {before}" if isinstance(before, str) else
+                      f"Em relação aos {'30 dias anteriores' if fin.get('periodo') else 'dias anteriores, em período igual'}") + f": receita {pt(ch['revenue_pct'], 1)}%"
                      + (f", investimento {pt(ch['ad_spend_pct'], 1)}%." if ch.get("ad_spend_pct") is not None else "."))
     if v.get("net_profit") is None:
         lines += ["", "Para ver o lucro líquido, importe uma coluna de outros custos (taxas, frete e impostos)." if v.get("after_media") is not None
+                  else "Importe o custo dos produtos que falta para ver a sobra e o ROAS que empata." if share
                   else "Para incluir lucro e margem, importe colunas de custo dos produtos e outros custos."]
     return "\n".join(lines)
+
+
+LAST_30 = r"\b(30|trinta) dias\b"
 
 
 def metric_now(ctx, q, f: Fmt) -> str:
     """"Qual meu ACoS?": o valor do recorte e o de cada plataforma."""
     _, key, kpi, name, kind, higher = _metric(q)
     fin = _sec(ctx, "rentabilidade_30_dias") or {}
-    v = (fin.get("valores") or {}).get(kpi) if re.search(r"(30|trinta) dias", q) and fin.get("periodo") else None
+    v = (fin.get("valores") or {}).get(kpi) if re.search(LAST_30, q) and fin.get("periodo") else None
     last = v is not None
     v, when = (v, fin["periodo"]) if last else (ctx["kpis_do_periodo"].get(kpi), ctx["escopo"].get("periodo"))
     if v is None:
@@ -583,6 +735,8 @@ def metric_now(ctx, q, f: Fmt) -> str:
     lines = [f"{name[0].upper() + name[1:]} {_dates(when)} foi de **{f.show(v, kind)}**."]
     if key == "acos_pct":
         lines.append("ACoS é o investimento dividido pela receita: quanto menor, melhor.")
+    if not last and fin.get("periodo") and re.search(LAST_30, q):
+        lines.append(f"Esse valor é do período todo: não tenho {name} só dos últimos 30 dias.")
     rows = sorted([r for r in ctx["por_plataforma"] if r.get(key) is not None], key=lambda r: -r[key] if higher else r[key])
     if len(rows) > 1 and not last:
         lines += ["", "### Por plataforma"] + [f"- **{r['platform']}**: {f.show(r[key], kind)}" for r in rows]
@@ -590,12 +744,19 @@ def metric_now(ctx, q, f: Fmt) -> str:
 
 
 def extremes(ctx, q, f: Fmt) -> str:
-    """Piores (ou melhores) campanhas pelo que sobra; sem custo dos produtos, pelo ROAS."""
-    bad = bool(re.search(r"\bpior|prejuizo|\bperd", q))
-    camps = ctx.get("campanhas") or []
-    by_left = any(c.get("sobra") is not None for c in camps)
-    key = "sobra" if by_left else "roas"
-    rank = lambda get: sorted([c for c in camps if (get(c) or {}).get(key) is not None], key=lambda c: get(c)[key], reverse=not bad)
+    """Campanhas em ordem da métrica pedida. Sem métrica, pelo que sobra; sem custo dos produtos na maior parte da receita, pelo ROAS."""
+    camps, asked = ctx.get("campanhas") or [], _metric(q)
+    bad = not _descending(q, True)
+
+    def has_cost(get):
+        views = [get(c) or {} for c in camps]
+        sold = lambda vs: sum(v.get("receita") or 0 for v in vs)
+        return 0 < sold(views) * MIN_COST_COVERAGE / 100 <= sold(v for v in views if v.get("sobra") is not None)
+    other = asked if asked and asked[1] != "sobra" else None
+    by_left = not other and has_cost(lambda c: c)
+    key = other[1] if other else "sobra" if by_left else "roas"
+    desc = _descending(q, other[5]) if other else not bad
+    rank = lambda get: sorted([c for c in camps if (get(c) or {}).get(key) is not None], key=lambda c: get(c)[key], reverse=desc)
     rows = rank(lambda c: c)
     if len(rows) < 2:
         return "Não há campanhas suficientes neste recorte para comparar."
@@ -604,19 +765,27 @@ def extremes(ctx, q, f: Fmt) -> str:
     period = _dates(ctx["escopo"].get("periodo"))
 
     def line(c, v):
+        if other and key not in ("roas", "investimento"):
+            return f"{other[3].split(' depois')[0][2:]} de {f.show(v[key], other[4])}, ROAS de {f.roas(v['roas'])} com {f.money(v['investimento'])} investidos"
         if not by_left:
             return f"ROAS de {f.roas(v['roas'])} com {f.money(v['investimento'])} investidos"
         money = f"perdeu {f.money(-v['sobra'])}" if v["sobra"] < 0 else f"sobraram {f.money(v['sobra'])}"
-        return f"{money} depois de pagar os produtos e os anúncios; ROAS de {f.roas(v['roas'])}, e {f.roas(v['roas_de_equilibrio'])} empata"
-    lines = [f"A {word} campanha {period}{among} é **{rows[0]['campanha']}**: {line(rows[0], rows[0])}."]
+        return f"{money} depois de pagar os produtos e os anúncios; ROAS de {f.roas(_same_rows(v))}, e {f.roas(v['roas_de_equilibrio'])} empata"
+    which = f"campanha com {_superlative(other[3], desc)}" if other else f"{word} campanha"
+    lines = [f"A {which} {period}{among} é **{rows[0]['campanha']}**: {line(rows[0], rows[0])}."]
     recent = rank(lambda c: c.get("ultimos_30_dias"))
-    if recent:
+    if recent and (not by_left or has_cost(lambda c: c.get("ultimos_30_dias"))):
         r = recent[0]
         same = "continua sendo ela" if r["campanha"] == rows[0]["campanha"] else f"é **{r['campanha']}**"
         lines.append(f"Nos últimos 30 dias {same}: {line(r, r['ultimos_30_dias'])}.")
-    lines += ["", f"### {'Piores' if bad else 'Melhores'} {period}"] + [f"- **{c['campanha']}**: {line(c, c)}" for c in rows[:3]]
-    if not by_left:
-        lines += ["", "O arquivo não traz custo dos produtos, então a comparação é pelo ROAS."]
+    title = ("Maiores" if desc else "Menores") if other else "Piores" if bad else "Melhores"
+    lines += ["", f"### {title} {period}"] + [f"- **{c['campanha']}**: {line(c, c)}" for c in rows[:3]]
+    if by_left:
+        lines += _without_cost(camps)
+    elif not other:
+        some = any(c.get("sobra") is not None or c.get("receita_com_custo_pct") for c in camps)
+        lines += ["", ("Falta o custo dos produtos em boa parte das vendas" if some else "O arquivo não traz custo dos produtos")
+                  + ", então a comparação é pelo ROAS."]
     return "\n".join(lines)
 
 
@@ -699,13 +868,17 @@ INTENTS = [
     (r"(pior|melhor)(es)?\b.*campanha|campanhas?\b.*(pior|melhor|lucr|prejuizo|perd\w+ dinheiro)", extremes),
     (r"sem (gerar )?retorno|desperdi|consumindo|pausar|parar|cortar|piores", pause),
     (r"escalar|investir mais|mais verba|onde (devo )?investir|aumentar (a )?verba", invest_more),
-    (r"(qual|melhor|pior).*(plataforma|canal)|plataforma.*(melhor|pior|retorno)", best_platform),
+    (r"(qua(l|is)|melhor|pior).*(plataforma|cana(l|is)\b)|plataforma.*(melhor|pior|retorno)", best_platform),
+    (rf"(?=.*({'|'.join(m[0] for m in METRICS)})).*(\bcampanhas?\b.*\b({DEGREE})\b|\b({DEGREE})\b.*\bcampanhas?\b)", extremes),
     (r"pais\b|paises|potencial de crescimento|\bmercados?\b", countries),
     (rf"({WHY}).*(roas|retorno|receita|cpa|acos|ctr|caiu|subiu|queda)|(caiu|queda|subiu).*(roas|receita)", month_answer),
     (r"lucr|margem|rentabil|prejuizo|\bcac\b|ticket medio|\broi\b|resultado sobre|equilibrio|sobr(a|ou)\b", profit),
     (r"resumo|visao geral|como (estamos|estou|vamos|vai|vao|anda|andam)\b|desempenho|indicador|\bkpis?\b", summary),
     ("|".join(m[0] for m in METRICS), metric_now),
 ]
+
+
+WHOLE_PERIOD = "\n\nEsta resposta vale para o período todo do recorte. Para ver só {}, use o filtro de período no topo da tela."
 
 
 def _match(table, q):
@@ -718,6 +891,11 @@ def _reply(ctx, q: str, f: Fmt) -> str | None:
         return goals(ctx, q, f)
     ents, months = _entities(q, ctx), _months(q)
     fn = _match(ACCOUNT, q)
+    if _other_period(q, ctx):
+        if fn is anomalies:
+            return "Não separo por dia ou semana aqui. A lista vale para o período todo do recorte e diz a semana de cada item.\n\n" + fn(ctx, q, f)
+        if not fn and _match(INTENTS, q) not in (invest_more, pause):
+            return None
     if fn:
         text = fn(ctx, q, f)
         if fn in (forecast, daily_forecast, budget) and ents:
@@ -725,13 +903,22 @@ def _reply(ctx, q: str, f: Fmt) -> str | None:
         return text
     if ents and not ents[0]["linha"]:
         return f"Não há dados de **{ents[0]['nome']}** neste recorte. Confira a plataforma e o período nos filtros do topo da tela."
+    which_month = not months and re.search(WHICH_MONTH, q)
     if len(ents) > 1:
-        return best_platform({**ctx, "por_plataforma": [e["linha"] for e in ents]}, q, f)
+        if which_month:
+            return "\n\n".join(months_ranking(ctx, q, f, e) for e in ents)
+        return platforms_in_month(ctx, q, f, ents) if months else best_platform({**ctx, "por_plataforma": [e["linha"] for e in ents]}, q, f)
+    if which_month:
+        return months_ranking(ctx, q, f, ents[0] if ents else None)
     fn = _match(INTENTS, q)
     if ents:
         return month_answer(ctx, q, f, ents[0]) if months or fn is month_answer else entity_card(ctx, q, f, ents[0])
+    if months and fn is best_platform and len(ctx["por_plataforma"]) > 1:
+        return platforms_in_month(ctx, q, f, [{"tipo": "plataforma", "nome": p["platform"]} for p in ctx["por_plataforma"]])
     if months and fn in (extremes, pause, invest_more, best_platform, countries):
-        return fn(ctx, q, f) + "\n\nEsta resposta vale para o período todo do recorte. Para ver só o mês, use o filtro de período no topo da tela."
+        return fn(ctx, q, f) + WHOLE_PERIOD.format("o mês")
+    if fn in (best_platform, countries, summary) and re.search(LAST_30, q) and (_sec(ctx, "rentabilidade_30_dias") or {}).get("periodo"):
+        return fn(ctx, q, f) + WHOLE_PERIOD.format("os últimos 30 dias")
     if months:
         return month_answer(ctx, q, f)
     if fn is None and re.search(r"\bmeta\b", q):
@@ -745,8 +932,9 @@ def respond(ctx: dict, question: str) -> tuple[str, str]:
         return ctx.get("observacao") or "Não há dados para responder.", "no_data"
     text = _reply(ctx, _norm(question), Fmt(ctx))
     if text is None:
-        return "\n".join([UNKNOWN] + [f"- {s}" for s in SUGGESTIONS]), "not_understood"
-    notes = _caveats(ctx)
+        return "\n".join([UNKNOWN_PERIOD if _other_period(_norm(question), ctx) else UNKNOWN] + [f"- {s}" for s in SUGGESTIONS]), "not_understood"
+    absent = [p["nome"] for p in _platforms(_norm(question), ctx) if not p["linha"]] if _entities(_norm(question), ctx) else []
+    notes = _caveats(ctx) + [f"Não há dados de {n} neste recorte." for n in absent if n not in text]
     return text + ("\n\n" + " ".join(notes) if notes else ""), "rules"
 
 

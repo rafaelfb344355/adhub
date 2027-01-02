@@ -130,15 +130,22 @@ def _fingerprint(workspace_id: int) -> str:
 
 # --------------------------------------------------------------------------- avaliação
 
-def _negative_anomalies(workspace_id: int, spec: FilterSpec, last_day, window_days: int) -> dict:
+def _negative_anomalies(workspace_id: int, spec: FilterSpec, frame, window_days: int) -> dict:
     """Anomalias negativas recentes da conta, das plataformas e das campanhas.
 
     A falha de uma campanha só (pixel quebrado) some no total da plataforma, por isso o detector roda também por
     campanha. A da plataforma sai quando uma campanha dela explica a mesma métrica no mesmo período."""
     from services import ml_service
+    from services.segments import add_campaign_key
+    last_day = frame["date"].max()
+    # Pela plataforma dos dados, não pelo nome: sem nome, a campanha é "Google Ads / Search / ...".
+    platform_of = add_campaign_key(frame)[0].groupby("campaign")["platform"].first()
 
     def negatives(by):
         res = ml_service.anomalies(workspace_id, spec, by=by)
+        if res.get("skipped"):
+            log.info("Anomalias por campanha no workspace %s: avaliadas as %s de maior investimento; %s ficaram de fora",
+                     workspace_id, ml_service.MAX_ANOMALY_CAMPAIGNS, res["skipped"])
         return [a for a in res.get("alerts", []) if a["is_negative"]] if res.get("status") == "ok" else []
 
     # "Recente" conta do último dia dos dados, não da última anomalia: sem isso, uma anomalia de
@@ -147,7 +154,7 @@ def _negative_anomalies(workspace_id: int, spec: FilterSpec, last_day, window_da
     camp = [{**a, "entity_type": "campaign"} for a in negatives("campaign") if a["scope"] != "Total da conta"]
     recent = [a for a in camp if a["period"]["end"] >= since(14)]
     explained = lambda w: any(a["metric"] == w["metric"] and a["period"] == w["period"]
-                              and a["scope"].endswith(f" ({w['scope']})") for a in recent)
+                              and platform_of.get(a["scope"]) == w["scope"] for a in recent)
     recent += [w for w in negatives("platform") if w["period"]["end"] >= since(14) and not explained(w)]
     recent.sort(key=lambda a: (a.get("tracking") is None, -abs(a["z"] or 0)))
     return {"anomalies": recent[:10],
@@ -155,7 +162,7 @@ def _negative_anomalies(workspace_id: int, spec: FilterSpec, last_day, window_da
             "tracking": {a["scope"]: a["period"]["label"] for a in camp if a.get("tracking") and a["period"]["end"] >= since(window_days - 1)}}
 
 
-def _extras(workspace_id: int, cfg: dict, last_day) -> dict:
+def _extras(workspace_id: int, cfg: dict, frame) -> dict:
     """Entradas de outros módulos: metas, anomalias recentes, previsão de 30 dias e redistribuição."""
     from services import goals_service, ml_service, recommendation_service
     spec = FilterSpec()
@@ -167,7 +174,7 @@ def _extras(workspace_id: int, cfg: dict, last_day) -> dict:
     except Exception:
         log.exception("Metas indisponíveis para alertas")
     try:
-        out.update(_negative_anomalies(workspace_id, spec, last_day, int(cfg.get("window_days", 30))))
+        out.update(_negative_anomalies(workspace_id, spec, frame, int(cfg.get("window_days", 30))))
     except Exception:
         log.exception("Anomalias indisponíveis para alertas")
     if cfg.get("fatigue", {}).get("enabled", True):
@@ -219,7 +226,7 @@ def _refresh_locked(workspace_id: int, force: bool, started) -> dict:
         return {"ran": False, "ran_at": _aware(run.ran_at).isoformat(), "created": 0, "updated": 0, "auto_resolved": 0}
     cfg = config(workspace_id)
     ctx = load_context(workspace_id, FilterSpec())
-    findings, period = eng.evaluate(ctx["frame"], cfg, ctx["currency"], _extras(workspace_id, cfg, ctx["frame"]["date"].max()) if not ctx["frame"].empty else {})
+    findings, period = eng.evaluate(ctx["frame"], cfg, ctx["currency"], _extras(workspace_id, cfg, ctx["frame"]) if not ctx["frame"].empty else {})
     created, updated, new_alerts = 0, 0, []
     now = _now()
     seen = set()
