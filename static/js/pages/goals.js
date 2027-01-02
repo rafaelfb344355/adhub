@@ -31,7 +31,7 @@ function statusTable(data) {
     el("header", { class: "card-head" }, el("div", {}, el("h2", { text: `Situação em ${data.period?.label || "—"}` }),
       el("p", { class: "card-sub", text: data.breaches ? `${data.breaches} ${data.breaches === 1 ? "meta fora" : "metas fora"} da faixa no último mês completo dos dados.` : "Todas as metas comparáveis estão dentro da faixa no último mês completo dos dados." }))),
     el("div", { class: "table-scroll" }, el("table", { class: "table" },
-      el("thead", {}, el("tr", {}, ["Meta", "Alvo", "Realizado", "Situação", ""].map((h, k) => el("th", { class: k === 1 || k === 2 ? "num" : "", text: h })))),
+      el("thead", {}, el("tr", {}, ["Meta", "Alvo", "Realizado", "Situação", ""].map((h, k) => el("th", { class: k === 1 || k === 2 ? "num" : "", text: h, "aria-label": h ? null : "Ações" })))),
       el("tbody", {}, rows))));
 }
 

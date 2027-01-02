@@ -162,10 +162,10 @@ def test_focus_stays_on_the_control_after_the_screen_redraws(page, server):
     page.keyboard.press("Enter")
     focused(page.locator("th button:has-text('Receita')")).to_be_focused()
     page.goto(server + "/alertas")
-    page.focus("[role=tab]:has-text('Histórico')")
+    page.focus(".tab:has-text('Histórico')")
     page.keyboard.press("Enter")
     page.wait_for_selector(".method-note")
-    focused(page.locator("[role=tab]:has-text('Histórico')")).to_be_focused()
+    focused(page.locator(".tab:has-text('Histórico')")).to_be_focused()
 
 
 def test_delete_confirmation_starts_on_cancel(page, server):
@@ -212,3 +212,19 @@ def test_failed_screen_offers_retry_and_recovers(page, server, path, call, ready
     page.click("main .alert-error button")
     page.wait_for_selector(f"#page {ready}", timeout=20000)
     assert not page.locator("main .alert-error").count()
+
+
+def test_open_lists_close_when_focus_leaves_them(page, server):
+    """V-82: o sino e o menu de workspaces não ficam abertos por cima da página ao sair com Tab."""
+    page.goto(server + "/alertas")
+    page.wait_for_selector(".method-note")
+    for button, box in (("#notif-btn", "#notif-pop"), ("#ws-btn", "#ws-menu")):
+        page.focus(button)
+        page.keyboard.press("Enter")
+        playwright.expect(page.locator(box)).to_be_visible()
+        stops = page.locator(f"{box} a, {box} button").count()
+        for _ in range(stops):
+            page.keyboard.press("Tab")
+            playwright.expect(page.locator(box)).to_be_visible()
+        page.keyboard.press("Tab")
+        playwright.expect(page.locator(box)).to_be_hidden()

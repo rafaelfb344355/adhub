@@ -2,10 +2,11 @@
 // redesenha e avisar quando os dados mudam.
 import { announce } from "./ui.js";
 
-const page = document.getElementById("page");
+const main = document.getElementById("conteudo");
+const page = document.getElementById("page");             // Configurações não tem
 
 // Por script, e não pela âncora: a tela de Alertas guarda a aba aberta no endereço (#history).
-document.querySelector(".skip-link")?.addEventListener("click", (e) => { e.preventDefault(); document.getElementById("conteudo").focus(); });
+document.querySelector(".skip-link")?.addEventListener("click", (e) => { e.preventDefault(); main.focus(); });
 
 // ---------------------------------------------------------------- foco
 // Filtro, aba e ordenação apagam e recriam os controles, e o foco cairia no começo da página.
@@ -35,6 +36,19 @@ function restoreFocus() {
   node?.focus({ preventScroll: true });
 }
 AREAS.forEach((a) => new MutationObserver(restoreFocus).observe(a, { childList: true, subtree: true }));
+
+// ---------------------------------------------------------------- tabela que rola para o lado
+// Sem foco, quem usa só o teclado não alcança as colunas escondidas.
+const widths = new ResizeObserver((entries) => entries.forEach(({ target }) => {
+  const box = target.parentElement;
+  if (!box) return;
+  if (box.scrollWidth <= box.clientWidth) { box.removeAttribute("tabindex"); box.removeAttribute("role"); box.removeAttribute("aria-label"); return; }
+  box.tabIndex = 0;
+  box.setAttribute("role", "region");
+  box.setAttribute("aria-label", `Tabela: ${box.closest(".card")?.querySelector("h2, h3")?.textContent || "role para o lado"}`);
+}));
+const watchTables = () => main.querySelectorAll(".table-scroll > table").forEach((t) => widths.observe(t));
+new MutationObserver(watchTables).observe(main, { childList: true, subtree: true });
 
 // ---------------------------------------------------------------- aviso de dados atualizados
 if (page) {

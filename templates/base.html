@@ -25,23 +25,23 @@
       <span class="brand-text"><span class="brand-name">AdHub</span><span class="brand-sub">Marketing Intelligence</span></span>
     </a>
     <div class="ws-switcher">
-      <button class="ws-current" id="ws-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="ws-menu" title="Workspace atual: {{ access.workspace.name }}">
+      <button class="ws-current" id="ws-btn" type="button" aria-expanded="false" aria-controls="ws-menu" title="Workspace atual: {{ access.workspace.name }}">
         <span class="ws-avatar ws-{{ access.workspace.kind }}" aria-hidden="true">{{ access.workspace.name[:1]|upper }}</span>
         <span class="ws-meta nav-text"><strong>{{ access.workspace.name }}</strong><span>{{ 'Pessoal' if access.workspace.kind == 'personal' else 'Compartilhado' }} · {{ access.role_label }}</span></span>
         {{ icon('chevron-down', 'icon-sm nav-text') }}
       </button>
-      <div class="ws-menu" id="ws-menu" role="menu" hidden>
+      <div class="ws-menu" id="ws-menu" role="group" aria-label="Seus workspaces" hidden>
         <p class="ws-menu-label">Seus workspaces</p>
         {% for w, r in user_workspaces %}
-        <button class="ws-item {{ 'is-current' if w.id == access.id }}" type="button" role="menuitemradio" aria-checked="{{ 'true' if w.id == access.id else 'false' }}" data-ws="{{ w.id }}">
+        <button class="ws-item {{ 'is-current' if w.id == access.id }}" type="button" {% if w.id == access.id %}aria-current="true" {% endif %}data-ws="{{ w.id }}">
           <span class="ws-avatar ws-{{ w.kind }}" aria-hidden="true">{{ w.name[:1]|upper }}</span>
           <span class="ws-meta"><strong>{{ w.name }}</strong><span>{{ 'Pessoal' if w.kind == 'personal' else 'Compartilhado' }} · {{ 'Visitante' if is_guest else role_labels[r] }}</span></span>
           {% if w.id == access.id %}{{ icon('circle-check', 'icon-sm ws-check') }}{% endif %}
         </button>
         {% endfor %}
         <div class="ws-menu-foot">
-          <a class="ws-link" href="{{ url_for('workspaces.page') }}" role="menuitem">{{ icon('settings', 'icon-sm') }} Gerenciar workspaces{% if pending_invites %} <span class="filter-count">{{ pending_invites }}</span>{% endif %}</a>
-          {% if not is_guest %}<a class="ws-link" href="{{ url_for('workspaces.page') }}#novo" role="menuitem">{{ icon('square-pen', 'icon-sm') }} Novo workspace compartilhado</a>{% endif %}
+          <a class="ws-link" href="{{ url_for('workspaces.page') }}">{{ icon('settings', 'icon-sm') }} Gerenciar workspaces{% if pending_invites %} <span class="filter-count">{{ pending_invites }}</span>{% endif %}</a>
+          {% if not is_guest %}<a class="ws-link" href="{{ url_for('workspaces.page') }}#novo">{{ icon('square-pen', 'icon-sm') }} Novo workspace compartilhado</a>{% endif %}
         </div>
       </div>
     </div>
@@ -87,10 +87,10 @@
           <div class="header-filters" id="header-filters" role="group" aria-label="Filtros"></div>
           <div class="notif-wrap">
             <button class="icon-btn" id="theme-btn" type="button" aria-label="Alternar tema claro/escuro" title="Alternar tema">{{ icon('sun', 'theme-icon-sun') }}{{ icon('moon', 'theme-icon-moon') }}</button>
-            <button class="icon-btn" id="notif-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Notificações">{{ icon('bell') }}<span class="dot" id="notif-count" hidden></span></button>
+            <button class="icon-btn" id="notif-btn" type="button" aria-expanded="false" aria-controls="notif-pop" aria-label="Alertas">{{ icon('bell') }}<span class="dot" id="notif-count" hidden></span></button>
             <div class="popover" id="notif-pop" hidden></div>
           </div>
-          <a class="avatar" href="{{ url_for('settings.index') }}" title="{{ g.user.name }}" aria-label="Minha conta">{{ initials }}</a>
+          <a class="avatar" href="{{ url_for('settings.index') }}" title="{{ g.user.name }}" aria-label="{{ initials }}, minha conta">{{ initials }}</a>
         </div>
       </div>
       <div class="more-filters" id="more-filters" role="group" aria-label="Mais filtros" hidden></div>

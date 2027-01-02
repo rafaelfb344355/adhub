@@ -32,7 +32,7 @@ function targetCard(key, t, cur) {
   }
   const up = t.change_pct > 0;
   const tone = t.change_pct == null || key === "ad_spend" ? "" : up ? "is-up" : "is-down";   // gastar menos não é bom nem ruim
-  return el("article", { class: `card kpi fc-card ${key === target ? "is-selected" : ""}`, role: "button", tabindex: "0",
+  return el("div", { class: `card kpi fc-card ${key === target ? "is-selected" : ""}`, role: "button", tabindex: "0",
     "aria-pressed": String(key === target), onclick: () => { target = key; render(last); },
     onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); target = key; render(last); } } },
     el("div", { class: "kpi-top fc-top" }, el("span", { text: t.label }),

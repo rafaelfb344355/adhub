@@ -188,12 +188,12 @@ const segHost = el("section", { class: "card span-all", id: "segmentacao" });
 let segCache = {};
 
 function segHeader() {
-  const tab = (key, label, ic) => el("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(state.segTab === key),
+  const tab = (key, label, ic) => el("button", { class: "tab", type: "button", "aria-pressed": String(state.segTab === key),
     onclick: () => { state.segTab = key; renderSeg(); } }, icon(ic, "icon-sm"), label);
   return el("header", { class: "card-head" },
     el("div", {}, el("h2", {}, "Segmentação inteligente"),
       el("p", { class: "card-sub", text: "Grupos de comportamento parecido (K-Means) e recomendação por campanha" })),
-    el("div", { class: "tabs", role: "tablist" }, tab("classes", "Classificação", "layers"), tab("clusters", "Agrupamentos", "chart-scatter")));
+    el("div", { class: "tabs", role: "group", "aria-label": "Segmentação a mostrar" }, tab("classes", "Classificação", "layers"), tab("clusters", "Agrupamentos", "chart-scatter")));
 }
 
 let segSeq = 0;
@@ -283,8 +283,8 @@ function renderClasses(body, r) {
       : el("div", {}, el("h3", { text: "Modelo supervisionado" }), el("p", { text: ml.message })));
   body.append(mlBox);
 
-  const tabs = el("div", { class: "tabs", role: "tablist" }, r.summary.map((s) => el("button", { class: "tab", type: "button", role: "tab",
-    "aria-selected": String(state.classTab === s.class), onclick: () => { state.classTab = s.class; state.classShown = 10; renderClasses(clear(body), r); } },
+  const tabs = el("div", { class: "tabs", role: "group", "aria-label": "Classe a mostrar" }, r.summary.map((s) => el("button", { class: "tab", type: "button",
+    "aria-pressed": String(state.classTab === s.class), onclick: () => { state.classTab = s.class; state.classShown = 10; renderClasses(clear(body), r); } },
     s.class, el("span", { class: "count", text: num(s.count) }))));
   const rows = r.rows.filter((x) => x.class === state.classTab);
   body.append(...[el("div", { class: "card-pad" }, tabs),

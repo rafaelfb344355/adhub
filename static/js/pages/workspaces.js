@@ -104,7 +104,7 @@ function membersBlock(ws) {
         } }, icon("trash-2", "icon-sm")) : null));
   });
   const parts = [el("div", { class: "table-scroll" }, el("table", { class: "table" },
-    el("thead", {}, el("tr", {}, ["Pessoa", "Papel", "Entrou em", ""].map((h) => el("th", { text: h })))), el("tbody", {}, rows)))];
+    el("thead", {}, el("tr", {}, ["Pessoa", "Papel", "Entrou em", ""].map((h) => el("th", { text: h, "aria-label": h ? null : "Ações" })))), el("tbody", {}, rows)))];
 
   if (p.manage_members) {
     const email = el("input", { id: "inv-email", type: "email", placeholder: "pessoa@empresa.com", required: true });
@@ -217,7 +217,7 @@ function currencyBlock(fx, canEdit) {
       onclick: async () => { if (await act(() => api(`/api/workspaces/current/rates/${r.id}`, { method: "DELETE" }), "Cotação excluída.")) load(); } },
       icon("trash-2", "icon-sm")) : null)));
   parts.push(rows.length ? el("div", { class: "table-scroll" }, el("table", { class: "table" },
-    el("thead", {}, el("tr", {}, ["Moeda", "Cotação", "Vale a partir de", "Observação", ""].map((h) => el("th", { text: h })))), el("tbody", {}, rows)))
+    el("thead", {}, el("tr", {}, ["Moeda", "Cotação", "Vale a partir de", "Observação", ""].map((h) => el("th", { text: h, "aria-label": h ? null : "Ações" })))), el("tbody", {}, rows)))
     : el("p", { class: "card-pad muted", text: "Nenhuma cotação cadastrada. Sem cotação, valores em outra moeda ficam fora dos totais." }));
   if (canEdit) {
     const cur = el("select", { id: "rate-cur" }, fx.supported.filter((c) => c !== fx.base_currency).map((c) => el("option", { value: c }, c)));

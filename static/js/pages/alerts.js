@@ -47,7 +47,7 @@ function alertCard(a, reload) {
         el("span", { class: "dim small", text: a.category_label })),
       el("span", { class: "dim small", text: a.status === "open" ? `Detectado em ${dateTime(a.first_seen_at)}${a.occurrences > 1 ? ` · confirmado ${a.occurrences}x` : ""}`
         : `${a.resolution === "auto" ? "Resolvido sozinho (condição normalizada)" : "Resolvido"} em ${dateTime(a.resolved_at)}` })),
-    el("h3", { class: "alert-title", text: a.title }),
+    el("h2", { class: "alert-title", text: a.title }),
     el("div", { class: "alert-metrics" },
       el("div", {}, el("span", { text: "Afetado" }), el("strong", { text: a.entity })),
       el("div", {}, el("span", { text: a.kind === "risk" ? "Previsto (próximos 30 dias)" : "Valor atual" }), el("strong", { text: value(a, a.current_value) })),
@@ -58,7 +58,7 @@ function alertCard(a, reload) {
     el("p", { class: "alert-reco" }, icon("lightbulb", "icon-sm"), el("span", { text: a.recommendation })),
     el("footer", { class: "alert-foot" },
       el("span", { class: "dim small", text: a.period.start && a.category !== "goal_breach" ? (a.kind === "risk" ? `Previsão feita com os dados até ${br(a.period.end)}` : `Período avaliado: ${br(a.period.start)} a ${br(a.period.end)}`) : "" }),
-      document.body.dataset.guest === "true" ? null : el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: async () => {
+      document.body.dataset.guest === "true" ? null : el("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-label": `${a.status === "open" ? "Marcar como resolvido" : "Reabrir"}: ${a.title}`, onclick: async () => {
         try {
           await api(`/api/alerts/${a.id}/${a.status === "open" ? "resolve" : "reopen"}`, { method: "POST" });
           toast(a.status === "open" ? "Alerta marcado como resolvido." : "Alerta reaberto."); reload(); window.dispatchEvent(new Event("alerts:changed"));
@@ -69,8 +69,8 @@ function alertCard(a, reload) {
 function tabsBar() {
   const badge = { problems: counts.problem + counts.risk, opportunities: counts.opportunity };
   return el("div", { class: "page-tools" },
-    el("div", { class: "tabs", role: "tablist" }, Object.entries(TABS).map(([k, l]) => el("button", { type: "button", class: "tab", role: "tab",
-      "aria-selected": String(k === tab), onclick: () => { tab = k; history.replaceState(null, "", `#${k}`); load(); } },
+    el("div", { class: "tabs", role: "group", "aria-label": "Alertas a mostrar" }, Object.entries(TABS).map(([k, l]) => el("button", { type: "button", class: "tab",
+      "aria-pressed": String(k === tab), onclick: () => { tab = k; history.replaceState(null, "", `#${k}`); load(); } },
       l, badge[k] ? el("span", { class: "count", text: String(badge[k]) }) : null))),
     el("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async (e) => {
       const btn = e.currentTarget;                  // depois do await, e.currentTarget já é nulo

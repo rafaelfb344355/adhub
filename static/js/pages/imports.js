@@ -278,7 +278,7 @@ async function loadHistory() {
   if (!items.length) { card.append(el("p", { class: "card-pad muted", text: canImport ? "O primeiro arquivo enviado aparece aqui." : "Nenhuma importação ainda." })); return; }
   card.append(el("div", { class: "table-scroll" }, el("table", { class: "table" },
     el("thead", {}, el("tr", {}, ["Arquivo", "Enviado em", "Status", "Aproveitadas", "Descartadas", "Período", "Moeda", ""].map((h, i) =>
-      el("th", { class: i === 3 || i === 4 ? "num" : null, text: h })))),
+      el("th", { class: i === 3 || i === 4 ? "num" : null, text: h, "aria-label": h ? null : "Ações" })))),
     el("tbody", {}, items.map((it) => el("tr", {},
       el("td", { class: "strong" }, it.filename, it.is_demo ? el("span", { class: "badge badge-purple", text: "demonstração" }) : null,
         it.uploaded_by_name ? el("span", { class: "dim uploader", text: ` por ${it.uploaded_by_name}` }) : null),

@@ -46,7 +46,7 @@ function groupTable(b, cur) {
   const tabs = el("div", { class: "tabs", role: "group", "aria-label": "Agrupar por" }, Object.entries(GROUPS).map(([k, l]) =>
     el("button", { type: "button", class: "tab", "aria-pressed": String(k === group),
       onclick: () => { group = k; sessionStorage.setItem("adhub:fin-group", k); loadGroup(); } }, l)));
-  const head = ["", "Investimento", "Receita", "Resultado mídia", "ROI mídia", "ROAS", "ROAS de equilíbrio", "Sobra depois da mídia", "CPA", "Ticket", "Margem bruta"];
+  const head = [GROUPS[group], "Investimento", "Receita", "Resultado mídia", "ROI mídia", "ROAS", "ROAS de equilíbrio", "Sobra depois da mídia", "CPA", "Ticket", "Margem bruta"];
   const body = b.rows.map((r) => el("tr", {}, el("td", { class: "seg-cell", text: r.key }),
     el("td", { class: "num", text: money(r.ad_spend, cur) }), el("td", { class: "num", text: money(r.revenue, cur) }),
     el("td", { class: `num ${r.media_result < 0 ? "neg" : ""}`, text: money(r.media_result, cur) }),
