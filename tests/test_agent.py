@@ -206,6 +206,7 @@ def demo_ctx(client, app):
     ("Como estão minhas metas?", ["Nenhuma meta cadastrada"], ["Meta Ads"]),
     ("Estou dentro da meta de ROAS?", ["Nenhuma meta cadastrada"], ["Meta Ads"]),
     ("Quais países apresentam maior potencial de crescimento?", ["um país só (Brasil)"], ["100,0%"]),
+    ("Quais campanhas devo escalar?", ["investidos no período"], ["investidos hoje"]),   # V-63: era o total do ano
     # N6: o pixel quebrado e as outras quedas aparecem
     ("Houve alguma anomalia?", ["são negativas", "Prospecção - Cozinha (Meta Ads)", "+481%"], ["Nenhuma anomalia"]),
     # N17
@@ -225,6 +226,18 @@ def test_rules_mode_answers_demo_questions(demo_ctx, question, expected, forbidd
     assert all(x in text for x in expected) and not any(x in text for x in forbidden), text
     chk = guardrails.check(text, demo_ctx)                       # nenhum número fora do contexto
     assert chk["ok"], chk["unsupported"]
+
+
+@pytest.mark.parametrize("n,scale,pause", [
+    (0, "Nenhuma campanha está classificada como Escalar", "Nenhuma campanha está classificada como Pausar"),
+    (1, "A **campanha classificada como Escalar** é", "**1 campanha** está classificada como Pausar: consome"),
+    (2, "As **2 campanhas classificadas como Escalar** são", "**2 campanhas** estão classificadas como Pausar: consomem"),
+])
+def test_rules_mode_agrees_in_number(n, scale, pause):
+    row = {"campanhas": n, "investimento": 100.0 * n, "roas": 2.0 if n else None}
+    ctx = {"classificacao_campanhas": {"resumo": [{"classe": c, **row} for c in ("Escalar", "Pausar")]}, "recomendacoes": []}
+    f = fallback.Fmt({"escopo": {"moeda": "BRL"}})
+    assert fallback.invest_more(ctx, "", f).startswith(scale) and fallback.pause(ctx, "", f).startswith(pause)
 
 
 @pytest.mark.parametrize("question,start,expected", [
@@ -405,7 +418,7 @@ def test_chat_sessions_are_private(loaded):
     login(loaded, email="bruno@orgb.com")                      # outro usuário, outro workspace
     assert loaded.get(f"/api/agent/sessions/{sid}").status_code == 404
     r = ask(loaded, "Qual plataforma apresenta o melhor retorno?").get_json()
-    assert "ainda não importou" in r["message"]["content"]       # Bruno não vê dados da Ana
+    assert "ainda não tem dados" in r["message"]["content"]       # Bruno não vê dados da Ana
 
 
 def test_chat_delete_session(loaded):

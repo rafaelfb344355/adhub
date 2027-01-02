@@ -145,7 +145,7 @@ def test_date_in_the_other_order_is_not_swapped_silently(dates, kept, order):
     df, r = process_file(csv.encode(), "x.csv")
     assert list(df["date"].dt.strftime("%Y-%m-%d")) == kept and r.date_order == order
     assert r.drop_reasons[0]["reason"] == "data ausente ou inválida" and r.drop_reasons[0]["count"] == 1
-    assert any(f"lidas como {order}" in w for w in r.warnings)
+    assert any(f"lidas como {order}" in w and "1 linha tem um mês" in w for w in r.warnings)
 
 
 @pytest.mark.parametrize("text,expected", [
@@ -545,3 +545,11 @@ def test_currency_symbol_that_does_not_settle_the_currency_is_reported(cells, ch
     raw = "data;plataforma;campanha;investimento;receita\n" + "".join(f"2026-01-0{i};Google;A;{v};30\n" for i, v in enumerate(cells, 1))
     _, report = process_file(raw.encode(), "a.csv", currency_override=choice)
     assert report.currency == "BRL" and sum(warning in w for w in report.warnings) == 1
+
+
+@pytest.mark.parametrize("rows,start", [(1, "1 linha com mais conversões que cliques"), (2, "2 linhas com mais conversões que cliques")])
+def test_warnings_agree_in_number(rows, start):
+    lines = ["data,plataforma,campanha,investimento,receita,cliques,conversoes"]
+    lines += [f"2024-03-{i + 1:02d},Google,A,10,50,2,{5 if i < rows else 1}" for i in range(4)]
+    _, r = process_file("\n".join(lines).encode(), "x.csv")
+    assert any(w.startswith(start) for w in r.warnings), r.warnings

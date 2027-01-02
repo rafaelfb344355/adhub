@@ -15,35 +15,37 @@
 </head>
 <body data-user-id="{{ g.user.id }}" data-role="{{ access.role }}" data-workspace="{{ access.id }}" data-workspace-name="{{ access.workspace.name }}" data-demo="{{ 'true' if has_demo else 'false' }}" data-guest="{{ 'true' if is_guest else 'false' }}" data-core="{{ 'true' if core_mode else 'false' }}" data-can-import="{{ 'true' if ws_perms['import'] else 'false' }}" data-icons="{{ url_for('static', filename='assets/icons.svg') }}">
 {% set initials = (g.user.name.split()[0][0] ~ (g.user.name.split()[-1][0] if g.user.name.split()|length > 1 else '')).upper() %}
+<a class="skip-link btn btn-primary no-print" href="#conteudo">Ir para o conteúdo</a>
+<p class="visually-hidden" id="status-line" role="status"></p>
 <div class="shell" id="shell">
-  <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
+  <aside class="sidebar" id="sidebar" aria-label="Menu lateral">
     <button class="icon-btn menu-close" id="menu-close" type="button" aria-label="Fechar menu">{{ icon('x') }}</button>
     <a class="brand" href="{{ url_for('dashboard.overview') }}" title="AdHub">
       {{ logo() }}
       <span class="brand-text"><span class="brand-name">AdHub</span><span class="brand-sub">Marketing Intelligence</span></span>
     </a>
     <div class="ws-switcher">
-      <button class="ws-current" id="ws-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="ws-menu" title="Workspace atual: {{ access.workspace.name }}">
+      <button class="ws-current" id="ws-btn" type="button" aria-expanded="false" aria-controls="ws-menu" title="Workspace atual: {{ access.workspace.name }}">
         <span class="ws-avatar ws-{{ access.workspace.kind }}" aria-hidden="true">{{ access.workspace.name[:1]|upper }}</span>
         <span class="ws-meta nav-text"><strong>{{ access.workspace.name }}</strong><span>{{ 'Pessoal' if access.workspace.kind == 'personal' else 'Compartilhado' }} · {{ access.role_label }}</span></span>
         {{ icon('chevron-down', 'icon-sm nav-text') }}
       </button>
-      <div class="ws-menu" id="ws-menu" role="menu" hidden>
+      <div class="ws-menu" id="ws-menu" role="group" aria-label="Seus workspaces" hidden>
         <p class="ws-menu-label">Seus workspaces</p>
         {% for w, r in user_workspaces %}
-        <button class="ws-item {{ 'is-current' if w.id == access.id }}" type="button" role="menuitemradio" aria-checked="{{ 'true' if w.id == access.id else 'false' }}" data-ws="{{ w.id }}">
+        <button class="ws-item {{ 'is-current' if w.id == access.id }}" type="button" {% if w.id == access.id %}aria-current="true" {% endif %}data-ws="{{ w.id }}">
           <span class="ws-avatar ws-{{ w.kind }}" aria-hidden="true">{{ w.name[:1]|upper }}</span>
           <span class="ws-meta"><strong>{{ w.name }}</strong><span>{{ 'Pessoal' if w.kind == 'personal' else 'Compartilhado' }} · {{ 'Visitante' if is_guest else role_labels[r] }}</span></span>
           {% if w.id == access.id %}{{ icon('circle-check', 'icon-sm ws-check') }}{% endif %}
         </button>
         {% endfor %}
         <div class="ws-menu-foot">
-          <a class="ws-link" href="{{ url_for('workspaces.page') }}" role="menuitem">{{ icon('settings', 'icon-sm') }} Gerenciar workspaces{% if pending_invites %} <span class="filter-count">{{ pending_invites }}</span>{% endif %}</a>
-          {% if not is_guest %}<a class="ws-link" href="{{ url_for('workspaces.page') }}#novo" role="menuitem">{{ icon('square-pen', 'icon-sm') }} Novo workspace compartilhado</a>{% endif %}
+          <a class="ws-link" href="{{ url_for('workspaces.page') }}">{{ icon('settings', 'icon-sm') }} Gerenciar workspaces{% if pending_invites %} <span class="filter-count">{{ pending_invites }}</span>{% endif %}</a>
+          {% if not is_guest %}<a class="ws-link" href="{{ url_for('workspaces.page') }}#novo">{{ icon('square-pen', 'icon-sm') }} Novo workspace compartilhado</a>{% endif %}
         </div>
       </div>
     </div>
-    <nav class="nav">
+    <nav class="nav" aria-label="Telas">
       <span class="nav-label">Análise</span>
       <a href="{{ url_for('dashboard.overview') }}" title="Visão geral" class="{{ 'is-active' if active == 'dashboard' }}" {% if active == 'dashboard' %}aria-current="page"{% endif %}>{{ icon('layout-dashboard') }}<span class="nav-text">Visão geral</span></a>
       <a href="{{ url_for('dashboard.details') }}" title="Detalhamento" class="{{ 'is-active' if active == 'details' }}" {% if active == 'details' %}aria-current="page"{% endif %}>{{ icon('table-2') }}<span class="nav-text">Detalhamento</span></a>
@@ -58,7 +60,7 @@
       <a href="{{ url_for('workspaces.page') }}" title="Workspaces" class="{{ 'is-active' if active == 'workspaces' }}" {% if active == 'workspaces' %}aria-current="page"{% endif %}>{{ icon('layers') }}<span class="nav-text">Workspaces</span>{% if pending_invites %}<span class="filter-count nav-text">{{ pending_invites }}</span>{% endif %}</a>
     </nav>
     <div class="sidebar-foot">
-      <nav class="nav"><a href="{{ url_for('settings.index') }}" title="Configurações" class="{{ 'is-active' if active == 'settings' }}">{{ icon('settings') }}<span class="nav-text">Configurações</span></a></nav>
+      <nav class="nav" aria-label="Conta"><a href="{{ url_for('settings.index') }}" title="Configurações" class="{{ 'is-active' if active == 'settings' }}" {% if active == 'settings' %}aria-current="page"{% endif %}>{{ icon('settings') }}<span class="nav-text">Configurações</span></a></nav>
       <div class="user-card" title="{{ g.user.name }}{{ ' · ' ~ g.user.company if g.user.company }}">
         <span class="avatar" aria-hidden="true">{{ initials }}</span>
         <span class="user-meta"><strong>{{ g.user.name }}</strong><span>{{ g.user.company or g.user.email }}</span></span>
@@ -82,18 +84,18 @@
           <h1>{% block heading %}{% endblock %}</h1>
         </div>
         <div class="header-tools">
-          <div class="header-filters" id="header-filters" aria-label="Filtros"></div>
+          <div class="header-filters" id="header-filters" role="group" aria-label="Filtros"></div>
           <div class="notif-wrap">
             <button class="icon-btn" id="theme-btn" type="button" aria-label="Alternar tema claro/escuro" title="Alternar tema">{{ icon('sun', 'theme-icon-sun') }}{{ icon('moon', 'theme-icon-moon') }}</button>
-            <button class="icon-btn" id="notif-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Notificações">{{ icon('bell') }}<span class="dot" id="notif-count" hidden></span></button>
+            <button class="icon-btn" id="notif-btn" type="button" aria-expanded="false" aria-controls="notif-pop" aria-label="Alertas">{{ icon('bell') }}<span class="dot" id="notif-count" hidden></span></button>
             <div class="popover" id="notif-pop" hidden></div>
           </div>
-          <a class="avatar" href="{{ url_for('settings.index') }}" title="{{ g.user.name }}" aria-label="Minha conta">{{ initials }}</a>
+          <a class="avatar" href="{{ url_for('settings.index') }}" title="{{ g.user.name }}" aria-label="{{ initials }}, minha conta">{{ initials }}</a>
         </div>
       </div>
-      <div class="more-filters" id="more-filters" hidden></div>
+      <div class="more-filters" id="more-filters" role="group" aria-label="Mais filtros" hidden></div>
     </header>
-    <main class="content">
+    <main class="content" id="conteudo" tabindex="-1">
       {% if email_unverified %}
       <div class="alert alert-warning verify-banner" role="status">{{ icon('mail') }}
         <div><strong>Confirme seu e-mail.</strong> {% if email_delivers %}Enviamos um link para {{ g.user.email }}.{% else %}O envio de e-mails está desligado neste servidor: fale com o administrador.{% endif %} Convites para workspaces compartilhados só aparecem depois da confirmação.</div>
@@ -104,13 +106,15 @@
         </form>{% endif %}
       </div>
       {% endif %}
-      {% block content %}{% endblock %}</main>
+      {# Esqueleto já no HTML: a tela não fica em branco até o script e os filtros chegarem. #}
+      {% block content %}<div id="page" class="page {{ page_class or '' }}"{% if skeletons %} aria-busy="true"{% endif %}>{% for c in skeletons or [] if c != 'sk-banner' or has_demo %}<div class="skeleton {{ c }}" aria-hidden="true"></div>{% endfor %}</div>{% endblock %}</main>
   </div>
 </div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 {% with msgs = get_flashed_messages(with_categories=true) %}{% if msgs %}
 <ul id="flashes" hidden>{% for cat, msg in msgs %}<li data-kind="{{ cat }}">{{ msg }}</li>{% endfor %}</ul>
 {% endif %}{% endwith %}
+<script type="module" src="{{ url_for('static', filename='js/a11y.js') }}"></script>
 <script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>
 <script type="module" src="{{ url_for('static', filename='js/agent.js') }}"></script>
 {% block scripts %}{% endblock %}

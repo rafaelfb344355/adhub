@@ -46,7 +46,14 @@ window.matchMedia("(min-width: 1101px)").addEventListener("change", (e) => { if 
 const shrinkFab = () => document.querySelector(".agent-fab")?.classList.toggle("is-compact", window.scrollY > 40);
 window.addEventListener("scroll", shrinkFab, { passive: true });
 
-// Notificações: anomalias negativas detectadas nos dados da organização (sem filtros).
+/** Quem sai com Tab da lista aberta (ou do botão dela) não a deixa por cima da página. */
+function closeOnLeave(list, button, close) {
+  for (const node of [list, button]) node?.addEventListener("focusout", ({ relatedTarget: to }) => {
+    if (to && !list.hidden && !list.contains(to) && !button.contains(to)) close();
+  });
+}
+
+// Notificações: anomalias negativas detectadas nos dados do workspace (sem filtros).
 const notifBtn = document.getElementById("notif-btn");
 const pop = document.getElementById("notif-pop");
 const count = document.getElementById("notif-count");
@@ -61,12 +68,13 @@ async function loadAlerts() {
   } catch { alerts = []; openTotal = 0; }
   count.textContent = openTotal > 9 ? "9+" : String(openTotal);
   count.hidden = !openTotal;
+  notifBtn.setAttribute("aria-label", openTotal ? `Alertas: ${count.textContent} ${openTotal === 1 ? "aberto" : "abertos"}` : "Alertas: nenhum aberto");
   if (!pop.hidden) renderPop();
 }
 
 function renderPop() {
   clear(pop);
-  pop.append(el("div", { class: "popover-head" }, el("h3", { text: "Alertas" }),
+  pop.append(el("div", { class: "popover-head" }, el("h2", { text: "Alertas" }),
     el("span", { class: "badge badge-muted", text: alerts === null ? "…" : `${openTotal}` })));
   if (alerts === null) { pop.append(el("p", { class: "popover-empty", text: "Carregando…" })); return; }
   if (!alerts.length) {
@@ -88,11 +96,13 @@ notifBtn?.addEventListener("click", (e) => {
   notifBtn.setAttribute("aria-expanded", String(open));
   if (open) renderPop();
 });
-document.addEventListener("click", (e) => { if (!pop.hidden && !pop.contains(e.target)) { pop.hidden = true; notifBtn.setAttribute("aria-expanded", "false"); } });
+const closePop = () => { pop.hidden = true; notifBtn.setAttribute("aria-expanded", "false"); };
+document.addEventListener("click", (e) => { if (!pop.hidden && !pop.contains(e.target)) closePop(); });
+closeOnLeave(pop, notifBtn, closePop);
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   setOpen(false);
-  if (!pop.hidden) { pop.hidden = true; notifBtn.focus(); }
+  if (!pop.hidden) { closePop(); notifBtn.focus(); }
 });
 if (notifBtn) { loadAlerts(); window.addEventListener("alerts:changed", loadAlerts); }   // metas e alertas mudam o sino
 
@@ -114,6 +124,7 @@ if (wsBtn && wsMenu) {
   wsBtn.addEventListener("click", (e) => { e.stopPropagation(); setMenu(wsMenu.hidden); });
   document.addEventListener("click", (e) => { if (!wsMenu.hidden && !wsMenu.contains(e.target)) setMenu(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !wsMenu.hidden) { setMenu(false); wsBtn.focus(); } });
+  closeOnLeave(wsMenu, wsBtn, () => setMenu(false));
   wsMenu.querySelectorAll("[data-ws]").forEach((item) => item.addEventListener("click", async () => {
     if (item.classList.contains("is-current")) { setMenu(false); return; }
     try {

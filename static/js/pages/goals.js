@@ -2,7 +2,7 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { goalValue, num } from "../format.js";
-import { alertBox, demoBanner, fieldError, icon, toast } from "../ui.js";
+import { alertBox, demoBanner, errorBox, fieldError, icon, toast } from "../ui.js";
 
 const root = document.getElementById("page");
 const STATUS = { ok: ["badge-success", "circle-check", "Dentro da meta"], breach: ["badge-error", "triangle-alert", "Fora da meta"],
@@ -31,7 +31,7 @@ function statusTable(data) {
     el("header", { class: "card-head" }, el("div", {}, el("h2", { text: `Situação em ${data.period?.label || "—"}` }),
       el("p", { class: "card-sub", text: data.breaches ? `${data.breaches} ${data.breaches === 1 ? "meta fora" : "metas fora"} da faixa no último mês completo dos dados.` : "Todas as metas comparáveis estão dentro da faixa no último mês completo dos dados." }))),
     el("div", { class: "table-scroll" }, el("table", { class: "table" },
-      el("thead", {}, el("tr", {}, ["Meta", "Alvo", "Realizado", "Situação", ""].map((h, k) => el("th", { class: k === 1 || k === 2 ? "num" : "", text: h })))),
+      el("thead", {}, el("tr", {}, ["Meta", "Alvo", "Realizado", "Situação", ""].map((h, k) => el("th", { class: k === 1 || k === 2 ? "num" : "", text: h, "aria-label": h ? null : "Ações" })))),
       el("tbody", {}, rows))));
 }
 
@@ -82,7 +82,7 @@ async function load() {
     const data = await api("/api/goals");
     render(data, { can_edit: data.can_edit, platforms: data.platforms, labels: data.labels });
   } catch (err) {
-    clear(root).append(alertBox("error", "Não foi possível carregar as metas.", err.message));
+    clear(root).append(errorBox("Não foi possível carregar as metas.", err, load));
   }
 }
 load();

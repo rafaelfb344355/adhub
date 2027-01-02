@@ -149,6 +149,7 @@ def test_immediate_alert_email_and_digest(app, client):
     _loss_data(client)
     client.get("/api/alerts")                                                   # avalia e cria alertas
     mails = [m for m in app.extensions.get("outbox", []) if m["subject"].startswith("[AdHub]") and "alerta" in m["subject"]]
+    assert "(s)" not in mails[0]["subject"] + mails[0]["text"] + mails[0]["html"]   # "1 alerta", "2 alertas"
     assert mails and mails[0]["to"] == "ana@orga.com" and "Recomendação" in mails[0]["html"]
     assert "não prejuízos confirmados" in mails[0]["text"]
     json_req(client, "PUT", "/api/notifications/settings", {"settings": [

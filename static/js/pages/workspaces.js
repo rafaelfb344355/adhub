@@ -4,7 +4,7 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { date as fmtDate, dateTime, num } from "../format.js";
-import { alertBox, confirmDialog, icon, toast } from "../ui.js";
+import { alertBox, confirmDialog, errorBox, icon, toast } from "../ui.js";
 
 const root = document.getElementById("page");
 const ROLE_OPTS = [["member", "Membro"], ["admin", "Administrador"]];
@@ -104,7 +104,7 @@ function membersBlock(ws) {
         } }, icon("trash-2", "icon-sm")) : null));
   });
   const parts = [el("div", { class: "table-scroll" }, el("table", { class: "table" },
-    el("thead", {}, el("tr", {}, ["Pessoa", "Papel", "Entrou em", ""].map((h) => el("th", { text: h })))), el("tbody", {}, rows)))];
+    el("thead", {}, el("tr", {}, ["Pessoa", "Papel", "Entrou em", ""].map((h) => el("th", { text: h, "aria-label": h ? null : "Ações" })))), el("tbody", {}, rows)))];
 
   if (p.manage_members) {
     const email = el("input", { id: "inv-email", type: "email", placeholder: "pessoa@empresa.com", required: true });
@@ -217,7 +217,7 @@ function currencyBlock(fx, canEdit) {
       onclick: async () => { if (await act(() => api(`/api/workspaces/current/rates/${r.id}`, { method: "DELETE" }), "Cotação excluída.")) load(); } },
       icon("trash-2", "icon-sm")) : null)));
   parts.push(rows.length ? el("div", { class: "table-scroll" }, el("table", { class: "table" },
-    el("thead", {}, el("tr", {}, ["Moeda", "Cotação", "Vale a partir de", "Observação", ""].map((h) => el("th", { text: h })))), el("tbody", {}, rows)))
+    el("thead", {}, el("tr", {}, ["Moeda", "Cotação", "Vale a partir de", "Observação", ""].map((h) => el("th", { text: h, "aria-label": h ? null : "Ações" })))), el("tbody", {}, rows)))
     : el("p", { class: "card-pad muted", text: "Nenhuma cotação cadastrada. Sem cotação, valores em outra moeda ficam fora dos totais." }));
   if (canEdit) {
     const cur = el("select", { id: "rate-cur" }, fx.supported.filter((c) => c !== fx.base_currency).map((c) => el("option", { value: c }, c)));
@@ -234,7 +234,7 @@ function currencyBlock(fx, canEdit) {
       el("div", { class: "field field-grow" }, el("label", { for: "rate-note", text: "Observação" }), note),
       el("button", { class: "btn btn-primary", type: "submit" }, "Adicionar cotação")));
   }
-  parts.push(el("p", { class: "method-note", text: "Investimento e receita em outras moedas são convertidos pela cotação vigente em cada data. Cotações são informadas por vocês: o AdHub não busca câmbio na internet." }));
+  parts.push(el("p", { class: "method-note", text: "Investimento e receita em outras moedas são convertidos pela cotação vigente em cada data. Cotações são informadas por você: o AdHub não busca câmbio na internet." }));
   return card("Moeda e cotações", "Todos os totais, gráficos e modelos usam a moeda principal.", ...parts);
 }
 
@@ -284,7 +284,7 @@ async function load() {
       platformsBlock(cat, ws.permissions.edit), allBlock(all.workspaces), dangerBlock(ws)].filter(Boolean));
     if (location.hash === "#novo") document.getElementById("new-name")?.focus();
   } catch (err) {
-    clear(root).append(alertBox("error", "Não foi possível carregar os workspaces.", err.message));
+    clear(root).append(errorBox("Não foi possível carregar os workspaces.", err, load));
   }
 }
 load();

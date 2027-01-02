@@ -9,6 +9,7 @@ from database.repositories import AuditRepository, InvitationRepository, UserRep
 from extensions import limiter
 from security.decorators import login_required
 from security.tokens import make_reset_token, make_verify_token, read_reset_token, read_verify_token
+from machine_learning.common import plural
 from services import email_service
 from services.auth_service import MIN_PASSWORD_LEN, authenticate, create_user, hash_password
 
@@ -48,6 +49,8 @@ def login():
         AuditRepository.log("login_failed", detail=email[:100], ip=request.remote_addr)
         flash("E-mail ou senha incorretos.", "error")
         return render_template("login.html", email=email, allow_signup=current_app.config["ALLOW_SIGNUP"]), 401
+    if request.args.get("motivo") == "sessao":                # a tela estava aberta e a API respondeu 401
+        flash("Sua sessão terminou. Entre de novo para continuar.", "error")
     return render_template("login.html", email="", allow_signup=current_app.config["ALLOW_SIGNUP"])
 
 
@@ -95,7 +98,7 @@ def signup():
                 sent = send_verification_email(user) and email_service.delivers()
                 pending = len(InvitationRepository.for_email(user.email))
                 flash((f"Conta criada. Enviamos um link de confirmação para {user.email}." if sent else f"Conta criada. {NO_EMAIL}") +
-                      (f" Depois de confirmar, você verá {pending} convite(s) pendente(s) em Workspaces." if pending else ""),
+                      (f" Depois de confirmar, você verá {plural(pending, 'convite pendente', 'convites pendentes')} em Workspaces." if pending else ""),
                       "success")
                 return redirect(url_for("dashboard.overview"))
         return render_template("signup.html", form=form, min_len=MIN_PASSWORD_LEN), 400

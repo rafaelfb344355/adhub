@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from machine_learning import trend_detection
 from machine_learning.classification import MIN_DAYS
-from machine_learning.common import pt
+from machine_learning.common import plural, pt
 from services import metrics, ml_service
 from services.dashboard_service import load_context
 from services.details_service import ranking
@@ -43,12 +43,13 @@ def _pause_to_scale(cls: dict, cur: str) -> dict | None:
     impact = moved * (scale["roas"] - pause["roas"])
     if impact <= 0:
         return None
+    best = "A campanha classificada como Escalar tem" if scale["count"] == 1 else f"As {scale['count']} campanhas classificadas como Escalar têm"
     return {
         "id": "pause_to_scale", "kind": "oportunidade", "severity": "alta",
         "title": "Realocar verba das campanhas de pior retorno",
-        "problem": (f"{pause['count']} campanhas classificadas como Pausar consomem {_money(pause['ad_spend'], cur)} "
+        "problem": (f"{plural(pause['count'], 'campanha classificada como Pausar consome', 'campanhas classificadas como Pausar consomem')} {_money(pause['ad_spend'], cur)} "
                     f"com ROAS de {pt(pause['roas'], 2)}x."),
-        "reason": (f"As {scale['count']} campanhas classificadas como Escalar têm ROAS de {pt(scale['roas'], 2)}x, "
+        "reason": (f"{best} ROAS de {pt(scale['roas'], 2)}x, "
                    f"{pt(scale['roas'] / pause['roas'], 1)} vezes maior, com CPA abaixo da mediana da conta."),
         "action": (f"Reduza a verba das campanhas em Pausar e teste realocar {pt(REALLOC_FROM_PAUSE * 100, 0)}% "
                    f"({_money(moved, cur)}) nas campanhas para Escalar, acompanhando o ROAS semana a semana."),

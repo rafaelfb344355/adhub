@@ -3,8 +3,8 @@ import { api } from "../api.js";
 import { chartCard, dataTable, FORECAST_BAND, METRIC_COLORS, seriesForecastChart } from "../charts.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
-import { date as fmtDate, dateTime, money, moneyCompact, num, pct, roas } from "../format.js";
-import { alertBox, demoBanner, icon, skeleton } from "../ui.js";
+import { count, date as fmtDate, dateTime, money, moneyCompact, num, pct, roas } from "../format.js";
+import { alertBox, demoBanner, errorBox, icon, noData, noResults, skeleton } from "../ui.js";
 
 const root = document.getElementById("page");
 const filters = new GlobalFilters();
@@ -32,7 +32,7 @@ function targetCard(key, t, cur) {
   }
   const up = t.change_pct > 0;
   const tone = t.change_pct == null || key === "ad_spend" ? "" : up ? "is-up" : "is-down";   // gastar menos não é bom nem ruim
-  return el("article", { class: `card kpi fc-card ${key === target ? "is-selected" : ""}`, role: "button", tabindex: "0",
+  return el("div", { class: `card kpi fc-card ${key === target ? "is-selected" : ""}`, role: "button", tabindex: "0",
     "aria-pressed": String(key === target), onclick: () => { target = key; render(last); },
     onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); target = key; render(last); } } },
     el("div", { class: "kpi-top fc-top" }, el("span", { text: t.label }),
@@ -66,7 +66,7 @@ function validationCard(t, cur, key) {
       el("td", { class: "num", text: pct(m.mape, 1) }), el("td", { class: "num", text: pct(m.total_error_pct, 1) })));
   return el("section", { class: "card" },
     el("header", { class: "card-head" }, el("div", {}, el("h2", { text: `Validação dos modelos · ${t.label}` }),
-      el("p", { class: "card-sub", text: `Backtest com ${v.folds} corte(s) no tempo, cada um prevendo ${horizon} dias só com o passado. ` +
+      el("p", { class: "card-sub", text: `Backtest com ${count(v.folds, "corte", "cortes")} no tempo, cada um prevendo ${horizon} dias só com o passado. ` +
         (v.beats_baseline ? `O modelo escolhido erra ${pct(v.gain_vs_baseline_pct, 0)} menos que a referência (MAE).` : "Nenhum modelo superou a referência; ela é usada.") }))),
     el("div", { class: "table-scroll" }, el("table", { class: "table" },
       el("thead", {}, el("tr", {}, ["Modelo", "MAE", "RMSE", "MAPE", "Erro do total"].map((h, i) => el("th", { class: i ? "num" : "", text: h })))),
@@ -115,20 +115,21 @@ function render(data) {
 
 async function load() {
   const my = ++seq;
-  clear(root).append(el("div", { class: "page-tools" }, horizonBar()), ...skeleton("sk-kpis", "sk-chart"));
+  clear(root).append(el("div", { class: "page-tools" }, horizonBar()), ...skeleton("sk-kpi", "sk-chart"));
   const qs = filters.query();
   try {
     const data = await api(`/api/ml/forecast/daily?horizon=${horizon}${qs ? "&" + qs : ""}`);
     if (my !== seq) return;
     if (data.status === "empty") {
-      clear(root).append(alertBox("info", "Sem dados no recorte.", "Importe dados em Importar dados ou ajuste os filtros."));
+      clear(root).append(filters.hasData() ? noResults(() => filters.reset())
+        : noData({ iconName: "trending-up", text: "Importe seus dados para o AdHub projetar investimento, receita e conversões." }));
       return;
     }
     render(data);
   } catch (err) {
-    if (my === seq) clear(root).append(alertBox("error", "Não foi possível calcular a previsão.", err.message));
+    if (my === seq) clear(root).append(errorBox("Não foi possível calcular a previsão.", err, load));
   }
 }
 
-filters.init().then(load, (err) => clear(root).append(alertBox("error", "Não foi possível carregar os filtros.", err.message)));
+filters.init().then(load, (err) => clear(root).append(errorBox("Não foi possível carregar os filtros.", err, () => location.reload())));
 window.addEventListener("filters:changed", load);

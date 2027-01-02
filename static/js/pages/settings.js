@@ -2,7 +2,7 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { dateTime } from "../format.js";
-import { alertBox, icon, toast } from "../ui.js";
+import { alertBox, errorBox, icon, toast } from "../ui.js";
 
 const host = document.getElementById("notif-settings");
 const FREQ = { immediate: "Imediatamente", daily: "Diariamente", weekly: "Semanalmente", monthly: "Mensalmente" };
@@ -69,7 +69,7 @@ async function render() {
       el("h3", { class: "notif-sub", text: "Seus envios recentes" }), logs);
     host.classList.remove("muted");
   } catch (err) {
-    clear(host).append(alertBox("error", "Não foi possível carregar as notificações.", err.message));
+    clear(host).append(errorBox("Não foi possível carregar as notificações.", err, render));
   }
 }
 if (host) render();       // o visitante não tem preferências próprias

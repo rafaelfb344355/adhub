@@ -130,3 +130,11 @@ def test_settings_validation_permissions_and_isolation(client):
     login(client, email="bruno@orgb.com")
     assert client.get("/api/alerts?status=all").get_json()["total"] == 0
     assert json_req(client, "POST", f"/api/alerts/{some}/resolve").status_code == 404      # alerta de outro workspace
+
+
+def test_listing_tells_when_there_is_nothing_to_evaluate(client):
+    """V-77: sem dados importados, a tela não pode dizer que não há problemas."""
+    login(client)
+    assert client.get("/api/alerts").get_json()["has_data"] is False
+    upload(client, b"date,platform,campaign_name,ad_spend,revenue\n2024-01-01,Google,A,10,50\n")
+    assert client.get("/api/alerts").get_json()["has_data"] is True

@@ -284,7 +284,7 @@ def _build(workspace_id: int, spec: FilterSpec) -> dict:
     if ov.get("empty"):
         ctx = {"escopo": {"filtros": spec.to_dict(), "tem_dados_na_conta": meta["has_any_data"]},
                "observacao": "Não há dados para os filtros escolhidos." if meta["has_any_data"]
-               else "A organização ainda não importou dados."}
+               else "Este workspace ainda não tem dados importados."}
         return {"context": sanitize(ctx), "hash": _hash(ctx), "empty": True}
 
     df, _ = add_campaign_key(load_context(workspace_id, spec)["frame"])
@@ -330,7 +330,7 @@ def _build(workspace_id: int, spec: FilterSpec) -> dict:
                        "taxa=efeito taxa, mix=efeito mix (em pontos de ROAS)",
             "meses": _compact_drivers(ml_service.roas_drivers(workspace_id, spec).get("months", []))},
         "melhores_campanhas": rk.get("best"), "piores_campanhas": rk.get("worst"),
-        "criterio_ranking": f"campanhas com investimento a partir de {rk.get('min_spend')} (mediana do recorte); melhores só com ROAS acima da média",
+        "criterio_ranking": f"campanhas com investimento a partir de {rk.get('min_spend')} (mediana do recorte); melhores só com ROAS acima da média, piores só abaixo",
         "previsao_3_meses": _forecast(fc),
         "classificacao_campanhas": _classification(cls),
         "agrupamentos_kmeans": ({"grupos": [{k: g[k] for k in ("id", "name", "size", "spend_share", "roas", "cpa", "ctr", "traits")}

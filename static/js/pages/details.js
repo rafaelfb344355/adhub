@@ -1,10 +1,10 @@
 import { api } from "../api.js";
-import { CATEGORICAL, barChart, chartCard, clusterColors, dataTable, entityColor, lineChart, METRIC_COLORS, scatterChart } from "../charts.js";
+import { CATEGORICAL, barChart, chartCard, clusterColors, dataTable, entityColor, lineChart, METRIC_COLORS, scatterChart, viewToggle } from "../charts.js";
 import { downloadCsv } from "../csv.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters, pageParam, setPageParams } from "../filters.js";
-import { date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas } from "../format.js";
-import { alertBox, demoBanner, emptyState, icon, skeleton } from "../ui.js";
+import { count, date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas } from "../format.js";
+import { alertBox, demoBanner, errorBox, icon, noData, noResults, skeleton } from "../ui.js";
 
 const root = document.getElementById("page");
 const DIMS = { platform: "Plataforma", campaign_type: "Tipo de campanha", country: "País", industry: "Setor", campaign: "Campanha" };
@@ -105,7 +105,8 @@ function trendChart(data) {
 
 function evolution(monthly, cur) {
   const specs = [["roas", "ROAS", roas, roas], ["cpa", `CPA (${cur})`, (v) => money(v, cur), (v) => money(v, cur, 2)], ["ctr", "CTR", (v) => pct(v, 1), (v) => pct(v)]];
-  const wrap = el("div", { class: "multiples" });
+  const { card, chartHost: wrap, tableHost } = chartCard({ title: "Evolução dos indicadores", subtitle: "Um gráfico por métrica, cada um na sua escala", extraClass: "span-all" });
+  wrap.className = "multiples";
   for (const [k, title, yf, tf] of specs) {
     const host = el("div", { class: "chart-host chart-small" });
     const key = el("span", { class: "key-line" }); key.style.backgroundColor = METRIC_COLORS[k];
@@ -113,22 +114,22 @@ function evolution(monthly, cur) {
     queueMicrotask(() => lineChart(host, { labels: monthly.map((m) => m.label), ariaLabel: `${title} por mês`,
       series: [{ label: title, color: METRIC_COLORS[k], values: monthly.map((m) => m[k]) }], yFormat: yf, tooltipFormat: tf }));
   }
-  return el("section", { class: "card span-all" },
-    el("header", { class: "card-head" }, el("div", {}, el("h2", { text: "Evolução dos indicadores" }),
-      el("p", { class: "card-sub", text: "Um gráfico por métrica, cada um na sua escala" }))), wrap);
+  dataTable(tableHost, [{ label: "Mês", value: (m) => m.label },
+    ...specs.map(([k, title, , tf]) => ({ label: title, numeric: true, value: (m) => tf(m[k]) }))], monthly);
+  return card;
 }
 
 function ranking(rk, cur) {
-  const list = (title, items, tone) => el("section", { class: "card" },
-    el("header", { class: "card-head" }, el("div", {}, el("h2", { text: title }))),
-    el("ol", { class: "rank-list" }, items.map((c) => el("li", {},
+  const list = (title, side, items, tone) => el("section", { class: "card" },
+    el("header", { class: "card-head" }, el("div", {}, el("h2", { text: title }), el("p", { class: "card-sub", text: `Só campanhas ${side} da média do recorte` }))),
+    !items.length ? el("p", { class: "card-pad muted", text: `Nenhuma campanha com investimento relevante ficou ${side} da média.` }) : el("ol", { class: "rank-list" }, items.map((c) => el("li", {},
       el("span", { class: "rank-name", text: c.campaign }), el("span", { class: `rank-roas text-${tone}`, text: roas(c.roas) }),
       el("span", { class: "rank-meta", text: `${money(c.ad_spend, cur)} investidos · CPA ${money(c.cpa, cur, 2)}` })))));
   const wrap = el("div", { class: "span-all page" }, el("div", { class: "section-title" }, el("div", {},
     el("h2", { text: "Campanhas com melhor e pior retorno" }),
     el("p", { text: rk.insufficient ? "Há poucas campanhas com investimento relevante para montar um ranking confiável."
       : `Entre as ${num(rk.eligible)} campanhas com investimento a partir de ${money(rk.min_spend, cur)} (a mediana do recorte), de ${num(rk.total)}.` }))));
-  if (!rk.insufficient) wrap.append(el("div", { class: "grid-2" }, list("Maiores ROAS", rk.best, "success"), list("Menores ROAS", rk.worst, "error")));
+  if (!rk.insufficient) wrap.append(el("div", { class: "grid-2" }, list("Maiores ROAS", "acima", rk.best, "success"), list("Menores ROAS", "abaixo", rk.worst, "error")));
   return wrap;
 }
 
@@ -137,6 +138,8 @@ function detailTable(data) {
   const cur = data.meta.currency;
   const cols = metricColumns(cur);
   const body = el("div");
+  // Seta além da cor: quem não distingue verde de vermelho também lê.
+  const side = (r) => (r.roas == null ? { tone: "", mark: "" } : r.roas >= data.totals.roas ? { tone: "text-success", mark: "▲ " } : { tone: "text-error", mark: "▼ " });
   const sorted = () => {
     const q = state.query.trim().toLowerCase();
     const rows = q ? data.rows.filter((r) => segLabel(r, dims).toLowerCase().includes(q)) : data.rows;
@@ -158,7 +161,7 @@ function detailTable(data) {
       el("thead", {}, el("tr", {}, dims.map((d) => header(d.key, d.label, false)), cols.map((c) => header(c.key, c.label, true)))),
       el("tbody", {}, rows.slice(0, state.shown).map((r) => el("tr", {},
         dims.map((d) => el("td", { class: "seg-cell strong", text: r[d.key] })),
-        cols.map((c) => el("td", { class: `num ${c.key === "roas" ? (r.roas >= data.totals.roas ? "text-success" : "text-error") : ""}`, text: c.fmt(r) }))))),
+        cols.map((c) => el("td", { class: `num ${c.key === "roas" ? side(r).tone : ""}`, text: `${c.key === "roas" ? side(r).mark : ""}${c.fmt(r)}` }))))),
       el("tfoot", {}, el("tr", {}, el("th", { colspan: String(dims.length), text: "Total do recorte" }),
         cols.map((c) => el("td", { class: "num", text: c.key === "spend_share" ? "100%" : c.fmt(data.totals) })))))));
     if (!rows.length) body.append(el("p", { class: "card-pad muted", text: "Nenhum segmento encontrado para essa busca." }));
@@ -174,7 +177,7 @@ function detailTable(data) {
     sorted()) }, icon("download", "icon-sm"), "Exportar CSV");
   return el("section", { class: "card span-all" },
     el("header", { class: "card-head" }, el("div", {}, el("h2", { text: "Métricas detalhadas" }),
-      el("p", { class: "card-sub", text: `${num(data.row_count)} ${data.row_count === 1 ? "segmento" : "segmentos"}${data.truncated ? " (mostrando os 2.000 maiores)" : ""}. Clique no título de uma coluna para ordenar; ROAS verde está acima do recorte. ACoS = investimento ÷ receita (usado em marketplaces); n/d = métrica não informada pela plataforma.` })),
+      el("p", { class: "card-sub", text: `${num(data.row_count)} ${data.row_count === 1 ? "segmento" : "segmentos"}${data.truncated ? " (mostrando os 2.000 maiores)" : ""}. Clique no título de uma coluna para ordenar; ROAS com ▲ está acima do recorte e com ▼, abaixo. ACoS = investimento ÷ receita (usado em marketplaces); n/d = métrica não informada pela plataforma.` })),
       el("div", { class: "table-tools" }, search, exportBtn)), body);
 }
 
@@ -185,12 +188,12 @@ const segHost = el("section", { class: "card span-all", id: "segmentacao" });
 let segCache = {};
 
 function segHeader() {
-  const tab = (key, label, ic) => el("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(state.segTab === key),
+  const tab = (key, label, ic) => el("button", { class: "tab", type: "button", "aria-pressed": String(state.segTab === key),
     onclick: () => { state.segTab = key; renderSeg(); } }, icon(ic, "icon-sm"), label);
   return el("header", { class: "card-head" },
     el("div", {}, el("h2", {}, "Segmentação inteligente"),
       el("p", { class: "card-sub", text: "Grupos de comportamento parecido (K-Means) e recomendação por campanha" })),
-    el("div", { class: "tabs", role: "tablist" }, tab("classes", "Classificação", "layers"), tab("clusters", "Agrupamentos", "chart-scatter")));
+    el("div", { class: "tabs", role: "group", "aria-label": "Segmentação a mostrar" }, tab("classes", "Classificação", "layers"), tab("clusters", "Agrupamentos", "chart-scatter")));
 }
 
 let segSeq = 0;
@@ -224,7 +227,8 @@ function renderClusters(body, r) {
   const entitySel = el("select", { id: "entity", onchange: (e) => { state.entity = e.target.value; state.highlight = null; renderSeg(); } },
     [["campaign", "Campanhas"], ["country_industry", "País × setor"], ["platform_type", "Plataforma × tipo"]].map(([k, v]) =>
       el("option", { value: k, selected: k === state.entity }, v)));
-  body.append(el("div", { class: "toolbar card-pad" }, el("div", { class: "field" }, el("label", { for: "entity", text: "Agrupar" }), entitySel)));
+  const tools = el("div", { class: "toolbar card-pad" }, el("div", { class: "field" }, el("label", { for: "entity", text: "Agrupar" }), entitySel));
+  body.append(tools);
   if (r.status !== "ok") { body.append(el("p", { class: "card-pad muted", text: r.message || "Sem dados suficientes." })); return; }
 
   const colors = clusterColors(r.groups.length);
@@ -237,9 +241,15 @@ function renderClusters(body, r) {
       el("div", {}, el("h3", { text: g.name }), el("p", { text: g.summary }),
         el("p", { class: "ex", text: `Ex.: ${g.examples.slice(0, 2).join("; ")}` })));
   }));
-  body.append(el("div", { class: "seg-layout" }, el("div", {},
+  const tableHost = el("div", { class: "table-host", hidden: true });
+  const layout = el("div", { class: "seg-layout" }, el("div", {},
     el("ul", { class: "legend" }, r.groups.map((g) => { const k = el("span", { class: "key-dot" }); k.style.backgroundColor = colors[g.id - 1]; return el("li", {}, k, names[g.id]); })),
-    chartHost), cards));
+    chartHost), cards);
+  dataTable(tableHost, [{ label: "Item", value: (p) => p.name }, { label: "Grupo", value: (p) => names[p.cluster] },
+    { label: "Investimento", numeric: true, value: (p) => money(p.ad_spend, cur) }, { label: "ROAS", numeric: true, value: (p) => roas(p.roas) }],
+  [...r.points].sort((a, b) => a.cluster - b.cluster || b.ad_spend - a.ad_spend));
+  tools.append(viewToggle(tableHost, layout));
+  body.append(layout, tableHost);
   scatterChart(chartHost, { points: r.points, colors, highlight: state.highlight, groupNames: names,
     xFormat: (v) => moneyCompact(v, cur), yFormat: roas, ariaLabel: "Investimento e ROAS por item, colorido por grupo" });
   body.append(el("p", { class: "method-note", text:
@@ -262,7 +272,7 @@ function renderClasses(body, r) {
   const mlBox = el("div", { class: "ml-box" },
     el("div", {}, el("h3", { text: "Como a classificação é feita" }),
       el("ul", { class: "factor-list" }, r.rules.map((x) => el("li", { text: x }))),
-      el("p", { class: "dim", text: `${num(r.classified)} campanhas classificadas; ${num(r.not_classified)} sem classe${r.not_classified ? ":" : "."}` }),
+      el("p", { class: "dim", text: `${count(r.classified, "campanha classificada", "campanhas classificadas")}; ${num(r.not_classified)} sem classe${r.not_classified ? ":" : "."}` }),
       r.not_classified_rows?.length ? el("ul", { class: "factor-list" }, [...r.not_classified_rows.slice(0, 10).map((x) => el("li", { text: `${x.campaign}: ${x.reason}` })),
         r.not_classified > 10 ? el("li", { text: `e mais ${num(r.not_classified - 10)}. ${r.not_classified_reason}` }) : null].filter(Boolean)) : null),
     ml.status === "ok" ? el("div", {}, el("h3", { text: `Modelo supervisionado: ${ml.algorithm}` }),
@@ -273,8 +283,8 @@ function renderClasses(body, r) {
       : el("div", {}, el("h3", { text: "Modelo supervisionado" }), el("p", { text: ml.message })));
   body.append(mlBox);
 
-  const tabs = el("div", { class: "tabs", role: "tablist" }, r.summary.map((s) => el("button", { class: "tab", type: "button", role: "tab",
-    "aria-selected": String(state.classTab === s.class), onclick: () => { state.classTab = s.class; state.classShown = 10; renderClasses(clear(body), r); } },
+  const tabs = el("div", { class: "tabs", role: "group", "aria-label": "Classe a mostrar" }, r.summary.map((s) => el("button", { class: "tab", type: "button",
+    "aria-pressed": String(state.classTab === s.class), onclick: () => { state.classTab = s.class; state.classShown = 10; renderClasses(clear(body), r); } },
     s.class, el("span", { class: "count", text: num(s.count) }))));
   const rows = r.rows.filter((x) => x.class === state.classTab);
   body.append(...[el("div", { class: "card-pad" }, tabs),
@@ -303,17 +313,15 @@ function render(data, overviewMonthly) {
   if (m.is_demo) root.append(demoBanner());
   if (data.empty) {
     root.append(m.has_any_data
-      ? emptyState({ iconName: "search", title: "Nenhum dado para estes filtros", text: "Amplie o período ou remova algum filtro.",
-          actions: [el("button", { class: "btn btn-secondary", type: "button", onclick: () => filters.reset() }, "Limpar filtros")] })
-      : emptyState({ iconName: "table-2", title: "Nenhum dado para detalhar", text: "Depois da primeira importação, você poderá agrupar por plataforma, tipo, país, setor e campanha.",
-          actions: [el("a", { class: "btn btn-primary", href: "/importacao" }, "Importar dados")] }));
+      ? noResults(() => filters.reset())
+      : noData({ iconName: "table-2", text: "Depois da primeira importação, você poderá agrupar por plataforma, tipo, país, setor e campanha." }));
     return;
   }
   for (const n of m.notes) root.append(alertBox("warning", "Atenção:", n));
   if (m.campaign_rule) root.append(alertBox("info", "Como as campanhas são definidas:", m.campaign_rule));
   const cur = m.currency;
   root.append(summaryStrip(data.totals, cur),
-    el("p", { class: "scope-line", text: `${fmtDate(m.period.start)} a ${fmtDate(m.period.end)} · ${num(data.totals.rows)} registros` }));
+    el("p", { class: "scope-line", text: `${fmtDate(m.period.start)} a ${fmtDate(m.period.end)} · ${count(data.totals.rows, "registro", "registros")}` }));
   const grid = el("div", { class: "grid-2" });
   root.append(grid);
   const bars = roasBars(data);
@@ -326,7 +334,7 @@ function render(data, overviewMonthly) {
 async function load() {
   const my = ++seq;
   segCache = {};
-  if (firstLoad) clear(root).append(toolbar(), ...skeleton("sk-kpi", "sk-chart"));
+  if (firstLoad) clear(root).append(toolbar(), ...(document.body.dataset.demo === "true" ? [demoBanner()] : []), ...skeleton("sk-kpi is-short", "sk-chart"));
   else root.classList.add("is-loading");
   try {
     const q = new URLSearchParams(filters.query());
@@ -337,8 +345,7 @@ async function load() {
     if (my === seq && location.hash === "#segmentacao") segHost.scrollIntoView();
   } catch (err) {
     if (my !== seq) return;
-    clear(root).append(toolbar(), alertBox("error", "Não foi possível carregar o detalhamento.", err.message),
-      el("div", {}, el("button", { class: "btn btn-secondary", type: "button", onclick: load }, icon("refresh-cw", "icon-sm"), "Tentar de novo")));
+    clear(root).append(toolbar(), errorBox("Não foi possível carregar o detalhamento.", err, load));
   } finally {
     if (my === seq) { root.classList.remove("is-loading"); firstLoad = false; }
   }
@@ -346,7 +353,7 @@ async function load() {
 
 (async () => {
   try { filters = await new GlobalFilters().init(); }
-  catch (err) { root.append(alertBox("error", "Não foi possível carregar os filtros.", err.message)); return; }
+  catch (err) { clear(root).append(errorBox("Não foi possível carregar os filtros.", err, () => location.reload())); return; }
   window.addEventListener("filters:changed", load);
   load();
 })();

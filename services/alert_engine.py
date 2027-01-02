@@ -30,7 +30,7 @@ PRIORITY_LABEL = {"low": "Baixa", "medium": "Média", "high": "Alta", "critical"
 # categoria: (tipo, limiar padrão, prioridade padrão, cooldown padrão em horas, rótulo, explicação do limiar)
 CATEGORIES = {
     "media_loss":          ("problem", 0.0, "high", 72, "Prejuízo nos anúncios", "ROI de mídia abaixo de (%). Com custo dos produtos, avisa também se a margem não pagar os anúncios"),
-    "spend_up_no_revenue": ("problem", 20.0, "medium", 72, "Investimento sobe sem receita acompanhar", "Alta mínima do investimento (%)"),
+    "spend_up_no_revenue": ("problem", 20.0, "medium", 72, "Investimento sobe sem a receita acompanhar", "Alta mínima do investimento (%)"),
     "goal_breach":         ("problem", None, "high", 24, "Meta fora da faixa", "Usa as metas cadastradas"),
     "cac_rising":          ("problem", 25.0, "medium", 72, "CAC em alta", "Alta mínima do CAC (%)"),
     "conversions_drop":    ("problem", 30.0, "high", 72, "Queda de conversões", "Queda mínima (%)"),

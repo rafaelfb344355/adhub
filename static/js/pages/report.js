@@ -3,8 +3,8 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
-import { date as fmtDate, goalValue, money, num, pct, roas } from "../format.js";
-import { alertBox, icon } from "../ui.js";
+import { date as fmtDate, goalValue, money, num, pct, roas, signed } from "../format.js";
+import { alertBox, errorBox, icon, noData, noResults } from "../ui.js";
 import { OTHER, paperColor } from "../charts.js";
 
 const root = document.getElementById("page");
@@ -22,7 +22,8 @@ function filterLabel(f) {
   for (const [k, label] of [["platform", "Plataforma"], ["campaign_type", "Tipo"], ["country", "País"], ["industry", "Setor"]]) {
     if (f[k]?.length) parts.push(`${label}: ${f[k].join(", ")}`);
   }
-  return parts.length ? parts.join(" · ") : "Sem filtros (todos os dados do workspace)";
+  if (parts.length) return parts.join(" · ");
+  return f.start || f.end ? "Todas as plataformas" : "Sem filtros (todos os dados do workspace)";
 }
 
 function render(ov, ins, goals) {
@@ -40,11 +41,11 @@ function render(ov, ins, goals) {
       [["Investimento", money(k.ad_spend, cur)], ["Receita", money(k.revenue, cur)], ["ROAS", roas(k.roas)], ["CPA", money(k.cpa, cur, 2)],
         ["CTR", pct(k.ctr)], ["ACoS", pct(k.acos, 1)], ["Conversões", num(k.conversions)], ["Registros", num(k.rows)]]
         .map(([l, v]) => el("div", { class: "rp-kpi" }, el("span", { text: l }), el("strong", { text: v })))),
-      ov.comparison ? el("p", { class: "rp-note", text: `Comparação ${ov.comparison.label}: investimento ${pct(ov.comparison.change_pct.ad_spend, 1)}, receita ${pct(ov.comparison.change_pct.revenue, 1)}, ROAS ${pct(ov.comparison.change_pct.roas, 1)}.` }) : null),
+      ov.comparison ? el("p", { class: "rp-note", text: `Comparação ${ov.comparison.label}: investimento ${signed(ov.comparison.change_pct.ad_spend)}, receita ${signed(ov.comparison.change_pct.revenue)}, ROAS ${signed(ov.comparison.change_pct.roas)}.` }) : null),
     section("Por plataforma", table(["Plataforma", "Investimento", "Participação", "Receita", "ROAS", "CPA / ACoS"],
       ov.by_platform.map((r) => [
         el("span", { class: "rp-plat" }, bar(100, r.is_other ? OTHER : paperColor(r.platform)), r.is_other ? `Outras (${r.members.join(", ")})` : r.platform),
-        money(r.ad_spend, cur), el("span", { class: "rp-share" }, bar(r.spend_share, r.is_other ? OTHER : paperColor(r.platform)), pct(r.spend_share, 1)),
+        money(r.ad_spend, cur), el("span", { class: "rp-share" }, bar(r.spend_share, r.is_other ? OTHER : paperColor(r.platform)), el("span", { class: "rp-pct", text: pct(r.spend_share, 1) })),
         money(r.revenue, cur), roas(r.roas), r.category === "retail" ? `${pct(r.acos, 1)} ACoS` : money(r.cpa, cur, 2)])),
       m.attribution_note ? el("p", { class: "rp-note", text: m.attribution_note }) : null),
     section("Evolução mensal", table(["Mês", "Investimento", "Receita", "ROAS", "Conversões"],
@@ -74,12 +75,12 @@ async function load() {
     const [ov, ins, goals] = await Promise.all([api(`/api/dashboard/overview${qs ? "?" + qs : ""}`),
       api(`/api/ml/insights${qs ? "?" + qs : ""}`).catch(() => null), api("/api/goals").catch(() => null)]);
     if (my !== seq) return;
-    if (ov.empty) { clear(root).append(alertBox("info", "Sem dados no recorte.", "Importe dados ou ajuste os filtros.")); return; }
+    if (ov.empty) { clear(root).append(filters.hasData() ? noResults(() => filters.reset()) : noData({ iconName: "file-text", text: "Importe seus dados para montar o relatório." })); return; }
     render(ov, ins, goals);
   } catch (err) {
-    if (my === seq) clear(root).append(alertBox("error", "Não foi possível montar o relatório.", err.message));
+    if (my === seq) clear(root).append(errorBox("Não foi possível montar o relatório.", err, load));
   }
 }
 
-filters.init().then(load, (err) => clear(root).append(alertBox("error", "Não foi possível carregar os filtros.", err.message)));
+filters.init().then(load, (err) => clear(root).append(errorBox("Não foi possível carregar os filtros.", err, () => location.reload())));
 window.addEventListener("filters:changed", load);

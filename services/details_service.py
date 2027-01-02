@@ -76,8 +76,9 @@ def ranking(df: pd.DataFrame) -> dict:
     """Melhores e piores campanhas por ROAS, só entre as com investimento relevante.
 
     Limite: investimento >= mediana das campanhas do recorte. Evita que uma
-    campanha com gasto irrisório e uma venda apareça como a "melhor". Entre as
-    melhores, só as com ROAS acima da média do recorte.
+    campanha com gasto irrisório e uma venda apareça como a "melhor". Entram nas
+    melhores só as com ROAS acima da média do recorte, e nas piores só as abaixo:
+    é a mesma regra de cor da tabela do Detalhamento.
     """
     df, rule = add_campaign_key(df)
     camp = pd.DataFrame(metrics.group(df, "campaign"))
@@ -95,7 +96,8 @@ def ranking(df: pd.DataFrame) -> dict:
     ordered = eligible.sort_values(["roas", "ad_spend"], ascending=[False, False])
     n = min(RANK_SIZE, len(ordered) // 2)
     as_list = lambda frame: [{k: metrics.clean(v) for k, v in r.items()} for r in frame[cols].to_dict("records")]
-    top = ordered.head(n)
-    base["best"] = as_list(top[top["roas"] > metrics.aggregate(df)["roas"]])
-    base["worst"] = as_list(ordered.tail(n).iloc[::-1])
+    top, bottom = ordered.head(n), ordered.tail(n).iloc[::-1]
+    average = metrics.aggregate(df)["roas"]
+    base["best"] = as_list(top[top["roas"] > average])
+    base["worst"] = as_list(bottom[bottom["roas"] < average])
     return base

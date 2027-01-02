@@ -13,6 +13,8 @@ export const moneyCompact = (v, cur = "USD") =>
   v == null ? DASH : nf({ style: "currency", currency: cur, notation: "compact", maximumFractionDigits: 1 }).format(v);
 export const num = (v, digits = 0) => (v == null ? DASH : nf({ maximumFractionDigits: digits, minimumFractionDigits: digits }).format(v));
 export const pct = (v, digits = 2) => (v == null ? DASH : nf({ maximumFractionDigits: digits, minimumFractionDigits: digits }).format(v) + "%");
+/** Variação com sinal: "+11,2%" ou "-3,0%". */
+export const signed = (v, digits = 1) => `${v > 0 ? "+" : ""}${pct(v, digits)}`;
 export const roas = (v) => (v == null ? DASH : nf({ maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(v) + "x");
 // Valor de uma meta (e do alerta de meta) na unidade dela.
 export const goalValue = (metric, v, cur) => (v == null ? DASH : metric === "roas_min" ? roas(v)
@@ -23,6 +25,13 @@ export const date = (iso) => {
   return `${d}/${m}/${y}`;
 };
 export const dateTime = (iso) => (iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : DASH);
+
+/** count(1, "linha", "linhas") vira "1 linha". */
+export const count = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
+
+/** "melhorou" ou "piorou": a variação não pode depender só da cor. Vazio quando subir não é bom nem ruim. */
+export const verdict = (change, higherIsBetter) => (change == null || higherIsBetter == null || Math.abs(change) < 0.05 ? ""
+  : (change > 0) === higherIsBetter ? "melhorou" : "piorou");
 
 // Definição única dos KPIs: rótulo, formatação e se "subir" é bom.
 export const KPI_DEFS = {

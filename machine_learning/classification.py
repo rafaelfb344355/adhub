@@ -34,7 +34,7 @@ from sklearn.inspection import permutation_importance
 from sklearn.metrics import accuracy_score, f1_score
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
-from machine_learning.common import clean, entity_features, pt
+from machine_learning.common import clean, entity_features, plural, pt
 from services.metrics import symbol
 
 CLASSES = ["Escalar", "Manter", "Otimizar", "Pausar"]
@@ -116,7 +116,7 @@ def _ml(feats: pd.DataFrame, labels: pd.Series) -> dict:
     if len(labels) < MIN_FOR_ML or counts.min() < MIN_PER_CLASS or len(counts) < 2:
         return {"status": "insufficient",
                 "message": (f"O modelo supervisionado precisa de pelo menos {MIN_FOR_ML} campanhas classificáveis "
-                            f"e {MIN_PER_CLASS} em cada classe; há {len(labels)} campanhas e "
+                            f"e {MIN_PER_CLASS} em cada classe; há {plural(len(labels), 'campanha', 'campanhas')} e "
                             + ", ".join(f"{k}: {v}" for k, v in counts.items()) + ".")}
     X = pd.DataFrame({
         "log_spend": np.log1p(feats["ad_spend"]), "roas": feats["roas"], "log_cpa": np.log1p(feats["cpa"]),

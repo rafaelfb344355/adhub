@@ -2,8 +2,8 @@ import { api } from "../api.js";
 import { chartCard, dataTable, FORECAST_BAND, forecastChart, METRIC_COLORS, OTHER, platformColor } from "../charts.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
-import { date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas } from "../format.js";
-import { alertBox, demoBanner, emptyState, icon, skeleton, toast } from "../ui.js";
+import { count, date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas, verdict } from "../format.js";
+import { alertBox, demoBanner, errorBox, icon, noData, noResults, skeleton, toast } from "../ui.js";
 
 const root = document.getElementById("page");
 // Sem histórico o detector não roda: "nenhuma anomalia" seria um falso "está tudo bem".
@@ -12,7 +12,6 @@ const anomaliesNotChecked = (ins) => `Não foi possível verificar anomalias nes
 const noRecommendation = (ins) => `${ins.classification_message ? `Sem recomendação prioritária para este recorte. ${ins.classification_message}`
   : "Nenhuma recomendação prioritária para este recorte: nenhuma campanha está muito abaixo das demais."} ${
   ins.anomaly_status === "ok" ? "Não há anomalias negativas recentes." : anomaliesNotChecked(ins)}`;
-const canImport = document.body.dataset.canImport === "true";
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const monthLabel = (ym) => { const [y, m] = ym.split("-"); return `${MONTHS[Number(m) - 1]}/${y.slice(2)}`; };
 const KPI_ICONS = { ad_spend: "wallet", revenue: "banknote", roas: "gauge", cpa: "target", ctr: "mouse-pointer-click" };
@@ -69,11 +68,12 @@ function kpiCard(key, value, cur, cmp) {
   if (change != null) {
     const flat = Math.abs(change) < 0.05;
     const up = change > 0;
-    const tone = flat || def.higherIsBetter == null ? "neutral" : (up === def.higherIsBetter ? "good" : "bad");
+    const word = verdict(change, def.higherIsBetter);
+    const tone = { melhorou: "good", piorou: "bad" }[word] || "neutral";
     delta = el("div", { class: "kpi-delta-row" },
       el("span", { class: `delta delta-${tone}` }, icon(flat ? "minus" : up ? "trending-up" : "trending-down"),
         `${up ? "+" : ""}${num(change, 1)}%`),
-      el("span", { class: "delta-note", text: ` ${cmp.label}` }));
+      el("span", { class: "delta-note", text: [word, cmp.label].filter(Boolean).join(" · ") }));
   }
   const ic = el("span", { class: "kpi-icon" }, icon(KPI_ICONS[key], "icon-sm"));
   ic.style.color = METRIC_COLORS[key];
@@ -209,9 +209,9 @@ function alertsBlock(ins, cur) {
   const gran = checked ? `Detecção ${ins.anomaly_granularity}; ${num(ins.anomaly_total)} anomalias no total` : null;
   return el("section", { class: "grid-2", id: "alertas" },
     listCard("Melhores campanhas", rule && `${rule} e ROAS acima da média`, best, "Poucas campanhas com investimento relevante para montar um ranking."),
-    listCard("Campanhas com baixo desempenho", rule, worst, "Poucas campanhas com investimento relevante para montar um ranking."),
+    listCard("Campanhas com baixo desempenho", rule && `${rule} e ROAS abaixo da média`, worst, best.length ? "Nenhuma campanha com investimento relevante está abaixo da média." : "Poucas campanhas com investimento relevante para montar um ranking."),
     listCard("Anomalias", gran, [...anomalies, ...peaks], checked ? "Nenhuma anomalia negativa no recorte." : anomaliesNotChecked(ins)),
-    listCard("Oportunidades de otimização", "Ordenadas pelo impacto estimado", opps, "Nenhuma outra oportunidade identificada.", "oportunidades"));
+    listCard("Oportunidades de otimização", ins.recommendations.slice(1).some((r) => r.impact.value != null) ? "Ordenadas pelo impacto estimado" : null, opps, "Nenhuma outra oportunidade identificada.", "oportunidades"));
 }
 
 const fmtMetric = (m, v, cur) => (m === "roas" ? roas(v) : m === "ctr" ? pct(v) : m === "cpa" ? money(v, cur, 2) : money(v, cur));
@@ -221,15 +221,11 @@ const fmtMetric = (m, v, cur) => (m === "roas" ? roas(v) : m === "ctr" ? pct(v) 
 // --------------------------------------------------------------------------- //
 function renderEmpty(meta) {
   if (!meta.has_any_data) {
-    root.append(emptyState({ iconName: "cloud-upload", title: "Ainda não há dados para mostrar",
-      text: "Importe um arquivo de campanhas de Meta, Google, TikTok ou marketplaces para ver indicadores, previsões e recomendações.",
-      actions: canImport ? [el("a", { class: "btn btn-primary", href: "/importacao" }, icon("upload", "icon-sm"), "Importar arquivo"),
-        el("button", { class: "btn btn-secondary", type: "button", onclick: loadDemo }, "Usar dados de demonstração")]
-        : [el("p", { class: "muted", text: "Peça a um administrador ou analista para importar os dados." })] }));
+    root.append(noData({ iconName: "cloud-upload",
+      text: "Importe campanhas de Meta, Google, TikTok, Mercado Livre, Shopee ou outros marketplaces para ver indicadores, previsões e recomendações.",
+      more: [el("button", { class: "btn btn-secondary", type: "button", onclick: loadDemo }, "Usar dados de demonstração")] }));
   } else {
-    root.append(emptyState({ iconName: "search", title: "Nenhum dado para estes filtros",
-      text: "Amplie o período ou remova algum filtro.",
-      actions: [el("button", { class: "btn btn-secondary", type: "button", onclick: () => filters.reset() }, "Limpar filtros")] }));
+    root.append(noResults(() => filters.reset()));
   }
 }
 
@@ -249,7 +245,7 @@ function render(ov, ins, fc) {
   root.append(...[
     el("section", { class: "kpis", "aria-label": "Indicadores principais" },
       ["ad_spend", "revenue", "roas", "cpa", "ctr"].map((k) => kpiCard(k, ov.kpis[k], cur, ov.comparison))),
-    el("p", { class: "scope-line", text: `${fmtDate(m.period.start)} a ${fmtDate(m.period.end)} · ${num(ov.kpis.rows)} registros` }),
+    el("p", { class: "scope-line", text: `${fmtDate(m.period.start)} a ${fmtDate(m.period.end)} · ${count(ov.kpis.rows, "registro", "registros")}` }),
     ins === undefined ? skeleton("sk-ai")[0] : aiCard(ins),
     mainChart(ov, fc),
     el("div", { class: "section-title" }, el("div", {}, el("h2", { text: "Performance por plataforma" }),
@@ -270,8 +266,7 @@ function render(ov, ins, fc) {
 
 async function load() {
   const my = ++seq;
-  if (firstLoad) { clear(root).append(...skeleton("sk-kpi", "sk-ai", "sk-chart")); }
-  else root.classList.add("is-loading");
+  if (!firstLoad) root.classList.add("is-loading");   // na primeira vez, o esqueleto já veio no HTML
   const qs = filters.query();
   const q = qs ? "?" + qs : "";
   try {
@@ -284,8 +279,7 @@ async function load() {
     if (my === seq) render(ov, ins, fc);
   } catch (err) {
     if (my !== seq) return;
-    clear(root).append(alertBox("error", "Não foi possível carregar o dashboard.", err.message),
-      el("div", {}, el("button", { class: "btn btn-secondary", type: "button", onclick: load }, icon("refresh-cw", "icon-sm"), "Tentar de novo")));
+    clear(root).append(errorBox("Não foi possível carregar o dashboard.", err, load));
   } finally {
     if (my === seq) { root.classList.remove("is-loading"); firstLoad = false; }
   }
@@ -293,7 +287,7 @@ async function load() {
 
 (async () => {
   try { filters = await new GlobalFilters().init(); }
-  catch (err) { root.append(alertBox("error", "Não foi possível carregar os filtros.", err.message)); return; }
+  catch (err) { clear(root).append(errorBox("Não foi possível carregar os filtros.", err, () => location.reload())); return; }
   window.addEventListener("filters:changed", load);
   load();
 })();

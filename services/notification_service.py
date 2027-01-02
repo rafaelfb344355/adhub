@@ -25,6 +25,7 @@ from sqlalchemy import select
 
 from database.connection import get_session
 from database.models import NOTIFY_CATEGORIES, NOTIFY_FREQUENCIES, Alert, NotificationSetting, User, Workspace, WorkspaceMember
+from machine_learning.common import plural
 from services import email_service
 
 log = logging.getLogger("adhub.notifications")
@@ -149,11 +150,12 @@ def _alerts_html(alerts: list[Alert]) -> tuple[str, str]:
 def _send_alerts(workspace: Workspace, user: User, alerts: list[Alert], kind: str) -> list:
     table, text_rows = _alerts_html(alerts)
     link = email_service.base_url() + "/alertas"
-    subject = f"[AdHub] {len(alerts)} alerta(s) em {workspace.name}"
-    text = (f"Olá, {user.name}.\n\n{len(alerts)} alerta(s) no workspace {workspace.name}:\n\n{text_rows}\n\n"
+    total = plural(len(alerts), "alerta", "alertas")
+    subject = f"[AdHub] {total} em {workspace.name}"
+    text = (f"Olá, {user.name}.\n\n{total} no workspace {workspace.name}:\n\n{text_rows}\n\n"
             f"Ver no AdHub: {link}\n\nRiscos são projeções, não prejuízos confirmados. Impactos são estimativas.\n"
             "Para mudar o que você recebe: Configurações → Notificações por e-mail.")
-    html = email_service._html([f"Olá, {escape(user.name)}.", f"<strong>{len(alerts)}</strong> alerta(s) no workspace "
+    html = email_service._html([f"Olá, {escape(user.name)}.", f"<strong>{total}</strong> no workspace "
                                 f"<strong>{escape(workspace.name)}</strong>:"], ("Abrir alertas", link),
                                "Riscos são projeções, não prejuízos confirmados. Impactos são estimativas. Para mudar o que você recebe: "
                                "Configurações → Notificações por e-mail.", extra_html=table)

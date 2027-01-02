@@ -83,3 +83,11 @@ def test_model_texts_write_money_with_symbol():
     days = pd.Series(range(1, 61), index=pd.date_range("2024-01-01", periods=60), dtype=float)
     text = " ".join(_factors("revenue", days, "ridge", {"coefs": {"investimento": 7.35, "tendencia": -2.0}}, "BRL"))
     assert "BRL" not in text and "Cada R$ 1 a mais" in text and "R$ 7,35 de receita" in text and "cai R$ 60,00 por mês" in text
+
+
+def test_screens_arrive_with_a_skeleton(client):
+    """V-46: o conteúdo ficava vazio até o script e a lista de filtros chegarem."""
+    login(client)
+    for path in ("/dashboard", "/detalhamento", "/comparativo", "/previsoes", "/financeiro", "/alertas", "/metas", "/relatorio", "/workspaces"):
+        html = client.get(path).get_data(as_text=True)
+        assert 'id="page"' in html and 'class="skeleton ' in html, path

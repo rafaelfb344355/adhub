@@ -25,7 +25,7 @@ export async function api(url, options = {}) {
   } catch {
     throw new ApiError("Sem conexão com o servidor. Verifique a rede e tente de novo.", 0, null);
   }
-  if (res.status === 401) { window.location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search); }
+  if (res.status === 401) { window.location.href = "/login?motivo=sessao&next=" + encodeURIComponent(location.pathname + location.search); }
   const body = await res.json().catch(() => ({}));
   if (res.status === 409 && body.code === "workspace_changed") {
     // A página recarrega já no outro workspace: quem mostra o aviso é o app.js, depois de recarregar.
@@ -33,6 +33,7 @@ export async function api(url, options = {}) {
     window.location.reload();
     throw new ApiError(body.error, 409, body);
   }
-  if (!res.ok) throw new ApiError(body.error || `Erro ${res.status}`, res.status, body);
+  const starting = [502, 503, 504].includes(res.status) ? "O servidor está iniciando. Tente em um minuto." : null;
+  if (!res.ok) throw new ApiError(body.error || starting || `Algo deu errado no servidor (erro ${res.status}).`, res.status, body);
   return body;
 }

@@ -33,6 +33,13 @@ def test_rate_converts_money_but_not_counts(client):
     assert any("convertidos para BRL" in n for n in brl["meta"]["notes"])
 
 
+def test_note_about_rows_left_out_agrees_in_number(client):
+    login(client)
+    upload(client, b"date,platform,campaign_name,ad_spend,revenue,currency\n2024-01-01,Google,A,10,50,BRL\n2024-01-02,Google,A,10,50,USD\n")
+    notes = client.get("/api/dashboard/overview").get_json()["meta"]["notes"]
+    assert any(n.startswith("1 registro em USD ficou fora dos totais") for n in notes), notes
+
+
 def test_rate_changes_invalidate_ml_cache(client):
     login(client)
     upload(client, SAMPLE.read_bytes(), SAMPLE.name, currency="USD")
