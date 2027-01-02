@@ -29,7 +29,7 @@ def forecast_page():
 @bp.get("/api/finance/summary")
 @workspace_required
 def summary():
-    return jsonify(finance_service.summary(g.access.id, FilterSpec.from_args(request.args)))
+    return jsonify(finance_service.summary(g.access.id, FilterSpec.from_args(request.args), whole_period=True))
 
 
 @bp.get("/api/finance/breakdown")

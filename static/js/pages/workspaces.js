@@ -167,6 +167,7 @@ function dangerBlock(ws) {
 
 // ------------------------------------------------------------ todos os workspaces
 function allBlock(list) {
+  const guest = document.body.dataset.guest === "true";
   const name = el("input", { id: "new-name", placeholder: "Ex.: Agência — Clientes de varejo", maxlength: "80", required: true });
   const desc = el("input", { id: "new-desc", placeholder: "Opcional", maxlength: "280" });
   const grid = el("div", { class: "ws-grid" }, list.map((w) => el("article", { class: `ws-card ${w.current ? "is-current" : ""}` },
@@ -190,7 +191,7 @@ function allBlock(list) {
   } }, el("div", { class: "field field-grow" }, el("label", { for: "new-name", text: "Novo workspace compartilhado" }), name),
     el("div", { class: "field field-grow" }, el("label", { for: "new-desc", text: "Descrição" }), desc),
     el("button", { class: "btn btn-primary", type: "submit" }, icon("square-pen", "icon-sm"), "Criar"));
-  return card("Seus workspaces", "Cada workspace tem suas próprias bases, análises e conversas.", el("div", { class: "card-pad" }, grid), form);
+  return card("Seus workspaces", "Cada workspace tem suas próprias bases, análises e conversas.", el("div", { class: "card-pad" }, grid), guest ? null : form);
 }
 
 // ------------------------------------------------------------ moeda e cotações

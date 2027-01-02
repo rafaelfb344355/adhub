@@ -132,7 +132,7 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
     @app.context_processor
     def inject_core_mode():
         return {"core_mode": app.config.get("CORE_MODE", False),
-                "guest_login": bool(app.config.get("GUEST_LOGIN") and app.config.get("DEMO_EMAIL"))}
+                "is_guest": bool(g.get("guest")), "guest_login": bool(app.config.get("GUEST_LOGIN") and app.config.get("DEMO_EMAIL"))}
 
     @app.context_processor
     def inject_workspace():

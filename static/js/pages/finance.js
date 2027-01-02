@@ -37,7 +37,7 @@ function kpis(s) {
     const tone = ch == null || goodUp == null ? "" : (ch >= 0) === goodUp ? "is-up" : "is-down";
     return el("div", { class: "mini-kpi", title: hint || "" }, el("span", { text: label }),
       el("strong", { text: v == null ? "n/d" : fmt(v, cur) }),
-      el("small", { class: `kpi-delta ${tone}`, text: ch == null ? (v == null ? "sem dados para calcular" : "sem comparação") : `${ch >= 0 ? "+" : ""}${pct(ch, 1)} vs. anterior` }));
+      el("small", { class: `kpi-delta ${tone}`, text: ch == null ? (v == null ? "sem dados para calcular" : "sem comparação") : `${ch >= 0 ? "+" : ""}${pct(ch, 1)} ${s.comparison.label || "vs. anterior"}` }));
   }));
 }
 
@@ -87,7 +87,7 @@ async function load() {
       s.meta.is_demo ? alertBox("warning", "Dados de demonstração.", "Conjunto sintético, não representa uma conta real.") : null,
       el("section", { class: "card" },
         el("header", { class: "card-head" }, el("div", {}, el("h2", { text: "Indicadores financeiros" }),
-          el("p", { class: "card-sub", text: `${period}${s.comparison ? ` · comparado a ${fmtDate(s.comparison.period.start)} a ${fmtDate(s.comparison.period.end)}` : ""} · valores em ${s.meta.currency}` }))),
+          el("p", { class: "card-sub", text: `${period}${s.comparison?.period ? ` · comparado a ${fmtDate(s.comparison.period.start)} a ${fmtDate(s.comparison.period.end)}` : ""} · valores em ${s.meta.currency}` }))),
         el("div", { class: "card-pad" }, kpis(s))),
       groupTable(b, b.meta.currency),
       ...s.notes.map((n) => el("p", { class: "method-note", text: n })),

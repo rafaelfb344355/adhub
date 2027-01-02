@@ -10,6 +10,7 @@ from database.connection import get_session
 from database.models import Dataset
 from database.repositories import AuditRepository, CampaignRepository, DatasetRepository
 from services.data_processing import process_file
+from services.times import iso_utc
 
 SAMPLE_FILE = Path(__file__).resolve().parent.parent / "sample_data" / "global_ads_performance_dataset.csv"
 # Base do botão "Carregar dados de demonstração": loja fictícia brasileira com sazonalidade e eventos
@@ -44,7 +45,7 @@ def dataset_to_dict(d: Dataset, with_report: bool = False) -> dict:
         "currency": d.currency, "currency_assumed": d.currency_assumed, "is_demo": d.is_demo,
         "period_start": d.period_start.isoformat() if d.period_start else None,
         "period_end": d.period_end.isoformat() if d.period_end else None,
-        "created_at": d.created_at.isoformat() if d.created_at else None,
+        "created_at": iso_utc(d.created_at),
         "file_size": (d.report_json or {}).get("file_size"),
         "uploaded_by": d.uploaded_by, "uploaded_by_name": d.uploader.name if d.uploader else None,
     }

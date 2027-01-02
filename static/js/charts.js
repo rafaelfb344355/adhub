@@ -335,10 +335,13 @@ export function seriesForecastChart(host, { history, future, color, label, yForm
   ];
   const o = base();
   o.scales.y.ticks.callback = (v) => yFormat(v);
+  const br = (iso) => iso.split("-").reverse().join("/");
   o.scales.x.ticks.maxTicksLimit = 10;
+  o.scales.x.ticks.callback = function (v) { return br(this.getLabelForValue(v)).slice(0, 5); };
   o.plugins.forecastZone = { from: n };
   o.plugins.tooltip.filter = (item) => !item.dataset.tooltipHidden && !(item.dataIndex === n - 1 && item.dataset.borderDash?.length);
   o.plugins.tooltip.callbacks = {
+    title: (items) => (items.length ? br(items[0].label) : ""),
     label: (c) => ` ${c.dataset.label}: ${tooltipFormat(c.parsed.y)}`,
     afterBody: (items) => {
       const i = items[0]?.dataIndex;

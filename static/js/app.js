@@ -25,16 +25,26 @@ collapseBtn?.addEventListener("click", () => {
   try { localStorage.setItem(KEY, v ? "1" : "0"); } catch { /* ignora */ }
 });
 
-// Menu no celular.
+// Menu em gaveta (até 1100 px). Aberto, recebe o foco e o resto da página fica inerte; ao fechar, o foco volta ao botão.
 const menuBtn = document.getElementById("menu-btn");
 const scrim = document.getElementById("scrim");
 const setOpen = (open) => {
+  if (open === sidebar.classList.contains("is-open")) return;
   sidebar.classList.toggle("is-open", open);
+  document.body.classList.toggle("menu-open", open);
+  document.querySelector(".main").inert = open;
   scrim.hidden = !open;
   menuBtn.setAttribute("aria-expanded", String(open));
+  (open ? document.getElementById("menu-close") : menuBtn).focus();
 };
-menuBtn?.addEventListener("click", () => setOpen(!sidebar.classList.contains("is-open")));
+menuBtn?.addEventListener("click", () => setOpen(true));
+document.getElementById("menu-close")?.addEventListener("click", () => setOpen(false));
 scrim?.addEventListener("click", () => setOpen(false));
+window.matchMedia("(min-width: 1101px)").addEventListener("change", (e) => { if (e.matches) setOpen(false); });
+
+// Com a página rolada, o botão do AdHub AI encolhe para o ícone e cobre menos dados e botões.
+const shrinkFab = () => document.querySelector(".agent-fab")?.classList.toggle("is-compact", window.scrollY > 40);
+window.addEventListener("scroll", shrinkFab, { passive: true });
 
 // Notificações: anomalias negativas detectadas nos dados da organização (sem filtros).
 const notifBtn = document.getElementById("notif-btn");

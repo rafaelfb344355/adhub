@@ -13,6 +13,7 @@ from database.repositories import AuditRepository, InvitationRepository, UserRep
 from security.workspaces import (ROLE_LABELS, Access, can_delete_workspace, can_edit_workspace, can_manage_members,
                                  can_remove, can_set_role, ensure_personal, permissions)
 from services.auth_service import validate_email
+from services.times import iso_utc
 
 MAX_SHARED_PER_USER = 20
 
@@ -40,13 +41,13 @@ def summary(user: User, current_id: int) -> list[dict]:
 
 def detail(a: Access) -> dict:
     out = {"id": a.id, "name": a.workspace.name, "description": a.workspace.description, "kind": a.workspace.kind,
-           "role": a.role, "role_label": ROLE_LABELS[a.role], "permissions": permissions(a),
+           "role": a.role, "role_label": a.role_label, "permissions": permissions(a),
            "members": [{"user_id": u.id, "name": u.name, "email": u.email, "role": m.role, "role_label": ROLE_LABELS[m.role],
-                        "joined_at": m.joined_at.isoformat() if m.joined_at else None}
+                        "joined_at": iso_utc(m.joined_at)}
                        for m, u in WorkspaceRepository.members(a.id)]}
     if can_manage_members(a):
         out["invitations"] = [{"id": i.id, "email": i.email, "role": i.role, "role_label": ROLE_LABELS[i.role],
-                               "created_at": i.created_at.isoformat()} for i in InvitationRepository.for_workspace(a.id)]
+                               "created_at": iso_utc(i.created_at)} for i in InvitationRepository.for_workspace(a.id)]
     return out
 
 
@@ -137,7 +138,7 @@ def my_invitations(user: User) -> list[dict]:
     for i in InvitationRepository.for_email(user.email):
         inviter = UserRepository.by_id(i.invited_by)
         out.append({"id": i.id, "workspace": i.workspace.name, "role": i.role, "role_label": ROLE_LABELS[i.role],
-                    "invited_by": inviter.name if inviter else None, "created_at": i.created_at.isoformat()})
+                    "invited_by": inviter.name if inviter else None, "created_at": iso_utc(i.created_at)})
     return out
 
 

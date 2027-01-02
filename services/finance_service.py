@@ -25,7 +25,7 @@ import pandas as pd
 
 from database.repositories import CampaignRepository
 from services import currency as fx
-from services.dashboard_service import load_context
+from services.dashboard_service import last_full_months, load_context, month_label
 from services.filters import FilterSpec
 from services.metrics import clean, pct_change
 from services.segments import add_campaign_key
@@ -96,7 +96,8 @@ def _notes(cur: dict) -> list[str]:
     return notes
 
 
-def summary(workspace_id: int, spec: FilterSpec) -> dict:
+def summary(workspace_id: int, spec: FilterSpec, whole_period: bool = False) -> dict:
+    """Sem período no filtro: últimos 30 dias (agente e e-mail) ou, com whole_period, tudo (tela, igual à Visão geral)."""
     ctx = load_context(workspace_id, spec)
     df = ctx["frame"]
     cur = compute(df)
@@ -104,6 +105,14 @@ def summary(workspace_id: int, spec: FilterSpec) -> dict:
     if spec.start and spec.end:
         length = (spec.end - spec.start).days + 1
         prev_spec = spec.with_period(spec.start - timedelta(days=length), spec.start - timedelta(days=1))
+    elif whole_period and not df.empty:
+        prev_spec = None
+        cur["period"] = _span(df, "todo o período")
+        months = last_full_months(df)
+        if months:
+            a, b, end = compute(months[0]), compute(months[1]), months[2]
+            comparison = {"label": month_label(end), "values": {k: b[k] for k in KEYS},
+                          "change_pct": {k: pct_change(a[k], b[k]) for k in KEYS}}
     elif not df.empty:                      # sem período: últimos 30 dias dos dados vs. 30 anteriores
         end = df["date"].max()
         start = end - timedelta(days=29)
@@ -124,21 +133,16 @@ def summary(workspace_id: int, spec: FilterSpec) -> dict:
             "meta": {"currency": ctx["currency"], "is_demo": ctx["is_demo"], "filters": spec.to_dict()}}
 
 
-def _default_window(spec: FilterSpec, df: pd.DataFrame):
-    """Sem período nos filtros: últimos 30 dias dos dados (o mesmo recorte do resumo)."""
-    if spec.start and spec.end or df.empty:
-        return df, None
-    end = df["date"].max()
-    start = end - timedelta(days=29)
-    return df[df["date"] >= start], {"start": start.date().isoformat(), "end": end.date().isoformat(),
-                                     "label": "últimos 30 dias dos dados"}
+def _span(df: pd.DataFrame, label: str) -> dict:
+    return {"start": df["date"].min().date().isoformat(), "end": df["date"].max().date().isoformat(), "label": label}
 
 
 def breakdown(workspace_id: int, spec: FilterSpec, group_by: str) -> dict:
     if group_by not in GROUPS:
         raise ValueError("Agrupamento inválido.")
     ctx = load_context(workspace_id, spec)
-    df, period = _default_window(spec, ctx["frame"])
+    df = ctx["frame"]
+    period = None if (spec.start and spec.end) or df.empty else _span(df, "todo o período")
     if group_by == "campaign":
         df, _ = add_campaign_key(df)
     if group_by == "product":

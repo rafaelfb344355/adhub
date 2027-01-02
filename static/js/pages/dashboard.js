@@ -20,7 +20,7 @@ let firstLoad = true;
 function aiCard(ins) {
   const head = el("div", { class: "ai-head" },
     el("span", { class: "ai-badge" }, icon("sparkles")),
-    el("div", {}, el("p", { class: "ai-label", text: "AI Insights" }),
+    el("div", {}, el("p", { class: "ai-label", text: "O que fazer agora" }),
       el("p", { class: "ai-source", text: ins?.narrative?.text ? "Redigido por IA a partir dos modelos do AdHub" : (ins?.source || "Modelos do AdHub aplicados aos seus dados") })));
   if (!ins || ins.status !== "ok" || !ins.top) {
     return el("section", { class: "ai-card" }, head,
@@ -93,7 +93,7 @@ function mainChart(ov, fc) {
     spend: sp.points.map((p) => ({ value: p.value })),
   } : null;
   const legend = [{ label: "Receita", color: METRIC_COLORS.revenue }, { label: "Investimento", color: METRIC_COLORS.ad_spend }];
-  if (forecast) legend.push({ label: "Previsão", color: METRIC_COLORS.ctr, shape: "dash" }, { label: "Faixa de 80% (receita)", color: FORECAST_BAND, shape: "band" });
+  if (forecast) legend.push({ label: "Previsão (tracejado)", color: OTHER, shape: "dash" }, { label: "Faixa de 80% (receita)", color: FORECAST_BAND, shape: "band" });
   const card = chartCard({ title: "Receita e investimento", subtitle: `Mensal, em ${cur}${forecast ? ", com previsão dos próximos 3 meses" : ""}`,
     legend, size: "chart-tall", id: "previsao" });
   const history = { labels: ov.monthly.map((m) => m.label), revenue: ov.monthly.map((m) => m.revenue), spend: ov.monthly.map((m) => m.ad_spend) };
@@ -171,7 +171,7 @@ function budgetPlan(ins, cur) {
     { label: "Sugerida", numeric: true, value: (r) => money(r.suggested, cur) },
     { label: "Mudança", numeric: true, value: (r) => (Math.abs(r.change_pct) < 2 ? "manter" : `${r.change_pct > 0 ? "+" : ""}${num(r.change_pct, 0)}%`) },
     { label: "ROAS médio", numeric: true, value: (r) => roas(r.roas) },
-    { label: `Retorno do próximo 1,00 (${p.basis})`, numeric: true, value: (r) => money(r.marginal_return, cur, 2) },
+    { label: `Retorno de mais ${money(1, cur)} (${p.basis})`, numeric: true, value: (r) => money(r.marginal_return, cur, 2) },
   ], p.rows);
   return el("section", { class: "card", id: "plano" },
     head(`Mesmo total de ${money(p.total_spend, cur)}: ganho estimado de ${money(p.gain, cur)} de ${p.basis} em ${p.days} dias (faixa de 80%: ${money(p.gain_low, cur)} a ${money(p.gain_high, cur)})`),
@@ -207,7 +207,7 @@ const fmtMetric = (m, v, cur) => (m === "roas" ? roas(v) : m === "ctr" ? pct(v) 
 function renderEmpty(meta) {
   if (!meta.has_any_data) {
     root.append(emptyState({ iconName: "cloud-upload", title: "Ainda não há dados para mostrar",
-      text: "Importe um arquivo de campanhas do Google Ads, Meta Ads ou TikTok Ads para ver indicadores, previsões e recomendações.",
+      text: "Importe um arquivo de campanhas de Meta, Google, TikTok ou marketplaces para ver indicadores, previsões e recomendações.",
       actions: canImport ? [el("a", { class: "btn btn-primary", href: "/importacao" }, icon("upload", "icon-sm"), "Importar arquivo"),
         el("button", { class: "btn btn-secondary", type: "button", onclick: loadDemo }, "Usar dados de demonstração")]
         : [el("p", { class: "muted", text: "Peça a um administrador ou analista para importar os dados." })] }));
@@ -232,10 +232,10 @@ function render(ov, ins, fc) {
   for (const n of m.notes) root.append(alertBox("warning", "Atenção:", n));
   const cur = m.currency;
   root.append(...[
-    ins === undefined ? skeleton("sk-ai")[0] : aiCard(ins),
     el("section", { class: "kpis", "aria-label": "Indicadores principais" },
       ["ad_spend", "revenue", "roas", "cpa", "ctr"].map((k) => kpiCard(k, ov.kpis[k], cur, ov.comparison))),
     el("p", { class: "scope-line", text: `${fmtDate(m.period.start)} a ${fmtDate(m.period.end)} · ${num(ov.kpis.rows)} registros` }),
+    ins === undefined ? skeleton("sk-ai")[0] : aiCard(ins),
     mainChart(ov, fc),
     el("div", { class: "section-title" }, el("div", {}, el("h2", { text: "Performance por plataforma" }),
       el("p", { text: "ROAS, investimento e participação de cada canal no recorte" }))),
@@ -255,7 +255,7 @@ function render(ov, ins, fc) {
 
 async function load() {
   const my = ++seq;
-  if (firstLoad) { clear(root).append(...skeleton("sk-ai", "sk-kpi", "sk-chart")); }
+  if (firstLoad) { clear(root).append(...skeleton("sk-kpi", "sk-ai", "sk-chart")); }
   else root.classList.add("is-loading");
   const qs = filters.query();
   const q = qs ? "?" + qs : "";

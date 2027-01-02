@@ -79,9 +79,10 @@ def compare(workspace_id: int, spec: FilterSpec, dimension: str, a: str, b: str)
         better = None
         hib = HIGHER_IS_BETTER[m]
         if hib is not None and ma[m] is not None and mb[m] is not None and ma[m] != mb[m]:
-            better = "a" if (ma[m] > mb[m]) == hib else "b"
-            if m in EFFICIENCY and diff is not None and abs(diff) >= MEANINGFUL_PCT:
-                strengths[better].append(m)
+            if diff is None or abs(diff) >= MEANINGFUL_PCT:      # abaixo disso os dois são equivalentes
+                better = "a" if (ma[m] > mb[m]) == hib else "b"
+                if diff is not None:
+                    strengths[better].append(m)
         rows.append({"metric": m, "a": ma[m], "b": mb[m], "diff_pct": diff, "better": better,
                      "higher_is_better": hib})
 

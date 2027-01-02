@@ -1,0 +1,54 @@
+"""O que as telas mostram: mesmo período em todas, hora com fuso, empate sem vencedor e visitante só de consulta."""
+from services.times import iso_utc
+from tests.conftest import csrf_token, login
+from tests.test_imports_api import upload
+
+CSV = ("data;plataforma;campanha;investimento;receita;conversoes;custo_produtos\n"
+       "05/01/2024;Google;A;100;400;4;100\n05/02/2024;Google;A;200;900;9;200\n05/03/2024;Meta;B;102;430;4;100\n").encode()
+
+
+def test_finance_without_period_matches_the_overview(client):
+    login(client)
+    upload(client, CSV)
+    overview = client.get("/api/dashboard/overview").get_json()
+    summary = client.get("/api/finance/summary").get_json()
+    rows = client.get("/api/finance/breakdown?group_by=platform").get_json()
+    assert summary["current"]["revenue"] == overview["kpis"]["revenue"] == 1730
+    assert sum(r["revenue"] for r in rows["rows"]) == 1730
+    assert (summary["current"]["period"]["start"], summary["current"]["period"]["end"]) == ("2024-01-05", "2024-03-05")
+    assert rows["period"] == summary["current"]["period"]
+    assert summary["comparison"]["label"] == overview["comparison"]["label"]
+    assert summary["comparison"]["change_pct"]["revenue"] == overview["comparison"]["change_pct"]["revenue"]
+
+
+def test_dates_leave_the_api_with_time_zone(client):
+    login(client)
+    upload(client, CSV)
+    sent = client.get("/api/imports").get_json()["imports"][0]["created_at"]
+    joined = client.get("/api/workspaces/current").get_json()["members"][0]["joined_at"]
+    assert sent.endswith("+00:00") and joined.endswith("+00:00")
+    assert iso_utc(None) is None
+
+
+def test_comparison_has_no_winner_below_five_percent(client):
+    login(client)
+    upload(client, CSV)
+    data = client.get("/api/analytics/compare?dimension=platform&a=Google Ads&b=Meta Ads&start=2024-01-01&end=2024-03-31").get_json()
+    rows = {r["metric"]: r for r in data["rows"]}
+    assert 0 < rows["roas"]["diff_pct"] < 5 and rows["roas"]["better"] is None      # 4,33x contra 4,22x
+    assert rows["cpa"]["better"] == "a" and data["strengths"]["a"] == ["CPA"]
+
+
+def test_guest_pages_have_no_write_actions(app):
+    app.config.update(GUEST_LOGIN=True, DEMO_EMAIL="ana@orga.com")
+    c = app.test_client()
+    c.post("/visitante", data={"csrf_token": csrf_token(c)})
+    html = c.get("/configuracoes").get_data(as_text=True)
+    assert "Visitante" in html and "Proprietário" not in html and "Você está como visitante" in html
+    for action in ("Salvar perfil", "Alterar senha", "Excluir minha conta", "Notificações por e-mail"):
+        assert action not in html
+    ws = c.get("/api/workspaces/current").get_json()
+    assert ws["role_label"] == "Visitante" and not any(ws["permissions"].values())
+    owner = app.test_client()
+    login(owner)
+    assert "Você está como visitante" not in owner.get("/configuracoes").get_data(as_text=True)

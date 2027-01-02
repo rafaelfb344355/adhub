@@ -77,13 +77,14 @@ function metricCard(r, c, cur) {
     const txt = `${r.diff_pct > 0 ? "+" : ""}${num(r.diff_pct, 1)}%`;
     const tone = r.better == null ? "muted" : r.better === "a" ? "success" : "error";
     badge = el("span", { class: `badge badge-${tone}`, title: "A em relação a B" },
-      r.better ? icon(r.better === "a" ? "trending-up" : "trending-down") : null, txt);
+      Math.abs(r.diff_pct) < 0.05 ? icon("minus") : icon(r.diff_pct > 0 ? "trending-up" : "trending-down"), txt);
   }
   const hint = r.higher_is_better === false ? "menor é melhor" : r.higher_is_better == null ? "volume" : "maior é melhor";
   return el("article", { class: "card metric-card" },
     el("div", { class: "metric-card-head" }, el("h3", {}, ROW_LABELS[r.metric], el("small", { text: hint })), badge),
     el("div", { class: "pair" }, row("a"), row("b")),
-    r.better ? el("p", { class: `delta-note ${r.better === "a" ? "text-success" : "text-error"}`, text: r.better === "a" ? "A é melhor" : "B é melhor" }) : null);
+    r.better ? el("p", { class: `delta-note ${r.better === "a" ? "text-success" : "text-error"}`, text: r.better === "a" ? "A é melhor" : "B é melhor" })
+      : r.higher_is_better != null && r.diff_pct != null ? el("p", { class: "delta-note", text: "Equivalentes (menos de 5% de diferença)" }) : null);
 }
 
 function roasChart(data, c) {

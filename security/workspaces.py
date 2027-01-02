@@ -29,10 +29,15 @@ ROLE_LABELS = {"owner": "Proprietário", "admin": "Administrador", "member": "Me
 class Access:
     workspace: Workspace
     member: WorkspaceMember
+    read_only: bool = False                        # visitante: usa uma conta com dono, mas só consulta
 
     @property
     def role(self) -> str:
         return self.member.role
+
+    @property
+    def role_label(self) -> str:
+        return "Visitante" if self.read_only else ROLE_LABELS[self.role]
 
     @property
     def id(self) -> int:
@@ -41,23 +46,23 @@ class Access:
 
 # ------------------------------------------------------------------ permissões
 def can_import(a: Access) -> bool:
-    return True                                    # todo membro pode importar
+    return not a.read_only                         # todo membro pode importar
 
 
 def can_delete_dataset(a: Access, uploaded_by: int | None) -> bool:
-    return a.role in ("owner", "admin") or uploaded_by == a.member.user_id
+    return not a.read_only and (a.role in ("owner", "admin") or uploaded_by == a.member.user_id)
 
 
 def can_edit_workspace(a: Access) -> bool:
-    return a.role in ("owner", "admin")
+    return not a.read_only and a.role in ("owner", "admin")
 
 
 def can_manage_members(a: Access) -> bool:
-    return a.workspace.kind == "shared" and a.role in ("owner", "admin")
+    return not a.read_only and a.workspace.kind == "shared" and a.role in ("owner", "admin")
 
 
 def can_delete_workspace(a: Access) -> bool:
-    return a.workspace.kind == "shared" and a.role == "owner"
+    return not a.read_only and a.workspace.kind == "shared" and a.role == "owner"
 
 
 def can_set_role(a: Access, target_role: str, new_role: str) -> bool:
@@ -76,8 +81,8 @@ def can_remove(a: Access, target_role: str) -> bool:
 
 def permissions(a: Access) -> dict:
     return {"import": can_import(a), "edit": can_edit_workspace(a), "manage_members": can_manage_members(a),
-            "delete": can_delete_workspace(a), "leave": a.workspace.kind == "shared" and a.role != "owner",
-            "transfer": a.workspace.kind == "shared" and a.role == "owner"}
+            "delete": can_delete_workspace(a), "leave": not a.read_only and a.workspace.kind == "shared" and a.role != "owner",
+            "transfer": not a.read_only and a.workspace.kind == "shared" and a.role == "owner"}
 
 
 # ------------------------------------------------------------------ resolução
@@ -90,14 +95,15 @@ def ensure_personal(user) -> Workspace:
 
 def resolve(user) -> Access:
     """Workspace atual validado. Nunca confia em dado vindo do cliente."""
+    guest = bool(g.get("guest"))
     wanted = session.get(SESSION_KEY)
     if wanted:
         member = WorkspaceRepository.membership(int(wanted), user.id)
         if member is not None:
-            return Access(member.workspace, member)
+            return Access(member.workspace, member, guest)
     ws = ensure_personal(user)
     session[SESSION_KEY] = ws.id
-    return Access(ws, WorkspaceRepository.membership(ws.id, user.id))
+    return Access(ws, WorkspaceRepository.membership(ws.id, user.id), guest)
 
 
 def switch(user, workspace_id: int) -> Access | None:

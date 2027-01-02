@@ -4,6 +4,7 @@ from security.workspaces import workspace_required
 from services import ml_service, recommendation_service
 from services.filters import FilterError, FilterSpec
 from services.segments import DimensionError
+from services.times import iso_utc
 
 bp = Blueprint("ml", __name__, url_prefix="/api/ml")
 
@@ -44,7 +45,7 @@ def forecast_runs():
     runs = ForecastRunRepository.list(g.access.id, per_page, (page - 1) * per_page)
     return jsonify(runs=[{"target": r.target, "horizon": r.horizon, "model": r.model, "mae": r.mae, "rmse": r.rmse,
                           "mape": r.mape, "total_error_pct": r.total_error_pct, "baseline_mae": r.baseline_mae,
-                          "folds": r.folds, "history_days": r.history_days, "created_at": r.created_at.isoformat()}
+                          "folds": r.folds, "history_days": r.history_days, "created_at": iso_utc(r.created_at)}
                          for r in runs], pagination=page_meta(page, per_page, ForecastRunRepository.count(g.access.id)))
 
 

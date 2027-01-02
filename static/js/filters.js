@@ -129,9 +129,10 @@ export class GlobalFilters {
 
     const extraActive = DIMENSIONS.slice(1).filter(([k]) => this.params.get(k)).length;
     const moreBtn = el("button", { class: `btn btn-secondary btn-sm filter-btn ${extraActive ? "has-active" : ""}`, type: "button",
+      "aria-label": extraActive ? `Filtros, ${extraActive} ${extraActive === 1 ? "ativo" : "ativos"}` : "Filtros",
       "aria-expanded": String(this.moreOpen), "aria-controls": "more-filters",
       onclick: () => { this.moreOpen = !this.moreOpen; this.render(); } },
-      icon("sliders-horizontal", "icon-sm"), el("span", { class: "nav-text", text: "Filtros" }),
+      icon("sliders-horizontal", "icon-sm"), el("span", { class: "filter-label", text: "Filtros" }),
       extraActive ? el("span", { class: "filter-count", text: String(extraActive) }) : null);
     this.root.append(period, platform, moreBtn);
 

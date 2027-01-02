@@ -9,6 +9,7 @@ from routes.common import page_args, page_meta
 from security.workspaces import workspace_required
 from services import email_service, notification_service
 from services.notification_service import Invalid
+from services.times import iso_utc
 
 bp = Blueprint("notifications", __name__, url_prefix="/api/notifications")
 
@@ -53,4 +54,4 @@ def logs():
     rows = s.scalars(q.order_by(EmailLog.created_at.desc(), EmailLog.id.desc()).limit(per_page).offset((page - 1) * per_page))
     return jsonify(logs=[{"kind": r.kind, "subject": r.subject, "provider": r.provider, "status": r.status,
                           "provider_status": r.provider_status, "message_id": r.provider_message_id, "error": r.error,
-                          "created_at": r.created_at.isoformat()} for r in rows], pagination=page_meta(page, per_page, total))
+                          "created_at": iso_utc(r.created_at)} for r in rows], pagination=page_meta(page, per_page, total))
