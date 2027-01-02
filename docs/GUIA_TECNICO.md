@@ -69,7 +69,7 @@ qualquer erro de JavaScript. Ele é pulado se o Playwright não estiver instalad
 | `GUEST_LOGIN` | `true` mostra "Entrar como visitante" no login, que abre a conta `DEMO_EMAIL` sem senha e só para consulta. Padrão `false`; use apenas com dados fictícios |
 | `KEY_VAULT_URL` | Se definida, segredos ausentes no ambiente são lidos do Azure Key Vault (Managed Identity). No Key Vault, `SECRET_KEY` vira `SECRET-KEY` |
 
-## Segurança implementada (Fase 1)
+## Segurança implementada
 
 - Senhas com hash scrypt; tempo de resposta igualado também para e-mail inexistente.
 - Mensagem de erro única no login; limite de 10 tentativas por minuto por IP.
@@ -79,7 +79,7 @@ qualquer erro de JavaScript. Ele é pulado se o Playwright não estiver instalad
 - Papéis `admin`, `analyst` e `viewer` com `role_required`; usuário desativado perde a sessão na hora.
 - Trilha de auditoria (`audit_log`) de login, falha de login e logout.
 
-## Importação de dados (Fase 2)
+## Importação de dados
 
 Formatos: CSV, TSV, TXT, XLSX e JSON (lista, `{"data": [...]}` ou JSON Lines), até 25 MB e 500 mil linhas.
 
@@ -89,16 +89,16 @@ Formatos: CSV, TSV, TXT, XLSX e JSON (lista, `{"data": [...]}` ou JSON Lines), a
 | Separador | Detecta vírgula, ponto e vírgula, tabulação e barra vertical; codificação UTF-8, UTF-16 ou Windows-1252 |
 | Números | Decide o separador decimal pelo arquivo inteiro: `1.234,56` e `1,234.56`; aceita `R$`, `US$`, `%` e negativos entre parênteses |
 | Datas | ISO, dia/mês/ano ou mês/dia/ano (detectado; ambiguidade é avisada) |
-| Plataformas | Facebook, Instagram, FB, IG, Meta → Meta Ads; Google, AdWords, YouTube → Google Ads; TikTok → TikTok Ads. Para as desconhecidas, a tela pergunta o que fazer (ver *Plataformas*) |
+| Plataformas | Facebook, Instagram, FB, IG, Meta → Meta Ads; Google, AdWords → Google Ads; YouTube → YouTube Ads; TikTok → TikTok Ads. Para as desconhecidas, a tela pergunta o que fazer (ver *Plataformas*) |
 | Validação | Descarta data inválida, plataforma desconhecida, investimento ausente, valores negativos, cliques > impressões, texto em campo numérico e linhas duplicadas, informando a linha do arquivo |
 | Ausente vs. zero | Campo vazio fica sem valor (nunca zero); razões com denominador zero ou ausente ficam "—" |
 | Derivadas | CTR (%), CPC, CPA e ROAS do arquivo são ignorados e recalculados |
-| Moeda | Coluna `moeda/currency`, ou escolha no envio; sem informação, a moeda principal do workspace (BRL por padrão), sinalizada como provisória. Uma moeda por importação; o dashboard nunca soma moedas diferentes |
+| Moeda | Coluna `moeda/currency`, ou escolha no envio; sem informação, a moeda principal do workspace (BRL por padrão), sinalizada como provisória. Um arquivo pode misturar moedas: cada linha guarda a sua e entra nos totais pela cotação do workspace (ver *Moedas*) |
 | Reenvio | O mesmo arquivo (hash SHA-256) não é importado duas vezes na mesma organização; a tela oferece substituir |
 
 Papéis: `admin` e `analyst` importam e excluem; `viewer` só consulta.
 
-## Detalhamento e comparativo (Fase 3)
+## Detalhamento e comparativo
 
 **Filtros globais** (período, plataforma, tipo, país, setor) valem em todas as telas, ficam na URL
 (dá para compartilhar o link) e acompanham a navegação entre páginas.
@@ -123,7 +123,7 @@ relação a B), pontos fortes de cada um e ROAS mensal.
 - Comparações entre plataformas exibem a ressalva de atribuição: cada plataforma conta conversões
   pelo próprio modelo, e a mesma venda pode aparecer em mais de uma.
 
-## Machine Learning (Fase 4)
+## Machine Learning
 
 Os modelos rodam sobre o mesmo recorte filtrado do dashboard. O resultado fica salvo em
 `model_results`, indexado pelos filtros e por uma impressão digital dos dados: a mesma consulta
@@ -149,7 +149,7 @@ Limites honestos que aparecem na tela:
 
 **Recomendações (AI Insights):** `recommendation_service.py` monta cada recomendação a partir dos
 modelos (problema, motivo com números, ação, indicador e impacto estimado com a premissa declarada)
-e ordena pelo impacto. É determinístico; na Fase 5 o LLM passa a redigir em linguagem natural a partir
+e ordena pelo impacto. É determinístico; com um provedor de IA configurado, o texto é redigido em linguagem natural a partir
 desses mesmos números.
 
 ## Workspaces e multi-tenancy
@@ -198,7 +198,7 @@ As conversas com o agente são pessoais mesmo em workspaces compartilhados.
 RLS). O `docker-compose.yml` cria o papel `adhub_app` com o script `database/init/01_app_role.sql`.
 No Azure Database for PostgreSQL, crie um papel equivalente para o app; não use o administrador do servidor.
 
-## Agente AdHub AI (Fase 5)
+## Agente AdHub AI
 
 Botão flutuante em todas as telas; abre um painel de conversa com sugestões, histórico de conversas,
 os filtros ativos ("Considerando: …") e respostas em blocos. O card AI Insights tem "Perguntar ao AdHub AI".
@@ -214,8 +214,8 @@ de lugar), que soma exatamente a variação total.
 
 | Modo | Quando | Como |
 |---|---|---|
-| IA generativa | `AZURE_OPENAI_*` configurado no `.env` | Azure OpenAI com o contexto acima; temperatura 0,2 |
-| Regras | sem Azure configurado, ou se a IA falhar | Reconhece as perguntas mais comuns e responde só com números do contexto |
+| IA generativa | `LLM_PROVIDER` e `LLM_API_KEY` (ou `AZURE_OPENAI_*`) configurados no `.env` | O provedor escolhido recebe o contexto acima; temperatura 0,2 |
+| Regras | sem provedor configurado, ou se a IA falhar | Reconhece as perguntas mais comuns e responde só com números do contexto |
 
 **Verificação de números:** todo número citado pela IA precisa ser um arredondamento de um número do
 mesmo tipo (ROAS, %, dinheiro) presente no contexto. Se não for, o agente pede uma nova redação; se
@@ -298,9 +298,9 @@ Uma única camada (`services/metrics.py`) calcula tudo; dashboard e, depois, o a
 - `PROXY_HOPS` (padrão 1 em produção): confia no X-Forwarded-For do balanceador para o IP real do usuário.
 - `database/init/azure_app_role.sql`: cria o usuário `adhub_app` sem BYPASSRLS no Azure Database for PostgreSQL.
 - `postman/`: coleção com 91 requisições e 140 verificações (autenticação, importação, análises, ML, previsões, rentabilidade, alertas, notificações, tema, agente, workspaces e isolamento). Veja `postman/README.md`.
-- O passo a passo completo está no guia "AdHub — Guia de produção no Azure".
+- O passo a passo completo está em [`DEPLOY_AZURE.md`](../DEPLOY_AZURE.md).
 
-## Novidades antes da Fase 6
+## Contas, plataformas, moedas e metas
 
 ### Banco de dados com migrações (Alembic)
 - O app aplica as migrações sozinho ao iniciar (`migrations/`). Também dá para rodar `flask migrate`.

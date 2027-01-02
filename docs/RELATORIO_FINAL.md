@@ -1,6 +1,8 @@
 # AdHub: relatório final da auditoria e preparação para produção
 
-Data: 06/12/2026. Fases 1 a 9 executadas sobre a versão "adhub-melhorias".
+> **Documento histórico de dezembro de 2026.** O estado atual está no [README](../README.md) e em [MODELOS.md](MODELOS.md).
+
+Data: 06/12/2026. Trabalho feito sobre a versão "adhub-melhorias".
 Diagnóstico detalhado da Fase 1: `docs/01_AUDITORIA.md`. Guia de publicação: `DEPLOY_AZURE.md`.
 
 ---
@@ -49,7 +51,7 @@ Nenhuma tela usava números simulados.
    - Lucro e margem aparecem só quando o arquivo traz custos.
    - Comparação por período, plataforma, campanha, produto, país, setor e tipo de campanha.
    - Página **Rentabilidade**.
-3. **Alertas persistidos:** 16 regras (problemas, riscos e oportunidades).
+3. **Alertas persistidos:** 17 regras (problemas, riscos e oportunidades).
    - Configuráveis por workspace (ligar/desligar, limiar, prioridade, cooldown, janela).
    - Sem duplicados, com resolução manual e automática e histórico.
    - Página **Alertas** e sino.
@@ -361,4 +363,4 @@ Nada disso foi executado.
 - **Modo de regras** responde também lucro/ROI, CAC, previsão de 30 dias, alertas abertos e metas.
 - **Diagnóstico:** `flask --app app agent-check` testa a chave sem enviar dados de clientes.
 - **Correção:** a lista de alertas abertos ordenava por prioridade só dentro da página; agora ordena no banco.
-- **Testes:** `tests/test_agent_free_llm.py` (21 testes), com servidor HTTP local que imita a API de chat e a biblioteca `openai` real. A conexão com os provedores reais não pôde ser testada daqui (rede bloqueada e sem chave): rode `agent-check` depois de criar a sua.
+- **Testes:** `tests/test_agent_free_llm.py` (21 testes), com servidor HTTP local que imita a API de chat e a biblioteca `openai` real. A conexão com os provedores reais não foi testada: com a sua chave, rode `agent-check`.

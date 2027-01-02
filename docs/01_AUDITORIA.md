@@ -1,5 +1,7 @@
 # AdHub — Auditoria técnica (Fase 1)
 
+> **Documento histórico de dezembro de 2026.** O estado atual está no [README](../README.md) e em [MODELOS.md](MODELOS.md).
+
 Data: 06/12/2026. Base auditada: versão "adhub-melhorias" (idêntica à última entrega).
 Método: leitura de rotas, serviços, modelos, migrações, front-end e testes; conferência dos
 cálculos com dados controlados; execução da suíte de testes (248 aprovados, 7 só em PostgreSQL).

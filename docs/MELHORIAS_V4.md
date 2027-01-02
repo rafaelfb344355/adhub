@@ -1,5 +1,7 @@
 # Melhorias da versão 4 (dezembro de 2026)
 
+> **Documento histórico de dezembro de 2026.** O estado atual está no [README](../README.md) e em [MODELOS.md](MODELOS.md).
+
 Feitas a partir da análise da proposta v3. Foco: dar evidência ao trabalho e deixar a defesa mais segura.
 
 | Área | Mudança | Por quê | Arquivos |

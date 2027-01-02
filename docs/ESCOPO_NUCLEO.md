@@ -2,9 +2,10 @@
 
 ## Problema
 
-Lojas e agências pequenas que anunciam ao mesmo tempo em Meta, Google e marketplaces brasileiros
+Lojas e agências pequenas que anunciam ao mesmo tempo em Meta, Google, TikTok e marketplaces brasileiros
 (Mercado Ads, Shopee, Magalu) recebem relatórios separados, cada um com sua métrica e sua atribuição.
-Para decidir onde cortar ou aumentar verba, juntam tudo em planilhas, à mão. O AdHub junta esses
+Nossa hipótese, a confirmar nas entrevistas, é que elas juntam tudo em planilhas, à mão, para decidir onde cortar ou
+aumentar verba. O AdHub junta esses
 relatórios, calcula os indicadores do mesmo jeito para todos e aponta o que merece atenção, com o motivo.
 
 ## Núcleo (o que a banca deve ver funcionando)
@@ -15,7 +16,7 @@ relatórios, calcula os indicadores do mesmo jeito para todos e aponta o que mer
 | 2 | Ver o desempenho consolidado | Visão geral, Detalhamento | RF02: KPIs (investimento, receita, ROAS, CPA, ACoS) como razão das somas |
 | 3 | Ver se a mídia dá lucro | Rentabilidade | RF03: resultado sobre mídia, lucro e margem quando há custo do produto |
 | 4 | Ser avisado do que mudou | Alertas | RF04: alertas com motivo, evidência e ação sugerida |
-| 5 | Saber o que fazer com cada campanha | Visão geral (AI Insights) | RF05: classificação Escalar / Manter / Otimizar / Pausar com os fatores |
+| 5 | Saber o que fazer com cada campanha | Detalhamento, aba Classificação | RF05: classificação Escalar / Manter / Otimizar / Pausar com os fatores, para campanhas com volume suficiente |
 | 6 | Perguntar em linguagem natural | Agente AdHub AI | RF06: respostas só com números do contexto, verificados |
 
 Requisitos não funcionais do núcleo: senha com hash e sessão segura (RNF01), dados isolados por
@@ -52,6 +53,7 @@ testados; na apresentação, entram só se a banca perguntar. Com `CORE_MODE=tru
 5. **(2 min) Classificação:** "Vídeo - Organizadores" em Pausar, com os fatores e a confiança de 61% (caso de borda); "Shopping - Utilidades"
    em Otimizar. Nos Alertas, as duas aparecem como "vem perdendo força"; na Visão geral, mostrar o Plano de verba.
 6. **(1 min) Agente:** "Como foi o ROAS em agosto em relação a julho?" e mostrar a verificação dos números.
-7. **(1 min) Validação:** resultados das entrevistas e do teste de usabilidade (nota SUS).
+7. **(1 min) Validação:** o que já foi medido com dados sintéticos e o que falta testar com pessoas (`PLANO_DE_VALIDACAO.md`).
+   Se as entrevistas e o teste de usabilidade acontecerem antes da defesa, mostrar os resultados aqui.
 
 Plano B: vídeo gravado do mesmo roteiro e execução local (`flask --app app run`) sem internet.
