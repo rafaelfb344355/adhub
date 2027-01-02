@@ -199,11 +199,12 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
                 return jsonify(error="Sua sessão terminou. Entre de novo para continuar."), 401
             if request.endpoint == "auth.logout":
                 return redirect(url_for("auth.login"))
-            flash("A página expirou. Tente de novo." if form_page else
-                  "Sua sessão terminou e a última alteração não foi salva. Entre de novo para continuar.", "error")
+            if not form_page:
+                return login_redirect()
+            flash("A página expirou. Tente de novo.", "error")
             if request.endpoint == "auth.guest":     # só aceita POST; o botão fica na tela de login
                 return redirect(url_for("auth.login"))
-            return redirect(request.full_path.rstrip("?")) if form_page else login_redirect()
+            return redirect(request.full_path.rstrip("?"))
         if form_page:                            # já entrou (clique duplo ou outra aba): segue para o app
             return redirect(url_for("dashboard.overview"))
         message = "Esta página ficou desatualizada. Recarregue e tente de novo."

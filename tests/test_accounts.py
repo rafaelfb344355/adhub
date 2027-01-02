@@ -252,3 +252,15 @@ def test_simultaneous_signup_is_not_a_server_error(client, app, monkeypatch):
     monkeypatch.setattr(UserRepository, "by_email", staticmethod(lambda email: None))
     r = signup(client, "ana@orga.com")
     assert r.status_code == 400 and "Já existe um usuário com este e-mail." in r.get_data(as_text=True)
+
+
+def test_login_after_expired_form_returns_to_the_page_not_to_the_post(client, app):
+    """A-13: com a senha trocada em outro navegador, o login levava a um endereço que só aceita envio de formulário."""
+    login(client)
+    token = csrf_token(client, "/configuracoes")
+    with client.session_transaction() as s:
+        s["sv"] = -1                                                   # senha trocada em outro lugar
+    r = client.post("/configuracoes/perfil", data={"name": "Ana", "csrf_token": token},
+                    headers={"Referer": "http://localhost/configuracoes"})
+    assert r.status_code == 302 and r.headers["Location"] == "/login?next=/configuracoes"
+    assert "não foi salva" in client.get("/login").get_data(as_text=True)

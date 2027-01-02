@@ -1,7 +1,7 @@
 from functools import wraps
 from urllib.parse import urlsplit
 
-from flask import g, jsonify, redirect, request, url_for
+from flask import flash, g, jsonify, redirect, request, url_for
 
 
 def login_redirect():
@@ -9,6 +9,7 @@ def login_redirect():
     formulário: o endereço do envio só aceita POST e daria erro depois do login."""
     back = request.full_path
     if request.method not in ("GET", "HEAD"):
+        flash("Sua sessão terminou e a última alteração não foi salva. Entre de novo para continuar.", "error")
         page = urlsplit(request.referrer or "")
         back = f"{page.path}?{page.query}"
     return redirect(url_for("auth.login", next=back.rstrip("?") or None))
