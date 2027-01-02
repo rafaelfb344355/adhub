@@ -83,3 +83,28 @@ def test_catalog_has_the_fourteen_builtins(client):
     login(client)
     names = [p["name"] for p in client.get("/api/platforms").get_json()["platforms"] if p["builtin"]]
     assert len(names) == 14 and {"Mercado Ads", "Spotify Ads", "YouTube Ads", "iFood Ads"} <= set(names)
+
+
+def test_changing_base_currency_drops_old_rates(client):
+    """B-23: "1 EUR = 6,50" foi dado em BRL; com USD como principal viraria 1 EUR = 6,50 USD."""
+    login(client)
+    csv = ("Data;Plataforma;Campanha;Moeda;Investimento;Receita\n"
+           "2026-01-01;Google Ads;A;EUR;100;300\n2026-01-01;Meta Ads;B;USD;40;90\n").encode()
+    upload(client, csv, "moedas.csv")
+    json_req(client, "POST", "/api/workspaces/current/rates", {"currency": "EUR", "rate": "6,50", "valid_from": "2026-01-01"})
+    same = json_req(client, "PATCH", "/api/workspaces/current/currency", {"base_currency": "BRL"}).get_json()
+    assert len(same["rates"]) == 1                                       # salvar a mesma moeda não apaga nada
+    new = json_req(client, "PATCH", "/api/workspaces/current/currency", {"base_currency": "USD"}).get_json()
+    assert new["rates"] == []
+    ov = client.get("/api/dashboard/overview").get_json()
+    assert ov["meta"]["currency"] == "USD" and ov["kpis"]["ad_spend"] == 40
+    assert any("cadastre a cotação" in n for n in ov["meta"]["notes"])
+
+
+def test_rate_accepts_brazilian_format(client):
+    login(client)
+    r = json_req(client, "POST", "/api/workspaces/current/rates", {"currency": "USD", "rate": "4.100,50", "valid_from": "2026-01-01"})
+    assert r.get_json()["rates"][0]["rate"] == 4100.5
+    for bad in ("1e999", "nan", ""):
+        assert json_req(client, "POST", "/api/workspaces/current/rates",
+                        {"currency": "USD", "rate": bad, "valid_from": "2026-01-01"}).status_code == 400

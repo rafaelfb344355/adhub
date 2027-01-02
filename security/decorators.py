@@ -1,12 +1,23 @@
 from functools import wraps
+from urllib.parse import urlsplit
 
 from flask import g, jsonify, redirect, request, url_for
+
+
+def login_redirect():
+    """Vai ao login e guarda a tela para a volta. Em envio de formulário a tela é a que tinha o
+    formulário: o endereço do envio só aceita POST e daria erro depois do login."""
+    back = request.full_path
+    if request.method not in ("GET", "HEAD"):
+        page = urlsplit(request.referrer or "")
+        back = f"{page.path}?{page.query}"
+    return redirect(url_for("auth.login", next=back.rstrip("?") or None))
 
 
 def _unauthorized():
     if request.path.startswith("/api/"):
         return jsonify(error="Autenticação necessária."), 401
-    return redirect(url_for("auth.login", next=request.full_path.rstrip("?")))
+    return login_redirect()
 
 
 def login_required(view):

@@ -35,8 +35,9 @@ function presetRange(key, maxDate) {
   const start = new Date(end);
   if (key === "30d") start.setUTCDate(start.getUTCDate() - 29);
   else if (key === "90d") start.setUTCDate(start.getUTCDate() - 89);
-  else if (key === "6m") { start.setUTCMonth(start.getUTCMonth() - 6); start.setUTCDate(start.getUTCDate() + 1); }
-  else if (key === "12m") { start.setUTCFullYear(start.getUTCFullYear() - 1); start.setUTCDate(start.getUTCDate() + 1); }
+  // Vai ao dia seguinte antes de voltar os meses: 31/12 menos 6 meses daria 31/06, que não existe.
+  else if (key === "6m") { start.setUTCDate(start.getUTCDate() + 1); start.setUTCMonth(start.getUTCMonth() - 6); }
+  else if (key === "12m") { start.setUTCDate(start.getUTCDate() + 1); start.setUTCFullYear(start.getUTCFullYear() - 1); }
   else return { start: null, end: null };
   return { start: iso(start), end: iso(end) };
 }
@@ -49,7 +50,8 @@ export class GlobalFilters {
     this.params = new URLSearchParams(location.search);
     this.options = null;
     // Filtros globais acompanham a navegação entre páginas na mesma aba.
-    if (!this.hasActive()) {
+    if (this.hasActive()) this.syncUrl();          // o filtro que veio no link passa a valer nas outras telas
+    else {
       try {
         const saved = sessionStorage.getItem(STORAGE_KEY);
         if (saved) {
@@ -92,12 +94,13 @@ export class GlobalFilters {
 
   hasActive() { return this.query() !== ""; }
 
-  set(changes) {
+  /** keepFields: não refaz os campos, para não tirar o foco de quem está digitando uma data. */
+  set(changes, { keepFields = false } = {}) {
     for (const [k, v] of Object.entries(changes)) {
       if (v) this.params.set(k, v); else this.params.delete(k);
     }
     this.syncUrl();
-    this.render();
+    if (!keepFields) this.render();
     window.dispatchEvent(new CustomEvent("filters:changed", { detail: { query: this.query() } }));
   }
 
@@ -147,7 +150,7 @@ export class GlobalFilters {
       for (const [key, label] of [["start", "De"], ["end", "Até"]]) {
         fields.push(el("div", { class: "field" }, el("label", { for: `f-${key}`, text: label }),
           el("input", { type: "date", id: `f-${key}`, value: this.params.get(key) || "", min: o.min_date, max: o.max_date,
-            onchange: (e) => this.set({ [key]: e.target.value }) })));
+            onchange: (e) => this.set({ [key]: e.target.value }, { keepFields: true }) })));
       }
     }
     for (const [key, label, all] of DIMENSIONS.slice(1)) {

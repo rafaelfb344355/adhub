@@ -15,6 +15,7 @@ from services import metrics, platform_service
 from services.currency import base_currency
 from services.dashboard_service import load_context
 from services.filters import FilterSpec
+from services.numbers import parse_number
 
 LABELS = {"roas_min": "ROAS mínimo", "cpa_max": "CPA máximo", "acos_max": "ACoS máximo", "budget_monthly": "Orçamento mensal",
           "roi_min": "ROI de mídia mínimo (%)", "cac_max": "CAC máximo"}
@@ -36,8 +37,8 @@ def save(workspace_id: int, user_id: int, platform: str | None, metric: str, val
     if platform and platform not in platform_service.known_names(workspace_id):
         raise Invalid("Plataforma desconhecida.")
     try:
-        value = float(str(value).replace(",", "."))
-    except ValueError:
+        value = parse_number(value)
+    except (ValueError, OverflowError):
         raise Invalid("Valor inválido.")
     if metric == "roi_min":
         if not -100 <= value <= 100000:

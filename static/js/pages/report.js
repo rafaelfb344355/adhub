@@ -10,14 +10,15 @@ import { OTHER, platformColor } from "../charts.js";
 const root = document.getElementById("page");
 const wsName = document.body.dataset.workspaceName || "";
 const filters = new GlobalFilters();
+let seq = 0;
 
 const section = (title, ...children) => el("section", { class: "rp-section" }, el("h2", { text: title }), ...children);
 const table = (head, rows) => el("table", { class: "rp-table" },
   el("thead", {}, el("tr", {}, head.map((h, i) => el("th", { class: i ? "num" : "", text: h })))),
   el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c, i) => el("td", { class: i ? "num" : "" }, c))))));
 
-const goalFmt = (metric, v, cur) => (v == null ? "—" : metric === "roas_min" ? roas(v) : metric === "acos_max" ? pct(v, 1)
-  : money(v, cur, metric === "cpa_max" ? 2 : 0));
+const goalFmt = (metric, v, cur) => (v == null ? "—" : metric === "roas_min" ? roas(v) : ["acos_max", "roi_min"].includes(metric) ? pct(v, 1)
+  : money(v, cur, ["cpa_max", "cac_max"].includes(metric) ? 2 : 0));
 
 function filterLabel(f) {
   const parts = [];
@@ -69,17 +70,19 @@ function render(ov, ins, goals) {
 }
 
 async function load() {
+  const my = ++seq;
   clear(root).append(alertBox("info", "Montando o relatório…", ""));
   const qs = filters.query();
   try {
     const [ov, ins, goals] = await Promise.all([api(`/api/dashboard/overview${qs ? "?" + qs : ""}`),
       api(`/api/ml/insights${qs ? "?" + qs : ""}`).catch(() => null), api("/api/goals").catch(() => null)]);
+    if (my !== seq) return;
     if (ov.empty) { clear(root).append(alertBox("info", "Sem dados no recorte.", "Importe dados ou ajuste os filtros.")); return; }
     render(ov, ins, goals);
   } catch (err) {
-    clear(root).append(alertBox("error", "Não foi possível montar o relatório.", err.message));
+    if (my === seq) clear(root).append(alertBox("error", "Não foi possível montar o relatório.", err.message));
   }
 }
 
-filters.init().then(load);
+filters.init().then(load, (err) => clear(root).append(alertBox("error", "Não foi possível carregar os filtros.", err.message)));
 window.addEventListener("filters:changed", load);

@@ -201,8 +201,11 @@ function currencyBlock(fx, canEdit) {
   parts.push(el("div", { class: "ws-form card-pad" },
     el("div", { class: "field" }, el("label", { for: "base-cur", text: "Moeda principal dos relatórios" }), base),
     canEdit ? el("button", { class: "btn btn-secondary", type: "button", onclick: async () => {
+      const changed = base.value !== fx.base_currency && fx.rates.length > 0;
+      if (changed && !(await confirmDialog({ title: `Trocar a moeda principal para ${base.value}?`, confirmLabel: "Trocar",
+        text: `As cotações cadastradas valem em ${fx.base_currency} e serão apagadas. Cadastre de novo em ${base.value}.` }))) return;
       if (await act(() => api("/api/workspaces/current/currency", { method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ base_currency: base.value }) }), "Moeda principal salva.")) load();
+        body: JSON.stringify({ base_currency: base.value }) }), changed ? `Moeda principal salva. Cadastre as cotações em ${base.value}.` : "Moeda principal salva.")) load();
     } }, "Salvar") : null,
     el("p", { class: "dim small", text: fx.data_currencies.length ? `Moedas nos dados: ${fx.data_currencies.join(", ")}.` : "Ainda não há dados importados." })));
   const rows = fx.rates.map((r) => el("tr", {},
