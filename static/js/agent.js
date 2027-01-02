@@ -121,7 +121,9 @@ function messageNode(m) {
   meta.push(el("span", { class: `badge ${m.provider === "regras" ? "badge-muted" : "badge-purple"}` },
     icon(m.provider === "regras" ? "bot" : "sparkles"), m.provider === "regras" ? "Modo de regras" : "IA generativa"));
   const v = m.verification?.status;
-  if (v === "verified" || v === "rules") meta.push(el("span", { class: "badge badge-success", title: "Todos os números citados existem nos seus dados" }, icon("shield-check"), "Números conferidos"));
+  if (v === "verified") meta.push(el("span", { class: "badge badge-success", title: "Todos os números citados existem nos seus dados" }, icon("shield-check"), "Números conferidos"));
+  // No modo de regras ninguém confere a resposta depois: o texto já é montado com os números do contexto.
+  if (v === "rules") meta.push(el("span", { class: "badge badge-success", title: "Resposta montada por regras, sem IA generativa" }, icon("circle-check"), "Calculado direto dos seus dados"));
   if (v === "unverified") meta.push(el("span", { class: "badge badge-warning" }, icon("shield-alert"), "Revise os números"));
   return el("div", { class: "msg msg-ai" },
     el("span", { class: "msg-avatar" }, icon("sparkles", "icon-sm")),

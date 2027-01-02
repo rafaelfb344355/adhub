@@ -35,7 +35,7 @@ _CTRL = re.compile(r"[\x00-\x1f\x7f<>`]")
 
 LONG_TEXT = 700          # frases montadas pelo próprio AdHub: cortar no meio tiraria a ação ou a ressalva
 LONG_KEYS = {"problem", "reason", "action", "caveat", "recommendation", "evidence", "descricao", "acao", "mensagem", "legenda",
-             "notas"}
+             "notas", "explicacao", "observacoes", "nota_lucro"}
 
 
 def sanitize(value, limit: int = MAX_TEXT):
@@ -121,7 +121,7 @@ def _anomalies(anom: dict, by_campaign: dict | None) -> dict:
     negative = [a for a in anom["alerts"] if a["is_negative"]]
     out = {"granularidade": anom.get("granularity"), "metodo": anom.get("method"), "total": anom["counts"]["total"],
            "negativas": len(negative),
-           "nota": "principais traz só as negativas, da mais recente para a mais antiga; as demais são altas ou quedas de custo",
+           "nota": "principais traz só as negativas, da mais recente para a mais antiga; as demais não indicam piora",
            "principais": [{k: a[k] for k in ("scope", "metric_label", "kind", "value", "expected", "change_pct",
                                              "is_negative", "impact", "impact_text")} | {"periodo": a["period"]["label"]}
                           for a in negative[:MAX_ANOMALIES]]}
