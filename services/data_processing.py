@@ -416,6 +416,7 @@ def _read_json(text: str) -> pd.DataFrame:
 _SYNONYM_INDEX = {syn: target for target, syns in COLUMN_SYNONYMS.items() for syn in syns}
 _SYNONYM_ORDER = {syn: n for syns in COLUMN_SYNONYMS.values() for n, syn in enumerate(syns)}
 _TITLE_CURRENCY = re.compile(r"[(\[]\s*([A-Za-z]{3}|[Uu][Ss]\$|[Rr]\$|[$€£])\s*[)\]]")
+_CELL_CURRENCY = re.compile(r"(?<![A-Za-z])(US\$|R\$|€|£)", re.IGNORECASE)
 _PER_UNIT = re.compile(r"\s*/\s*(?=(conv|custo|cost|cli|compra|purchase|result|pedido|order))", re.IGNORECASE)
 # Médias, taxas e valores por unidade nunca são investimento, receita ou contagem.
 _RATE_WORDS = re.compile(r"(^|_)(por|per|avg|average|medio|media|med|taxa|rate)(_|$)")
@@ -1000,6 +1001,15 @@ def _title_currency(mapping: dict) -> str | None:
     return codes[0] if codes else None
 
 
+def _cell_currency(src) -> str | None:
+    """Moeda escrita em todos os valores de investimento, como "US$ 1.234,56". "$" sozinho não diz qual é o dólar ou peso."""
+    if "ad_spend" not in src.columns:
+        return None
+    cells = src["ad_spend"][~src["ad_spend"].map(_is_missing)].astype(str)
+    codes = cells.str.extract(_CELL_CURRENCY)[0].str.lower().map(CURRENCY_ALIASES)
+    return codes.iloc[0] if len(codes) and codes.notna().all() and codes.nunique() == 1 else None
+
+
 def _resolve_currency(src, valid, report, override, default, in_title):
     if override:
         code = normalize_currency(override)
@@ -1010,6 +1020,7 @@ def _resolve_currency(src, valid, report, override, default, in_title):
         elif in_title and in_title != code:
             report.warnings.append(f"O título das colunas diz {in_title}, mas vale a moeda escolhida no envio: {code}.")
         return code, False
+    in_title = in_title or _cell_currency(src)
     if "currency" not in src.columns:
         if in_title:
             return in_title, False
