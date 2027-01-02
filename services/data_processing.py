@@ -644,7 +644,7 @@ def parse_dates(series: pd.Series, report: ImportReport) -> pd.Series:
     iso_mask = iso.notna()
     slash = text.str.extract(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})")
     first, second = pd.to_numeric(slash[0], errors="coerce"), pd.to_numeric(slash[1], errors="coerce")
-    if (second > 12).any() and not (first > 12).any():
+    if (second > 12).sum() > (first > 12).sum():
         dayfirst, report.date_order = False, "mês/dia/ano"
     else:
         dayfirst, report.date_order = True, "dia/mês/ano"
@@ -657,6 +657,12 @@ def parse_dates(series: pd.Series, report: ImportReport) -> pd.Series:
     out[iso_mask] = _to_datetime(iso[iso_mask], format="%Y-%m-%d")
     other = ~iso_mask & text.notna()
     out[other] = _to_datetime(text[other], dayfirst=dayfirst, format="mixed")
+    # O pandas inverte dia e mês por conta própria quando o mês passa de 12: 01/15/2025 entraria calado como 15/01.
+    other_order = (second if dayfirst else first) > 12
+    if other_order.any():
+        out[other_order] = pd.NaT
+        report.warnings.append(f"As datas foram lidas como {report.date_order}. Nesse formato, {int(other_order.sum())} "
+                               "linha(s) têm um mês que não existe e ficaram de fora. Deixe todas no mesmo formato.")
     out[native] = _to_datetime(s[native])
     return out.dt.normalize()
 
