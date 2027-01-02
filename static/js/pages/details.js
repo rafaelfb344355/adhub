@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { CATEGORICAL, barChart, chartCard, CLUSTER_RAMP, dataTable, entityColor, lineChart, METRIC_COLORS, scatterChart } from "../charts.js";
+import { CATEGORICAL, barChart, chartCard, clusterColors, dataTable, entityColor, lineChart, METRIC_COLORS, scatterChart } from "../charts.js";
 import { downloadCsv } from "../csv.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters, pageParam, setPageParams } from "../filters.js";
@@ -83,7 +83,7 @@ function roasBars(data) {
     height: Math.max(220, top.length * 34 + 80) });
   barChart(card.chartHost, { ariaLabel: "ROAS por segmento", labels: top.map((r) => segLabel(r, dims)), values: top.map((r) => r.roas),
     colors: top.map((r) => (single ? entityColor(dims[0].key, r[dims[0].key], allValues) : METRIC_COLORS.roas)),
-    format: roas, labelWidth: single ? 22 : 34, reference: { value: data.totals.roas, label: `Recorte: ${roas(data.totals.roas)}` } });
+    format: roas, labelWidth: single ? 22 : 26, reference: { value: data.totals.roas, label: `Recorte: ${roas(data.totals.roas)}` } });
   dataTable(card.tableHost, [{ label: "Segmento", value: (r) => segLabel(r, dims) },
     { label: "Investimento", numeric: true, value: (r) => money(r.ad_spend, cur) }, { label: "ROAS", numeric: true, value: (r) => roas(r.roas) }], top);
   return card.card;
@@ -227,19 +227,20 @@ function renderClusters(body, r) {
   body.append(el("div", { class: "toolbar card-pad" }, el("div", { class: "field" }, el("label", { for: "entity", text: "Agrupar" }), entitySel)));
   if (r.status !== "ok") { body.append(el("p", { class: "card-pad muted", text: r.message || "Sem dados suficientes." })); return; }
 
+  const colors = clusterColors(r.groups.length);
   const names = Object.fromEntries(r.groups.map((g) => [g.id, `${g.id}. ${g.name}`]));
   const chartHost = el("div", { class: "chart-host chart-tall" });
   const cards = el("div", { class: "cluster-cards" }, r.groups.map((g) => {
-    const n = el("span", { class: "cluster-num", text: String(g.id) }); n.style.backgroundColor = CLUSTER_RAMP[g.id - 1];
+    const n = el("span", { class: "cluster-num", text: String(g.id) }); n.style.backgroundColor = colors[g.id - 1];
     return el("button", { class: "cluster-card", type: "button", "aria-pressed": String(state.highlight === g.id),
       onclick: () => { state.highlight = state.highlight === g.id ? null : g.id; renderClusters(clear(body), r); } }, n,
       el("div", {}, el("h3", { text: g.name }), el("p", { text: g.summary }),
         el("p", { class: "ex", text: `Ex.: ${g.examples.slice(0, 2).join("; ")}` })));
   }));
   body.append(el("div", { class: "seg-layout" }, el("div", {},
-    el("ul", { class: "legend" }, r.groups.map((g) => { const k = el("span", { class: "key-dot" }); k.style.backgroundColor = CLUSTER_RAMP[g.id - 1]; return el("li", {}, k, `Grupo ${g.id}`); })),
+    el("ul", { class: "legend" }, r.groups.map((g) => { const k = el("span", { class: "key-dot" }); k.style.backgroundColor = colors[g.id - 1]; return el("li", {}, k, names[g.id]); })),
     chartHost), cards));
-  scatterChart(chartHost, { points: r.points, colors: CLUSTER_RAMP, highlight: state.highlight, groupNames: names,
+  scatterChart(chartHost, { points: r.points, colors, highlight: state.highlight, groupNames: names,
     xFormat: (v) => moneyCompact(v, cur), yFormat: roas, ariaLabel: "Investimento e ROAS por item, colorido por grupo" });
   body.append(el("p", { class: "method-note", text:
     `K-Means sobre ${r.features.join(", ")}, padronizados. ${r.k} grupos escolhidos pelo silhouette (${num(r.silhouette_best, 2)}, separação ${r.quality}); `

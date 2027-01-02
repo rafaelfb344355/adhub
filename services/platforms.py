@@ -23,8 +23,9 @@ CATEGORIES = {
     "other": "Outra",
 }
 
-# Paleta categórica (modo escuro) validada: azul, laranja, aqua, amarelo, magenta, verde, violeta, vermelho
-PALETTE = ["#338CED", "#E76624", "#00A888", "#D28E05", "#E24D8B", "#0AAC23", "#9887EF", "#EB6263"]
+# Paleta categórica (modo escuro): 3:1 ou mais no fundo #171722 e cores separadas também para quem não
+# distingue vermelho e verde (distância OKLab mínima de 14,9 entre duas cores): azul, laranja, aqua, amarelo, magenta, verde, violeta, vermelho
+PALETTE = ["#1D66EE", "#F46904", "#45BBA4", "#FCC233", "#B2458F", "#B9ECD1", "#7E9DFE", "#BB350C"]
 OTHER_COLOR = "#646477"
 MAX_SERIES = 5   # séries por gráfico antes de agrupar em "Outras"
 
@@ -40,19 +41,19 @@ class Platform:
 BUILTIN: tuple[Platform, ...] = (
     Platform("Google Ads", "search_social", ("google", "google_ads", "adwords", "google_adwords", "gads",
                                             "google_search", "google_display", "google_shopping", "performance_max"),
-             "#338CED"),
+             "#1D66EE"),
     Platform("Meta Ads", "search_social", ("meta", "meta_ads", "facebook", "facebook_ads", "fb", "fb_ads", "instagram",
                                           "instagram_ads", "ig", "insta", "meta_facebook", "facebook_instagram",
-                                          "audience_network", "messenger"), "#E76624"),
+                                          "audience_network", "messenger"), "#F46904"),
     Platform("TikTok Ads", "search_social", ("tiktok", "tiktok_ads", "tik_tok", "tik_tok_ads", "tt",
-                                            "tiktok_for_business"), "#E24D8B"),
-    Platform("LinkedIn Ads", "search_social", ("linkedin", "linkedin_ads", "linkedin_campaign_manager"), "#00A888"),
+                                            "tiktok_for_business"), "#B2458F"),
+    Platform("LinkedIn Ads", "search_social", ("linkedin", "linkedin_ads", "linkedin_campaign_manager"), "#45BBA4"),
     Platform("Microsoft Advertising", "search_social", ("microsoft", "microsoft_ads", "microsoft_advertising", "bing",
-                                                        "bing_ads", "msads", "ms_ads"), "#D28E05"),
-    Platform("Amazon Ads", "retail", ("amazon", "amazon_ads", "amazon_advertising", "amazon_sponsored"), "#0AAC23"),
+                                                        "bing_ads", "msads", "ms_ads"), "#FCC233"),
+    Platform("Amazon Ads", "retail", ("amazon", "amazon_ads", "amazon_advertising", "amazon_sponsored"), "#B9ECD1"),
     Platform("Mercado Ads", "retail", ("mercado_ads", "mercado_livre", "mercadolivre", "mercado_livre_ads",
-                                      "mercadolibre", "meli", "mercado_libre"), "#9887EF"),
-    Platform("YouTube Ads", "video", ("youtube", "youtube_ads", "yt_ads"), "#EB6263"),
+                                      "mercadolibre", "meli", "mercado_libre"), "#7E9DFE"),
+    Platform("YouTube Ads", "video", ("youtube", "youtube_ads", "yt_ads"), "#BB350C"),
     Platform("Shopee Ads", "retail", ("shopee", "shopee_ads")),
     Platform("Magalu Ads", "retail", ("magalu", "magalu_ads", "magazine_luiza", "magazineluiza")),
     Platform("Pinterest Ads", "search_social", ("pinterest", "pinterest_ads")),

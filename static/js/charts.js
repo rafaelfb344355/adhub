@@ -4,25 +4,25 @@
 import { clear, el } from "./dom.js";
 import { icon } from "./ui.js";
 
-// Paletas por tema. No claro, as mesmas oito matizes vêm em passos escuros o bastante para o fundo branco
-// (paleta de referência validada para daltonismo nos dois modos). A cor segue a entidade nos dois temas.
+// Paletas por tema. No claro, as mesmas oito matizes vêm em passos escuros o bastante para o fundo branco:
+// contraste de 3:1 ou mais e distância OKLab mínima de 9,6 entre duas cores, também com protanopia e deuteranopia. A cor segue a entidade nos dois temas.
 const THEMES = {
   dark: {
     metric: { revenue: "#22C55E", ad_spend: "#8B5CF6", roas: "#06B6D4", cpa: "#F59E0B", ctr: "#C084FC" },
-    palette: ["#338CED", "#E76624", "#00A888", "#D28E05", "#E24D8B", "#0AAC23", "#9887EF", "#EB6263"],
+    palette: ["#1D66EE", "#F46904", "#45BBA4", "#FCC233", "#B2458F", "#B9ECD1", "#7E9DFE", "#BB350C"],
     categorical: ["#3B82F6", "#EA580C", "#DB2777", "#06B6D4", "#F59E0B", "#22C55E", "#C084FC", "#EF4444"],
-    ramp: ["#EDE9FE", "#C4B5FD", "#A78BFA", "#8B5CF6", "#6D28D9"],
+    ramp: ["#E9E3FF", "#8A5BF5", "#2BB3F3", "#12967F", "#F6A112"],
     compare: { a: "#8B5CF6", b: "#06B6D4" }, other: "#646477", band: "rgba(139, 92, 246, 0.16)",
-    ink: { text: "#F8FAFC", secondary: "#A1A1B5", dim: "#646477", grid: "rgba(41, 41, 58, 0.75)", axis: "#29293A",
+    ink: { text: "#F8FAFC", secondary: "#A1A1B5", dim: "#8E8EA4", grid: "rgba(41, 41, 58, 0.75)", axis: "#29293A",
       tooltip: "#1D1D2B", surface: "#171722", accent: "#C084FC" },
   },
   light: {
     metric: { revenue: "#16A34A", ad_spend: "#7C3AED", roas: "#0891B2", cpa: "#D97706", ctr: "#A855F7" },
-    palette: ["#257DE0", "#F47230", "#00B894", "#F2A600", "#EE7FAC", "#008A17", "#6A4CE2", "#EC4647"],
+    palette: ["#1E3A8A", "#B74410", "#2D7B78", "#E06D00", "#D966DB", "#1AA77F", "#6D55E0", "#8F102C"],
     categorical: ["#2563EB", "#EA580C", "#DB2777", "#0891B2", "#D97706", "#16A34A", "#9333EA", "#DC2626"],
-    ramp: ["#5B21B6", "#7C3AED", "#A78BFA", "#C4B5FD", "#DDD6FE"],
-    compare: { a: "#7C3AED", b: "#0891B2" }, other: "#9CA3AF", band: "rgba(124, 58, 237, 0.12)",
-    ink: { text: "#111827", secondary: "#4B5563", dim: "#9CA3AF", grid: "rgba(17, 24, 39, 0.08)", axis: "#D1D5DB",
+    ramp: ["#4C1D95", "#A33BEF", "#0369A1", "#0A5F57", "#B45309"],
+    compare: { a: "#7C3AED", b: "#0891B2" }, other: "#6B7280", band: "rgba(124, 58, 237, 0.12)",
+    ink: { text: "#111827", secondary: "#4B5563", dim: "#5F6673", grid: "rgba(17, 24, 39, 0.08)", axis: "#D1D5DB",
       tooltip: "#FFFFFF", surface: "#FFFFFF", accent: "#7C3AED" },
   },
 };
@@ -43,8 +43,10 @@ function toTheme(color, theme) {
   if (String(color).toUpperCase() === THEMES.dark.other.toUpperCase()) return THEMES[theme].other;
   return color;
 }
-setPlatformColors({ "Google Ads": "#338CED", "Meta Ads": "#E76624", "TikTok Ads": "#E24D8B" });
-export const CLUSTER_RAMP = [...T.ramp]; // grupo 1 = maior ROAS
+setPlatformColors({ "Google Ads": "#1D66EE", "Meta Ads": "#F46904", "TikTok Ads": "#B2458F" });
+const CLUSTER_RAMP = [...T.ramp];
+/** Cores de k grupos, as mais distantes entre si primeiro (2 grupos: roxo e âmbar). */
+export const clusterColors = (k) => ([[1], [1, 4], [1, 2, 4], [0, 1, 2, 4]][k - 1] || [0, 1, 2, 3, 4]).map((i) => CLUSTER_RAMP[i]);
 export const CATEGORICAL = [...T.categorical];
 export const COMPARE = { ...T.compare };
 export let OTHER = T.other;
@@ -53,6 +55,8 @@ const INK = { ...T.ink };
 const FONT = '"Inter", system-ui, sans-serif';
 
 export const platformColor = (name) => PLATFORM_COLORS[name] || OTHER;
+/** O relatório é sempre papel branco, mesmo no tema escuro. */
+export const paperColor = (name) => toTheme(serverPlatformColors[name] || THEMES.dark.other, "light");
 export function entityColor(dimension, value, allValues = []) {
   if (dimension === "platform") return platformColor(value);
   const i = allValues.indexOf(value);
@@ -118,12 +122,12 @@ const refLine = {
     ctx.strokeStyle = INK.text;
     ctx.globalAlpha = 0.7;
     ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(x, top - 4); ctx.lineTo(x, bottom); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, top - 16); ctx.lineTo(x, bottom); ctx.stroke();
     ctx.globalAlpha = 1;
     ctx.font = `12px ${FONT}`;
     ctx.fillStyle = INK.secondary;
     ctx.textAlign = x > right - 130 ? "right" : "left";
-    ctx.fillText(opts.label, x + (ctx.textAlign === "left" ? 6 : -6), top + 4);
+    ctx.fillText(opts.label, x + (ctx.textAlign === "left" ? 6 : -6), top - 7);
     ctx.restore();
   },
 };
@@ -139,7 +143,13 @@ const barEndLabels = {
     ctx.textBaseline = "middle";
     chart.getDatasetMeta(0).data.forEach((bar, i) => {
       const v = chart.data.datasets[0].data[i];
-      if (v != null) ctx.fillText(opts.format(v), bar.x + 8, bar.y);
+      if (v == null) return;
+      const text = opts.format(v);
+      // Fundo do cartão atrás do número: a linha de referência não risca o valor.
+      ctx.fillStyle = INK.surface;
+      ctx.fillRect(bar.x + 4, bar.y - 9, ctx.measureText(text).width + 8, 18);
+      ctx.fillStyle = INK.text;
+      ctx.fillText(text, bar.x + 8, bar.y);
     });
     ctx.restore();
   },
@@ -254,12 +264,13 @@ export function barChart(host, { labels, values, colors, format, ariaLabel, refe
     ticks: { color: INK.text, font: { size: 12 }, autoSkip: false, callback(v) { return truncate(this.getLabelForValue(v), labelWidth); } } };
   o.plugins.tooltip.callbacks = { title: (it) => it[0].label, label: (c) => ` ${format(c.parsed.x)}` };
   o.plugins.barEndLabels = { format };
-  if (reference) { o.plugins.refLine = reference; o.layout = { padding: { top: 20 } }; }
+  o.layout.padding.right = 48;      // espaço do rótulo da maior barra
+  if (reference) { o.plugins.refLine = reference; o.layout.padding.top = 22; }
   return mount(host, {
     type: "bar", ariaLabel,
     data: { labels, datasets: [{ data: values, backgroundColor: colors, borderRadius: 4, borderSkipped: "start",
       maxBarThickness: 26, categoryPercentage: 0.72 }] },
-    options: o, plugins: [barEndLabels, refLine],
+    options: o, plugins: [refLine, barEndLabels],
   });
 }
 
@@ -270,9 +281,11 @@ export function scatterChart(host, { points, colors, highlight, xFormat, yFormat
   const o = base();
   o.interaction = { mode: "nearest", intersect: false };
   o.scales.x = { type: "logarithmic", grid: { color: INK.grid }, border: { color: INK.axis },
-    title: { display: true, text: "Investimento (escala log)", color: INK.dim, font: { size: 11 } },
-    ticks: { color: INK.secondary, font: { size: 11 }, maxTicksLimit: 6, callback: (v) => { const e = Math.log10(v); return Math.abs(e - Math.round(e)) < 1e-6 ? xFormat(v) : ""; } } };
-  o.scales.y.title = { display: true, text: "ROAS", color: INK.dim, font: { size: 11 } };
+    title: { display: true, text: "Investimento (escala log)", color: INK.secondary, font: { size: 11 } },
+    // Só 1, 2 e 5 vezes as potências de 10: valores redondos que não se encostam.
+    afterBuildTicks: (s) => { s.ticks = s.ticks.filter((t) => [1, 2, 5].includes(Number((t.value / 10 ** Math.floor(Math.log10(t.value) + 1e-9)).toFixed(3)))); },
+    ticks: { color: INK.secondary, font: { size: 11 }, maxRotation: 0, callback: (v) => xFormat(v) } };
+  o.scales.y.title = { display: true, text: "ROAS", color: INK.secondary, font: { size: 11 } };
   o.scales.y.ticks.callback = (v) => yFormat(v);
   o.plugins.tooltip.callbacks = {
     title: (it) => it[0].raw.name,
@@ -282,7 +295,7 @@ export function scatterChart(host, { points, colors, highlight, xFormat, yFormat
     type: "scatter", ariaLabel,
     data: { datasets: Object.entries(byGroup).map(([g, pts]) => {
       const dim = highlight != null && Number(g) !== highlight;
-      return { groupId: Number(g), label: groupNames[g], data: pts, pointRadius: dim ? 2.5 : 4, pointHoverRadius: 6,
+      return { groupId: Number(g), label: groupNames[g], data: pts, pointRadius: dim ? 3 : 5.5, pointHoverRadius: 7,
         backgroundColor: dim ? "rgba(100, 100, 119, 0.35)" : colors[Number(g) - 1], borderColor: INK.surface, borderWidth: 1 };
     }) },
     options: o,
@@ -379,6 +392,14 @@ export function applyTheme(theme) {
   CLUSTER_RAMP.splice(0, CLUSTER_RAMP.length, ...to.ramp); CATEGORICAL.splice(0, CATEGORICAL.length, ...to.categorical);
   OTHER = to.other; FORECAST_BAND = to.band;
   setPlatformColors({});
+  // Legendas, ícones e barras têm a cor escrita no elemento: troca junto com os gráficos.
+  const hex = (c) => (c.startsWith("rgb(") ? "#" + c.match(/\d+/g).map((n) => Number(n).toString(16).padStart(2, "0")).join("") : c).toUpperCase();
+  for (const node of document.querySelectorAll("[style]")) {
+    for (const prop of ["color", "backgroundColor", "borderColor"]) {
+      const next = node.style[prop] && map.get(hex(node.style[prop]));
+      if (next) node.style[prop] = next;
+    }
+  }
   if (!window.Chart) return;
   window.Chart.defaults.color = INK.secondary;
   for (const chart of Object.values(window.Chart.instances || {})) {
