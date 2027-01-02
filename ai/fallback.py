@@ -196,7 +196,8 @@ def _entities(q: str, ctx) -> list[dict]:
 
 def _about(ent: dict | None, scope: str | None) -> bool:
     """O alerta (ou anomalia) é desta plataforma ou campanha?"""
-    return ent is None or scope == ent["nome"] or (ent["tipo"] == "plataforma" and (scope or "").endswith(f"({ent['nome']})"))
+    return ent is None or scope == ent["nome"] or (ent["tipo"] == "plataforma" and (
+        (scope or "").endswith(f"({ent['nome']})") or (scope or "").startswith(f"{ent['nome']} / ")))       # campanha com e sem nome
 
 
 # ---- meses

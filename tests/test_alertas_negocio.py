@@ -226,7 +226,7 @@ def _campaign_anomalies(client, app, names):
     with app.app_context():
         from services.dashboard_service import load_context
         ws = personal_ws("ana@orga.com")
-        return alert_service._extras(ws, {}, load_context(ws, FilterSpec())["frame"]["date"].max())["anomalies"]
+        return alert_service._extras(ws, {}, load_context(ws, FilterSpec())["frame"])["anomalies"]
 
 
 def test_campaign_detector_has_a_ceiling_and_logs_the_cut(client, app, monkeypatch, caplog):
@@ -236,3 +236,19 @@ def test_campaign_detector_has_a_ceiling_and_logs_the_cut(client, app, monkeypat
         found = _campaign_anomalies(client, app, True)
     assert "2 ficaram de fora" in caplog.text
     assert {a["scope"] for a in found if a.get("entity_type") == "campaign"} == {"Goog Search (Google Ads)"}     # a maior em investimento
+
+
+@pytest.mark.parametrize("names", [True, False])
+def test_platform_anomaly_gives_way_to_the_campaign_that_explains_it(client, app, names):
+    found = _campaign_anomalies(client, app, names)
+    campaign = "Goog Search (Google Ads)" if names else "Google Ads / Search / BR / Casa"
+    explained = {(a["metric"], a["period"]["start"]) for a in found if a["scope"] == campaign}
+    assert explained
+    assert not [a for a in found if a["scope"] == "Google Ads" and (a["metric"], a["period"]["start"]) in explained]
+
+
+def test_agent_finds_the_alerts_of_a_campaign_without_name():
+    from ai.fallback import _about
+    google = {"tipo": "plataforma", "nome": "Google Ads"}
+    assert _about(google, "Google Ads / Search / BR / Casa") and _about(google, "Marca (Google Ads)")
+    assert not _about(google, "Meta Ads / Search / BR / Casa")
