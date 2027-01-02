@@ -4,7 +4,10 @@ campanhas e as métricas, ou nada."""
 from __future__ import annotations
 
 import hashlib
+import threading
 from pathlib import Path
+
+from sqlalchemy import text
 
 from database.connection import get_session
 from database.models import Dataset
@@ -16,6 +19,8 @@ SAMPLE_FILE = Path(__file__).resolve().parent.parent / "sample_data" / "global_a
 # Base do botão "Carregar dados de demonstração": loja fictícia brasileira com sazonalidade e eventos
 # plantados (gabarito em sample_data/GABARITO_DEMO.md). A base antiga continua sendo usada pelos testes.
 DEMO_FILE = Path(__file__).resolve().parent.parent / "sample_data" / "demo_loja_brasil_2025.csv"
+
+_LOCKS: dict[int, threading.Lock] = {}
 
 
 class NeedsPlatformMapping(Exception):
@@ -117,7 +122,17 @@ def _replace_rows(workspace_id: int, rows, filename: str) -> None:
         ds.report_json = report
 
 
-def import_file(*, workspace_id: int, user_id: int | None, raw: bytes, filename: str, storage,
+def import_file(*, workspace_id: int, **kwargs) -> Dataset:
+    """Importa um arquivo (argumentos em _import_file). Uma importação por vez em cada workspace: dois envios
+    juntos do mesmo arquivo passariam os dois pela checagem de repetido e dobrariam os totais."""
+    with _LOCKS.setdefault(workspace_id, threading.Lock()):
+        session = get_session()
+        if session.get_bind().dialect.name == "postgresql":          # vários processos
+            session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": 8_000_000 + workspace_id})
+        return _import_file(workspace_id=workspace_id, **kwargs)
+
+
+def _import_file(*, workspace_id: int, user_id: int | None, raw: bytes, filename: str, storage,
                 currency: str | None = None, replace: bool = False, is_demo: bool = False,
                 platform_map: dict | None = None, file_platform: str | None = None,
                 overlap: str | None = None, may_replace=lambda uploaded_by: True) -> Dataset:

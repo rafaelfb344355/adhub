@@ -367,3 +367,30 @@ def test_filter_value_with_comma_in_the_name(client):
     assert "Busca, marca" in client.get("/api/filters/options").get_json()["campaign_type"]
     ov = client.get("/api/dashboard/overview", query_string={"campaign_type": "Busca, marca"}).get_json()
     assert ov["kpis"]["ad_spend"] == 100
+
+
+def test_same_file_twice_at_once_enters_only_once(tmp_path, monkeypatch):
+    """B-05: dois envios juntos passavam os dois pela checagem de repetido e dobravam os totais."""
+    import threading
+    import time
+    from services import import_service
+    from services.auth_service import create_user
+    from tests.conftest import PASSWORD
+    app = create_app("testing", {"UPLOAD_FOLDER": str(tmp_path / "up"), "SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 'b05.db'}"})
+    with app.app_context():
+        create_user("ana@orga.com", "Ana", PASSWORD)
+    read = import_service.process_file
+    monkeypatch.setattr(import_service, "process_file", lambda *a, **k: (time.sleep(0.3), read(*a, **k))[1])
+    clients = [app.test_client(), app.test_client()]
+    for c in clients:
+        login(c)
+    tokens = [api_token(c) for c in clients]
+    raw = b"data;plataforma;campanha;investimento;receita\n2026-01-01;Google;A;100;300\n"
+    codes = []
+    threads = [threading.Thread(target=lambda c=c, t=t: codes.append(upload(c, raw, token=t).status_code)) for c, t in zip(clients, tokens)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(codes) == [201, 409]
+    assert clients[0].get("/api/dashboard/overview").get_json()["kpis"]["ad_spend"] == 100
