@@ -59,7 +59,9 @@ async function loadAlerts() {
     const r = await api("/api/alerts?status=open&kind=problem,risk&per_page=5");
     alerts = r.alerts; openTotal = r.total;
   } catch { alerts = []; openTotal = 0; }
-  if (openTotal) { count.textContent = openTotal > 9 ? "9+" : String(openTotal); count.hidden = false; }
+  count.textContent = openTotal > 9 ? "9+" : String(openTotal);
+  count.hidden = !openTotal;
+  if (!pop.hidden) renderPop();
 }
 
 function renderPop() {
@@ -92,7 +94,7 @@ document.addEventListener("keydown", (e) => {
   setOpen(false);
   if (!pop.hidden) { pop.hidden = true; notifBtn.focus(); }
 });
-if (notifBtn) loadAlerts();
+if (notifBtn) { loadAlerts(); window.addEventListener("alerts:changed", loadAlerts); }   // metas e alertas mudam o sino
 
 // Seletor de workspace: a troca é validada no servidor; depois recarrega a página inteira.
 const wsBtn = document.getElementById("ws-btn");

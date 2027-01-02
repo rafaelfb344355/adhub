@@ -114,9 +114,14 @@ def save_config(workspace_id: int, user_id: int, body: dict) -> dict:
                 raise Invalid("Cooldown deve ficar entre 0 e 2160 horas.")
             r.cooldown_hours = c
     s.flush()
-    s.execute(AlertRun.__table__.delete().where(AlertRun.workspace_id == workspace_id))   # força reavaliação
+    mark_stale(workspace_id)
     s.commit()
     return config(workspace_id)
+
+
+def mark_stale(workspace_id: int) -> None:
+    """Regra ou meta mudou: a próxima consulta aos alertas reavalia, sem esperar os 15 minutos."""
+    get_session().execute(AlertRun.__table__.delete().where(AlertRun.workspace_id == workspace_id))
 
 
 # --------------------------------------------------------------------------- avaliação

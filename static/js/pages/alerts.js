@@ -60,7 +60,7 @@ function alertCard(a, reload) {
       document.body.dataset.guest === "true" ? null : el("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: async () => {
         try {
           await api(`/api/alerts/${a.id}/${a.status === "open" ? "resolve" : "reopen"}`, { method: "POST" });
-          toast(a.status === "open" ? "Alerta marcado como resolvido." : "Alerta reaberto."); reload();
+          toast(a.status === "open" ? "Alerta marcado como resolvido." : "Alerta reaberto."); reload(); window.dispatchEvent(new Event("alerts:changed"));
         } catch (err) { toast(err.message, "error"); }
       } }, icon(a.status === "open" ? "check" : "rotate-ccw", "icon-sm"), a.status === "open" ? "Marcar como resolvido" : "Reabrir")));
 }
@@ -74,7 +74,7 @@ function tabsBar() {
     el("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async (e) => {
       const btn = e.currentTarget;                  // depois do await, e.currentTarget já é nulo
       btn.disabled = true;
-      try { const r = await api("/api/alerts/refresh", { method: "POST" }); toast(`Reavaliado: ${r.created} novo(s), ${r.auto_resolved} resolvido(s) sozinho(s).`); load(); }
+      try { const r = await api("/api/alerts/refresh", { method: "POST" }); toast(`Reavaliado: ${r.created} novo(s), ${r.auto_resolved} resolvido(s) sozinho(s).`); load(); window.dispatchEvent(new Event("alerts:changed")); }
       catch (err) { toast(err.message, "error"); btn.disabled = false; }
     } }, icon("refresh-cw", "icon-sm"), "Reavaliar agora"));
 }

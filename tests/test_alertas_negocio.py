@@ -9,7 +9,7 @@ from machine_learning import anomaly_detection
 from services import alert_engine as eng
 from services.data_processing import process_file
 from services.segments import add_campaign_key
-from tests.conftest import api_token, login
+from tests.conftest import api_token, json_req, login
 from tests.test_alerts import _cfg, _df
 from tests.test_melhorias_tcc import DEMO
 
@@ -165,3 +165,17 @@ def test_ctr_wear_is_a_hypothesis_to_check_on_the_platform(demo):
     worn = [a for a in demo.get("/api/alerts?per_page=100").get_json()["alerts"]
             if a["category"] == "fatigue" and "TikTok" in a["entity"]]
     assert "pode ser desgaste do criativo" in worn[0]["recommendation"] and "Confira a frequência" in worn[0]["recommendation"]
+
+
+def test_goals_change_alerts_right_away(client):
+    """C-23: criar ou apagar meta só aparecia nos alertas depois de 15 minutos."""
+    from tests.test_imports_api import upload
+    login(client)
+    raw = "data;plataforma;campanha;investimento;receita\n" + "".join(f"2026-01-{d:02d};Google;A;100;300\n" for d in range(1, 32))
+    upload(client, raw.encode())
+    open_goals = lambda: [a for a in client.get("/api/alerts?status=open").get_json()["alerts"] if a["category"] == "goal_breach"]
+    assert open_goals() == []
+    goal = json_req(client, "POST", "/api/goals", {"metric": "roas_min", "value": 5}).get_json()["goals"][0]
+    assert len(open_goals()) == 1
+    json_req(client, "DELETE", f"/api/goals/{goal['id']}")
+    assert open_goals() == []

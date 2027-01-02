@@ -30,7 +30,7 @@ function statusTable(data) {
         i.reason ? el("div", { class: "dim small", text: i.reason }) : null),
       el("td", { class: "num row-actions" }, data.can_edit ? el("button", { class: "btn btn-ghost btn-sm", type: "button",
         "aria-label": `Excluir meta ${i.metric_label} ${i.scope}`, onclick: async () => {
-          try { render(await api(`/api/goals/${i.id}`, { method: "DELETE" }), data); toast("Meta excluída."); }
+          try { render(await api(`/api/goals/${i.id}`, { method: "DELETE" }), data); toast("Meta excluída."); window.dispatchEvent(new Event("alerts:changed")); }
           catch (err) { toast(err.message, "error"); }
         } }, icon("trash-2", "icon-sm")) : null));
   });
@@ -65,7 +65,7 @@ function form(data, extra) {
       try {
         const r = await api("/api/goals", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ metric: metric.value, platform: platform.value || null, value: value.value }) });
-        value.value = ""; render(r, extra); toast("Meta salva.");
+        value.value = ""; render(r, extra); toast("Meta salva."); window.dispatchEvent(new Event("alerts:changed"));
       } catch (err) { if (err.status === 400) fieldError(value, err.message); else toast(err.message, "error"); }
     } }, el("div", { class: "field" }, el("label", { for: "goal-metric", text: "Tipo" }), metric),
       el("div", { class: "field" }, el("label", { for: "goal-platform", text: "Plataforma" }), platform),

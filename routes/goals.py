@@ -4,7 +4,7 @@ from flask import Blueprint, g, jsonify, render_template, request
 from database.connection import get_session
 from database.repositories import AuditRepository, GoalRepository
 from security.workspaces import can_edit_workspace, workspace_required
-from services import goals_service, platform_service
+from services import alert_service, goals_service, platform_service
 
 bp = Blueprint("goals", __name__)
 
@@ -37,6 +37,7 @@ def save():
         return jsonify(error="Só proprietário ou administrador podem definir metas."), 403
     b = request.get_json(silent=True) or {}
     goals_service.save(g.access.id, g.user.id, b.get("platform"), str(b.get("metric", "")), b.get("value"))
+    alert_service.mark_stale(g.access.id)
     get_session().commit()
     AuditRepository.log("goal_saved", g.access.id, g.user.id, detail=f"{b.get('platform') or 'todas'} {b.get('metric')} {b.get('value')}")
     return jsonify(goals_service.status(g.access.id)), 201
@@ -49,5 +50,6 @@ def delete(goal_id):
         return jsonify(error="Só proprietário ou administrador podem excluir metas."), 403
     if not GoalRepository.delete(g.access.id, goal_id):
         return jsonify(error="Meta não encontrada."), 404
+    alert_service.mark_stale(g.access.id)
     get_session().commit()
     return jsonify(goals_service.status(g.access.id))
