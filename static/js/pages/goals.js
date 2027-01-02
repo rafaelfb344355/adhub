@@ -1,19 +1,12 @@
 // Metas e orçamento: situação no último mês completo e cadastro (proprietário/administrador).
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
-import { money, num, pct, roas } from "../format.js";
+import { goalValue, num } from "../format.js";
 import { alertBox, demoBanner, fieldError, icon, toast } from "../ui.js";
 
 const root = document.getElementById("page");
 const STATUS = { ok: ["badge-success", "circle-check", "Dentro da meta"], breach: ["badge-error", "triangle-alert", "Fora da meta"],
   no_data: ["badge-muted", "info", "Sem comparação"] };
-
-function fmt(metric, v, cur) {
-  if (v == null) return "—";
-  if (metric === "roas_min") return roas(v);
-  if (metric === "acos_max" || metric === "roi_min") return pct(v, 1);
-  return money(v, cur, metric === "cpa_max" || metric === "cac_max" ? 2 : 0);
-}
 
 function statusTable(data) {
   if (!data.goals.length) return null;
@@ -23,14 +16,14 @@ function statusTable(data) {
     const [cls, ic, txt] = STATUS[i.status];
     return el("tr", {},
       el("td", {}, el("strong", { text: i.metric_label }), el("div", { class: "dim small", text: i.scope })),
-      el("td", { class: "num", text: fmt(i.metric, i.value, data.base_currency) }),
-      el("td", { class: "num", text: fmt(i.metric, i.actual, cur) }),
+      el("td", { class: "num", text: goalValue(i.metric, i.value, data.base_currency) }),
+      el("td", { class: "num", text: goalValue(i.metric, i.actual, cur) }),
       el("td", {}, el("span", { class: `badge ${cls}` }, icon(ic), txt),
         i.used_pct != null ? el("div", { class: "dim small", text: `${num(i.used_pct, 0)}% do orçamento usado` }) : null,
         i.reason ? el("div", { class: "dim small", text: i.reason }) : null),
       el("td", { class: "num row-actions" }, data.can_edit ? el("button", { class: "btn btn-ghost btn-sm", type: "button",
         "aria-label": `Excluir meta ${i.metric_label} ${i.scope}`, onclick: async () => {
-          try { render(await api(`/api/goals/${i.id}`, { method: "DELETE" }), data); toast("Meta excluída."); }
+          try { render(await api(`/api/goals/${i.id}`, { method: "DELETE" }), data); toast("Meta excluída."); window.dispatchEvent(new Event("alerts:changed")); }
           catch (err) { toast(err.message, "error"); }
         } }, icon("trash-2", "icon-sm")) : null));
   });
@@ -65,7 +58,7 @@ function form(data, extra) {
       try {
         const r = await api("/api/goals", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ metric: metric.value, platform: platform.value || null, value: value.value }) });
-        value.value = ""; render(r, extra); toast("Meta salva.");
+        value.value = ""; render(r, extra); toast("Meta salva."); window.dispatchEvent(new Event("alerts:changed"));
       } catch (err) { if (err.status === 400) fieldError(value, err.message); else toast(err.message, "error"); }
     } }, el("div", { class: "field" }, el("label", { for: "goal-metric", text: "Tipo" }), metric),
       el("div", { class: "field" }, el("label", { for: "goal-platform", text: "Plataforma" }), platform),

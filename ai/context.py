@@ -179,7 +179,7 @@ def _budget(plan: dict) -> dict:
     if plan.get("status") != "ok":
         return {"status": plan.get("status"), "mensagem": plan.get("message")}
     return {"janela_dias": plan["days"], "objetivo": plan["basis"], "valor_movido": plan["moved"], "valor_ganho_estimado": plan["gain"],
-            "valor_ganho_minimo": plan["gain_low"], "valor_ganho_maximo": plan["gain_high"], "chance_de_ganho_pct": plan["probability"] * 100,
+            "valor_ganho_minimo": plan["gain_low"], "valor_ganho_maximo": plan["gain_high"], "ganho_estimado_pct": plan["gain_pct"],
             "campanhas": [{"campanha": r["campaign"], "investimento_atual": r["spend"], "investimento_sugerido": r["suggested"],
                            "variacao_pct": r["change_pct"], "valor_do_proximo_real": r["marginal_return"]}
                           for r in plan["rows"] if abs(r["change_pct"]) >= 2],
@@ -261,6 +261,11 @@ def _safe(fn, *args):
 
 def build(workspace_id: int, spec: FilterSpec) -> dict:
     """Monta o contexto completo. Devolve {'context': dict, 'hash': str, 'empty': bool}."""
+    with dashboard_service.shared_reads():
+        return _build(workspace_id, spec)
+
+
+def _build(workspace_id: int, spec: FilterSpec) -> dict:
     ov = dashboard_service.overview(workspace_id, spec)
     meta = ov["meta"]
     if ov.get("empty"):

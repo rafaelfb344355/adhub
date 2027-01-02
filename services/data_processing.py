@@ -272,6 +272,18 @@ def _head_rows(text: str, sep: str) -> list[tuple[int, list[str]]]:
     return out
 
 
+def _line_numbers(body: io.StringIO, sep: str, before: int) -> list[int]:
+    """Linha do arquivo em que começa cada linha de dados. O pandas pula as vazias, e um texto entre aspas pode
+    ocupar várias, então contar de uma em uma apontaria para a linha errada."""
+    reader = csv.reader(body, delimiter=sep)
+    out, line = [], before + 1
+    for row in reader:
+        if len(row) > 1 or (row and row[0].strip()):
+            out.append(line)
+        line = before + reader.line_num + 1
+    return out[1:]            # a primeira é o cabeçalho
+
+
 def _find_header(rows: list[list]) -> tuple[int, int]:
     """(posição, colunas reconhecidas) da linha de cabeçalho. Relatórios exportados costumam trazer título e
     período antes da tabela; sem pelo menos duas colunas conhecidas, vale a primeira linha."""
@@ -348,6 +360,7 @@ def read_raw(raw: bytes, filename: str, report: ImportReport) -> pd.DataFrame:
                                "e envie outra vez.") from exc
         report.decimal_mark = "da própria planilha"
         df = df.dropna(how="all")
+        lines = list(df.index + skipped + 2)
     elif ext == "json":
         text, report.encoding = _decode(raw)
         df = _read_json(text)
@@ -362,11 +375,16 @@ def read_raw(raw: bytes, filename: str, report: ImportReport) -> pd.DataFrame:
         body = io.StringIO(text, newline=None)
         for _ in range(skipped):
             body.readline()
+        start = body.tell()
         try:
             df = pd.read_csv(body, sep=sep, dtype=str, keep_default_na=False,
                              skip_blank_lines=True, engine="python")
         except Exception as exc:
             raise ImportError_(_text_error(exc, skipped)) from exc
+        body.seek(start)
+        lines = _line_numbers(body, sep, skipped)
+        if len(lines) != len(df):        # linhas malformadas que o pandas junta: fica a contagem simples
+            lines = list(range(skipped + 2, skipped + 2 + len(df)))
 
     if df.empty or len(df.columns) == 0:
         raise ImportError_("O arquivo não contém linhas de dados.")
@@ -374,7 +392,7 @@ def read_raw(raw: bytes, filename: str, report: ImportReport) -> pd.DataFrame:
         raise ImportError_(f"O arquivo tem {len(df):,} linhas; o limite por importação é {MAX_ROWS:,}.")
     # Linha no arquivo original (cabeçalho = linha 1) para o relatório.
     df = df.reset_index(drop=True)
-    df["__row"] = np.arange(len(df)) + (2 + skipped if ext in ("csv", "tsv", "txt", "xlsx") else 1)
+    df["__row"] = np.arange(1, len(df) + 1) if ext == "json" else lines
     if skipped:
         report.warnings.append(f"As colunas começam na linha {skipped + 1}; o que vinha antes (título e período) "
                                "não entrou na conta.")
@@ -416,9 +434,14 @@ def _read_json(text: str) -> pd.DataFrame:
 _SYNONYM_INDEX = {syn: target for target, syns in COLUMN_SYNONYMS.items() for syn in syns}
 _SYNONYM_ORDER = {syn: n for syns in COLUMN_SYNONYMS.values() for n, syn in enumerate(syns)}
 _TITLE_CURRENCY = re.compile(r"[(\[]\s*([A-Za-z]{3}|[Uu][Ss]\$|[Rr]\$|[$€£])\s*[)\]]")
+_CELL_CURRENCY = re.compile(r"(?<![A-Za-z])(US\$|R\$|€|£)", re.IGNORECASE)
 _PER_UNIT = re.compile(r"\s*/\s*(?=(conv|custo|cost|cli|compra|purchase|result|pedido|order))", re.IGNORECASE)
 # Médias, taxas e valores por unidade nunca são investimento, receita ou contagem.
 _RATE_WORDS = re.compile(r"(^|_)(por|per|avg|average|medio|media|med|taxa|rate)(_|$)")
+
+# "Network (with search partners)" e "Rede (com parceiros de pesquisa)" dividem o Google por rede; não dizem qual é a
+# plataforma do arquivo.
+_SEARCH_PARTNERS = re.compile(r"^(network|rede)_.*(partner|parceir)")
 
 
 def _split_currency(col) -> tuple[str, str | None]:
@@ -451,13 +474,14 @@ def _known_target(col) -> tuple[str | None, tuple]:
     if full in _SYNONYM_INDEX:
         return _SYNONYM_INDEX[full], (0, _SYNONYM_ORDER[full])
     target = _SYNONYM_INDEX.get(short)
-    # "Network (with search partners)" divide o Google por rede; não diz qual é a plataforma do arquivo.
-    if target and target != "platform":
+    if target and target != "platform":      # "Plataforma (origem)" só entra por semelhança, com aviso
         return target, (1, _SYNONYM_ORDER[short])
     return None, ()
 
 
 def _similar_target(col) -> str | None:
+    if _SEARCH_PARTNERS.search(_column_keys(col)[0]):
+        return None
     for key in dict.fromkeys(_column_keys(col)):
         for close in difflib.get_close_matches(key, _SYNONYM_INDEX.keys(), n=1, cutoff=0.86):
             target = _SYNONYM_INDEX[close]
@@ -500,6 +524,9 @@ def map_columns(columns: list[str], report: ImportReport) -> dict[str, str]:
                                        "Confira se está certo.")
         elif target not in DERIVED:           # outra versão de CTR, CPC... também é só recalculada
             report.columns_ignored.append(str(col))
+            if _SEARCH_PARTNERS.search(_column_keys(col)[0]):
+                report.warnings.append(f'A coluna "{col}" divide os resultados dentro do Google e não diz qual é a '
+                                       "plataforma do arquivo. Ela não foi usada.")
 
     report.derived_recalculated = [t for t in DERIVED if t in used]
     for item in report.columns_identified:
@@ -590,12 +617,25 @@ def parse_number(v, decimal_mark: str):
 # --------------------------------------------------------------------------- #
 
 OLDEST_DATE = pd.Timestamp("2000-01-01")
+MONTHS = ("janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
+          "novembro", "dezembro")
 
 
 def _to_datetime(values: pd.Series, **kw) -> pd.Series:
     """Datas que não cabem no calendário do pandas (ano 0205, por exemplo) viram ausentes, sem derrubar o arquivo."""
     out = pd.to_datetime(values, errors="coerce", **kw)
     return out.where(out.dt.year.between(1700, 2250)).astype("datetime64[ns]")
+
+
+def _spelled_out(text: pd.Series) -> pd.Series:
+    """"2 de janeiro de 2025" e "1 de jan. de 2025" -> "2025-1-2". O pandas só conhece os meses em inglês."""
+    parts = text.str.extract(r"^(\d{1,2})º?(?:\s+de\s+|[\s/-]+)([^\W\d_]{3,9})\.?(?:\s+de\s+|[\s/-]+)((?:20)?\d{2})$")
+
+    def number(name):
+        token = normalize_token(name)
+        return next((n for n, full in enumerate(MONTHS, 1) if len(token) > 2 and full.startswith(token)), None)
+    month = parts[1].map(number, na_action="ignore")
+    return "20" + parts[2].str[-2:] + "-" + month.astype("Int64").astype("string") + "-" + parts[0]
 
 
 def _today() -> pd.Timestamp:
@@ -611,26 +651,34 @@ def parse_dates(series: pd.Series, report: ImportReport) -> pd.Series:
     native = s.map(lambda v: isinstance(v, (pd.Timestamp, np.datetime64)) or hasattr(v, "year"))
     text = s.where(~native).astype("string").str.strip()
 
-    # Ano na frente não tem ambiguidade: 2025-01-05, 2025/01/05, 2025.01.05 e 20250105
+    # Ano na frente ou mês por extenso não têm ambiguidade: 2025-01-05, 2025/01/05, 2025.01.05, 20250105, 5 de jan. de 2025
     iso = text.str.extract(r"^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})(?!\d)")
     compact = text.str.extract(r"^((?:19|20)\d{2})(\d{2})(\d{2})$")
     iso = (iso[0] + "-" + iso[2] + "-" + iso[3]).fillna(compact[0] + "-" + compact[1] + "-" + compact[2])
+    year_first = iso.notna().all()
+    iso = iso.fillna(_spelled_out(text.where(iso.isna())))
     iso_mask = iso.notna()
     slash = text.str.extract(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})")
     first, second = pd.to_numeric(slash[0], errors="coerce"), pd.to_numeric(slash[1], errors="coerce")
-    if (second > 12).any() and not (first > 12).any():
+    if (second > 12).sum() > (first > 12).sum():
         dayfirst, report.date_order = False, "mês/dia/ano"
     else:
         dayfirst, report.date_order = True, "dia/mês/ano"
         if not (first > 12).any() and slash[0].notna().any():
             report.warnings.append("Datas no formato dd/mm vs mm/dd são ambíguas neste arquivo; foi usado dia/mês/ano.")
-    if iso_mask.all() and text.notna().any():
+    if year_first and text.notna().any():
         report.date_order = "ano-mês-dia"
 
     out = pd.Series(pd.NaT, index=s.index, dtype="datetime64[ns]")
     out[iso_mask] = _to_datetime(iso[iso_mask], format="%Y-%m-%d")
     other = ~iso_mask & text.notna()
     out[other] = _to_datetime(text[other], dayfirst=dayfirst, format="mixed")
+    # O pandas inverte dia e mês por conta própria quando o mês passa de 12: 01/15/2025 entraria calado como 15/01.
+    other_order = (second if dayfirst else first) > 12
+    if other_order.any():
+        out[other_order] = pd.NaT
+        report.warnings.append(f"As datas foram lidas como {report.date_order}. Nesse formato, {int(other_order.sum())} "
+                               "linha(s) têm um mês que não existe e ficaram de fora. Deixe todas no mesmo formato.")
     out[native] = _to_datetime(s[native])
     return out.dt.normalize()
 
@@ -884,11 +932,16 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
     else:
         out["currency"] = report.currency
 
-    # 7) Duplicatas exatas
-    key_cols = ["date", "platform", *DIMENSIONS, "campaign_name", *METRICS]
-    dup = out[key_cols].duplicated(keep="first") & valid
+    # 7) Duplicatas exatas: iguais em tudo, também no que o AdHub não usa. Dois produtos ou dois grupos de anúncios
+    # podem ter os mesmos números no dia e são linhas diferentes.
+    key_cols = ["date", "platform", *DIMENSIONS, "campaign_name", "product", *NUMERIC, "currency"]
+    unused = [c for c in src.columns if c != "__row" and c not in out.columns]
+    lines = out.loc[valid, key_cols]
+    lines = lines[lines.duplicated(keep=False)]
+    lines = pd.concat([lines, src.loc[lines.index, unused].astype(str)], axis=1)
+    dup = lines.index[lines.duplicated()]
     _add_drop(reasons, "linha duplicada", rows[dup])
-    valid &= ~dup
+    valid[dup] = False
 
     report.drop_reasons = sorted(
         ({"reason": r, "count": len(v), "rows": sorted(v)[:20]} for r, v in reasons.items()),
@@ -1000,6 +1053,15 @@ def _title_currency(mapping: dict) -> str | None:
     return codes[0] if codes else None
 
 
+def _cell_currency(src) -> str | None:
+    """Moeda escrita em todos os valores de investimento, como "US$ 1.234,56". "$" sozinho não diz qual é o dólar ou peso."""
+    if "ad_spend" not in src.columns:
+        return None
+    cells = src["ad_spend"][~src["ad_spend"].map(_is_missing)].astype(str)
+    codes = cells.str.extract(_CELL_CURRENCY)[0].str.lower().map(CURRENCY_ALIASES)
+    return codes.iloc[0] if len(codes) and codes.notna().all() and codes.nunique() == 1 else None
+
+
 def _resolve_currency(src, valid, report, override, default, in_title):
     if override:
         code = normalize_currency(override)
@@ -1010,6 +1072,7 @@ def _resolve_currency(src, valid, report, override, default, in_title):
         elif in_title and in_title != code:
             report.warnings.append(f"O título das colunas diz {in_title}, mas vale a moeda escolhida no envio: {code}.")
         return code, False
+    in_title = in_title or _cell_currency(src)
     if "currency" not in src.columns:
         if in_title:
             return in_title, False

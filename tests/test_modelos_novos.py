@@ -143,6 +143,9 @@ def test_campaign_drop_that_follows_the_account_is_not_an_alert():
 def test_demo_end_to_end(demo, app):
     ins = demo.get("/api/ml/insights").get_json()
     assert ins["budget_plan"]["status"] == "ok" and "budget_plan" in {r["id"] for r in ins["recommendations"]}
+    # a estimativa vem em % da margem, ao lado do que a simulação mediu, e não como "chance de mais de 99%"
+    plan_card = next(r for r in ins["recommendations"] if r["id"] == "budget_plan")
+    assert plan_card["indicator"]["value"] == "+10%" and "6,6%" in plan_card["caveat"]
     assert not {"pause_to_scale", "platform_shift"} & {r["id"] for r in ins["recommendations"]}      # não se contradizem
     assert "Vídeo - Organizadores (TikTok Ads)" in {i["scope"] for i in ins["fatigue"]}
 
@@ -193,3 +196,30 @@ def test_group_matches_aggregate_with_missing_values():
         for got, want in zip(rows, expected):
             assert {k: got[k] for k in want} == pytest.approx(want)
     assert metrics.group(df, "a")[2]["unavailable"] == ["revenue", "clicks"]
+
+
+def test_short_period_is_not_classified(demo):
+    """C-19: um único dia bastava para mandar escalar e pausar campanhas."""
+    r = demo.get("/api/ml/classification?start=2025-12-31&end=2025-12-31").get_json()
+    assert r["status"] == "insufficient" and "tem 1 dia," in r["message"]
+    i = demo.get("/api/ml/insights?start=2025-12-31&end=2025-12-31").get_json()
+    assert "tem 1 dia," in i["classification_message"]
+    assert demo.get("/api/ml/classification?start=2025-12-25&end=2025-12-31").get_json()["status"] == "ok"
+
+
+def test_short_period_without_history_does_not_move_budget(client):
+    """Sem histórico para o plano de verba, a conta simples mandava mover verba com um dia de vendas."""
+    from tests.test_imports_api import upload
+    login(client)
+    raw = "data;plataforma;campanha;investimento;receita\n" + "".join(
+        f"2026-01-0{d};{p};{p};100;{rev}\n" for d in range(1, 9) for p, rev in (("Google", 500), ("Meta", 200)))
+    upload(client, raw.encode())
+    ids = lambda q: [r["id"] for r in client.get("/api/ml/insights" + q).get_json()["recommendations"]]
+    assert "platform_shift" in ids("") and ids("?start=2026-01-08&end=2026-01-08") == []
+
+
+def test_insights_say_when_campaigns_were_not_compared(demo):
+    """C-17: com 2 campanhas de Meta Ads a tela afirmava que nenhuma estava abaixo das demais."""
+    i = demo.get("/api/ml/insights?platform=Meta Ads").get_json()
+    assert i["top"] is None and "poucas campanhas" in i["classification_message"]
+    assert demo.get("/api/ml/insights").get_json()["classification_message"] is None

@@ -226,7 +226,7 @@ Cada indicador informa a cobertura: quantas linhas tinham o dado necessário.
 - **Sem duplicados:** impressão digital por regra + entidade + métrica. Um alerta repetido só incrementa as ocorrências.
 - **Cooldown:** um alerta resolvido não reabre antes do prazo.
 - **Resolução automática:** quando a condição some.
-- **Frescor:** reavaliação no máximo a cada 15 minutos por workspace (ou forçada pelo botão "Reavaliar agora").
+- **Frescor:** reavaliação no máximo a cada 15 minutos por workspace (antes disso se dados, regras ou metas mudarem, ou forçada pelo botão "Reavaliar agora").
 
 ## 8. Situação do provedor de e-mail
 

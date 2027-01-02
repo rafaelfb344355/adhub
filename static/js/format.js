@@ -14,6 +14,9 @@ export const moneyCompact = (v, cur = "USD") =>
 export const num = (v, digits = 0) => (v == null ? DASH : nf({ maximumFractionDigits: digits, minimumFractionDigits: digits }).format(v));
 export const pct = (v, digits = 2) => (v == null ? DASH : nf({ maximumFractionDigits: digits, minimumFractionDigits: digits }).format(v) + "%");
 export const roas = (v) => (v == null ? DASH : nf({ maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(v) + "x");
+// Valor de uma meta (e do alerta de meta) na unidade dela.
+export const goalValue = (metric, v, cur) => (v == null ? DASH : metric === "roas_min" ? roas(v)
+  : ["acos_max", "roi_min"].includes(metric) ? pct(v, 1) : money(v, cur, ["cpa_max", "cac_max"].includes(metric) ? 2 : 0));
 export const date = (iso) => {
   if (!iso) return DASH;
   const [y, m, d] = iso.slice(0, 10).split("-");

@@ -28,6 +28,8 @@ export async function api(url, options = {}) {
   if (res.status === 401) { window.location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search); }
   const body = await res.json().catch(() => ({}));
   if (res.status === 409 && body.code === "workspace_changed") {
+    // A página recarrega já no outro workspace: quem mostra o aviso é o app.js, depois de recarregar.
+    try { sessionStorage.setItem("adhub:ws-changed", options.method && options.method !== "GET" ? "write" : "read"); } catch { /* sem aviso */ }
     window.location.reload();
     throw new ApiError(body.error, 409, body);
   }

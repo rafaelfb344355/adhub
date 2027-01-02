@@ -14,6 +14,7 @@ from datetime import date, timedelta
 from urllib.parse import quote
 
 from machine_learning import trend_detection
+from machine_learning.classification import MIN_DAYS
 from machine_learning.common import pt
 from services import metrics, ml_service
 from services.dashboard_service import load_context
@@ -80,11 +81,12 @@ def _budget_plan(plan: dict, cur: str) -> dict | None:
                    "em vez de supor que o ROAS médio se mantém."),
         "action": (f"Mova {_money(plan['moved'], cur)} sem mudar o total. Aumente {', '.join(change(r) for r in up[:3])}; "
                    f"reduza {', '.join(change(r) for r in down[:3])}. Reavalie em duas semanas."),
-        "indicator": {"label": "Chance de ganho segundo o modelo", "value": f"{'mais de 99' if plan['probability'] > .99 else pt(plan['probability'] * 100, 0)}%"},
+        "indicator": {"label": f"Ganho estimado, em relação à {what} de {plan['days']} dias", "value": f"+{pt(plan['gain_pct'], 0)}%"},
         "impact": {"value": plan["gain"], "text": (f"cerca de {_money(plan['gain'], cur)} de {what} a mais em {plan['days']} dias "
                                                     f"(faixa de 80%: {_money(plan['gain_low'], cur)} a {_money(plan['gain_high'], cur)})")},
         "caveat": ("Estimativa a partir do histórico, não de um experimento: supõe que as condições recentes se mantêm e usa a "
-                   "atribuição de cada plataforma. Mude aos poucos."),
+                   "atribuição de cada plataforma. Em 100 lojas simuladas, o ganho médio de margem foi de 6,6%; em conta real "
+                   "ainda não foi testado. Mude aos poucos."),
         "link": "/dashboard#plano",
     }
 
@@ -221,6 +223,8 @@ def insights(workspace_id: int, spec: FilterSpec) -> dict:
     # só entram quando o modelo não pode ser estimado; nunca as duas coisas, que poderiam se contradizer.
     if plan["status"] in ("ok", "no_change"):
         budget = [_budget_plan(plan, cur)]
+    elif (spec.days() or MIN_DAYS) < MIN_DAYS:           # um dia de vendas não justifica mover verba
+        budget = []
     else:
         budget = [_pause_to_scale(cls, cur), _platform_shift(metrics.group(df, "platform"), cur)]
     candidates = [*budget, _forecast_drop(fc, cur), *_recent_anomalies(anom, cur, df["date"].max().date()),
@@ -239,6 +243,8 @@ def insights(workspace_id: int, spec: FilterSpec) -> dict:
         "budget_plan": plan, "fatigue": worn.get("items", []),
         "best_campaigns": rk.get("best", [])[:3],
         "worst_campaigns": rk.get("worst", [])[:3],
+        # preenchida quando as campanhas não puderam ser comparadas: "nenhuma vai mal" seria falso
+        "classification_message": cls.get("message"),
         "ranking_rule": rk.get("rule"), "ranking_min_spend": rk.get("min_spend"),
         "anomalies": negative_alerts,
         "anomaly_seasonal": _seasonal_peaks(anom),

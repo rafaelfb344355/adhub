@@ -13,6 +13,7 @@ const MAX_LEN = 1000;
 let status = null;
 let sessionId = null;
 let busy = false;
+let conversation = 0;                                 // muda ao abrir outra conversa: resposta atrasada não entra nela
 let view = "chat"; // chat | history
 
 const load = () => { try { return JSON.parse(sessionStorage.getItem(STATE_KEY) || "{}"); } catch { return {}; } };
@@ -127,7 +128,7 @@ function messageNode(m) {
   meta.push(el("span", { class: `badge ${m.provider === "regras" ? "badge-muted" : "badge-purple"}` },
     icon(m.provider === "regras" ? "bot" : "sparkles"), m.provider === "regras" ? "Modo de regras" : "IA generativa"));
   const v = m.verification?.status;
-  if (v === "verified") meta.push(el("span", { class: "badge badge-success", title: "Todos os números citados existem nos seus dados" }, icon("shield-check"), "Números conferidos"));
+  if (v === "verified") meta.push(el("span", { class: "badge badge-success", title: "Todos os números citados existem nos seus dados. Confira a qual campanha cada um se refere." }, icon("shield-check"), "Números conferidos"));
   // No modo de regras ninguém confere a resposta depois: o texto já é montado com os números do contexto.
   if (v === "rules") meta.push(el("span", { class: "badge badge-success", title: "Resposta montada por regras, sem IA generativa" }, icon("circle-check"), "Calculado direto dos seus dados"));
   if (v === "unverified") meta.push(el("span", { class: "badge badge-warning" }, icon("shield-alert"), "Revise os números"));
@@ -180,6 +181,8 @@ async function renderHistory() {
 }
 
 async function openSession(id) {
+  conversation += 1;
+  busy = false; sendBtn.disabled = false;
   sessionId = id;
   save({ sessionId: id });
   if (!id) { renderChat([]); input.focus(); return; }
@@ -191,6 +194,7 @@ async function send(text) {
   const message = (text ?? input.value).trim();
   if (!message || busy) return;
   if (view !== "chat") renderChat([]);
+  const mine = conversation;
   busy = true;
   sendBtn.disabled = true;
   input.value = ""; autosize();
@@ -202,14 +206,16 @@ async function send(text) {
   try {
     const r = await api("/api/agent/chat", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message, session_id: sessionId, filters: activeFilters() }) });
+    if (mine !== conversation) return;             // abriu outra conversa enquanto esta respondia
     sessionId = r.session_id; save({ sessionId });
     t.replaceWith(messageNode(r.message));
   } catch (err) {
+    if (mine !== conversation) return;
     t.replaceWith(el("div", { class: "msg msg-ai" }, el("span", { class: "msg-avatar" }, icon("circle-x", "icon-sm")),
       el("div", { class: "msg-card msg-error" }, el("p", { text: err.status === 429 ? "Muitas perguntas seguidas. Aguarde um instante." : `Não consegui responder: ${err.message}` }))));
     input.value = message; autosize();
   } finally {
-    busy = false; sendBtn.disabled = false; scrollDown(); input.focus();
+    if (mine === conversation) { busy = false; sendBtn.disabled = false; scrollDown(); input.focus(); }
   }
 }
 

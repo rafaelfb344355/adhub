@@ -6,11 +6,12 @@ resolução (manual e automática) e histórico.
 - Resolvido manualmente: a mesma condição só gera alerta novo depois do cooldown da categoria.
 - Se a condição deixa de existir na reavaliação, o alerta é resolvido automaticamente
   ("resolution = auto"), e o histórico mostra isso.
-- A avaliação roda quando os dados mudam ou a cada 15 minutos ao consultar a lista, ao
+- A avaliação roda quando os dados, as regras ou as metas mudam, ou a cada 15 minutos ao consultar a lista, ao
   forçar ("Reavaliar agora") e pelo comando `flask alerts-run` (agendável).
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import threading
 from datetime import datetime, timedelta, timezone
@@ -19,11 +20,12 @@ from sqlalchemy import func, select
 
 from database.connection import get_session
 from database.models import Alert, AlertRule, AlertRun
-from database.repositories import ModelResultRepository
+from database.repositories import GoalRepository, ModelResultRepository
 from services import alert_engine as eng
 from services import metrics
 from services.dashboard_service import load_context
 from services.filters import FilterSpec
+from services.numbers import parse_number
 
 log = logging.getLogger("adhub.alerts")
 STALE_AFTER = timedelta(minutes=15)
@@ -95,7 +97,7 @@ def save_config(workspace_id: int, user_id: int, body: dict) -> dict:
             r.enabled = bool(val["enabled"])
         if "threshold" in val and eng.CATEGORIES[cat][1] is not None:
             try:
-                t = float(str(val["threshold"]).replace(",", "."))
+                t = parse_number(val["threshold"])
             except ValueError:
                 raise Invalid(f"Limiar inválido em {eng.CATEGORIES[cat][4]}.")
             if not -100 <= t <= 1000:
@@ -114,9 +116,16 @@ def save_config(workspace_id: int, user_id: int, body: dict) -> dict:
                 raise Invalid("Cooldown deve ficar entre 0 e 2160 horas.")
             r.cooldown_hours = c
     s.flush()
-    s.execute(AlertRun.__table__.delete().where(AlertRun.workspace_id == workspace_id))   # força reavaliação
     s.commit()
     return config(workspace_id)
+
+
+def _fingerprint(workspace_id: int) -> str:
+    """Dados, regras e metas: se um deles mudar, a próxima consulta reavalia sem esperar os 15 minutos, mesmo
+    que a mudança tenha chegado durante uma avaliação."""
+    goals = [(g.platform, g.metric, g.value) for g in GoalRepository.list(workspace_id)]
+    raw = repr((ModelResultRepository.fingerprint(workspace_id), config(workspace_id), goals))
+    return hashlib.sha256(raw.encode()).hexdigest()
 
 
 # --------------------------------------------------------------------------- avaliação
@@ -202,7 +211,7 @@ def _refresh_locked(workspace_id: int, force: bool, started) -> dict:
     if s.get_bind().dialect.name == "postgresql":
         from sqlalchemy import text
         s.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": 7_000_000 + workspace_id})
-    fp = ModelResultRepository.fingerprint(workspace_id)
+    fp = _fingerprint(workspace_id)
     run = s.scalar(select(AlertRun).where(AlertRun.workspace_id == workspace_id))
     if run and run.data_fingerprint == fp and (
             (not force and _now() - _aware(run.ran_at) < STALE_AFTER) or _aware(run.ran_at) >= started):

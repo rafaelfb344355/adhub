@@ -98,8 +98,10 @@ def build_index(ctx) -> dict[str, list[float]]:
             for n in extract_numbers(o):          # números dentro de textos (recomendações, motivos)
                 add(n["value"], None if n["kind"] == "plain" else n["kind"])
         elif isinstance(o, dict):
+            # em {"change_pct": {"revenue": -24.9, "roas": -14.7}} tudo é percentual, seja qual for a chave de dentro
+            percent = bool(key) and key.endswith("_pct")
             for k, v in o.items():
-                walk(v, k if _key_type(k) else key)
+                walk(v, key if percent or not _key_type(k) else k)
         elif isinstance(o, (list, tuple)):
             for v in o:
                 walk(v, key)

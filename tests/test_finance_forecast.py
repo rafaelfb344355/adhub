@@ -127,3 +127,20 @@ def test_forecast_api_records_runs(client):
     assert {x["target"] for x in runs["runs"]} == {"ad_spend", "revenue", "conversions"}
     again = client.get("/api/ml/forecast/daily?horizon=30").get_json()
     assert again["cached"] and client.get("/api/ml/forecast/runs").get_json()["pagination"]["total"] == 3
+
+
+def test_finance_with_only_the_start_date_keeps_the_filter(client, app):
+    """B-27: só com "De" preenchido, a conta voltava aos últimos 30 dias sem avisar."""
+    from database.repositories import UserRepository, WorkspaceRepository
+    from services import finance_service
+    from services.filters import FilterSpec
+    login(client)
+    raw = "data;plataforma;campanha;investimento;receita\n" + "".join(
+        f"{d:%Y-%m-%d};Google;A;100;300\n" for d in pd.date_range("2025-01-01", "2025-06-30"))
+    upload(client, raw.encode())
+    screen = client.get("/api/finance/summary?start=2025-03-01").get_json()["current"]
+    assert screen["ad_spend"] == 12200 and screen["period"]["label"] == "período dos filtros"
+    with app.app_context():
+        ws = WorkspaceRepository.personal_of(UserRepository.by_email("ana@orga.com").id).id
+        agent = finance_service.summary(ws, FilterSpec.from_args({"start": "2025-03-01"}))["current"]
+        assert agent["ad_spend"] == 12200

@@ -132,10 +132,25 @@ def test_overlapping_period_asks_before_adding_twice(admin):
     assert spend() == 100 + 59 * 110 + 31
 
 
-def test_replacing_everything_removes_the_old_import(admin):
+def test_replacing_everything_removes_the_old_import_and_its_file(admin, tmp_path):
+    files = lambda: sorted(p.name.split("_", 1)[1] for p in (tmp_path / "uploads").rglob("*.csv"))
+    upload(admin, daily(["2025-01-01", "2025-01-02"]), "a.csv")
+    second = daily(["2025-01-01"], spend=70)
+    assert upload(admin, second, "b.csv", overlap="replace").status_code == 201
+    assert files() == ["a.csv", "b.csv"]                                  # a.csv ainda tem o dia 2
+    assert upload(admin, daily(["2025-01-02"], spend=70), "c.csv", overlap="replace").status_code == 201
+    assert [i["filename"] for i in admin.get("/api/imports").get_json()["imports"]] == ["c.csv", "b.csv"]
+    assert files() == ["b.csv", "c.csv"]
+    assert upload(admin, second, "b2.csv", replace="true").status_code == 201     # o mesmo arquivo de novo
+    assert files() == ["b2.csv", "c.csv"]
+
+
+def test_failed_replace_keeps_the_old_file(admin, tmp_path, monkeypatch):
+    from database.repositories import CampaignRepository
     upload(admin, daily(["2025-01-01"]), "a.csv")
-    assert upload(admin, daily(["2025-01-01"], spend=70), "b.csv", overlap="replace").status_code == 201
-    assert [i["filename"] for i in admin.get("/api/imports").get_json()["imports"]] == ["b.csv"]
+    monkeypatch.setattr(CampaignRepository, "bulk_insert", staticmethod(lambda *a: 1 / 0))
+    assert upload(admin, daily(["2025-01-01"], spend=70), "b.csv", overlap="replace").status_code == 500
+    assert [p.name.split("_", 1)[1] for p in (tmp_path / "uploads").rglob("*.csv")] == ["a.csv"]
 
 
 def test_same_period_of_other_campaign_or_platform_is_not_overlap(admin):
@@ -144,6 +159,38 @@ def test_same_period_of_other_campaign_or_platform_is_not_overlap(admin):
         assert upload(admin, daily(days, **kw), name).status_code == 201
     br, pt = (f"date,platform,campaign,country,ad_spend\n2025-03-01,Google,A,{c},10\n".encode() for c in ("Brasil", "Portugal"))
     assert upload(admin, br, "br.csv").status_code == upload(admin, pt, "pt.csv").status_code == 201
+
+
+def test_overlap_by_product_compares_each_product_with_itself(admin):
+    def products(names, campaign="", spend=10):
+        rows = "".join(f"2025-03-01,Google,{campaign},{n},{spend + i}\n" for i, n in enumerate(names))
+        return ("date,platform,campaign,product,ad_spend\n" + rows).encode()
+    assert upload(admin, products("ABC"), "a.csv").status_code == 201
+    assert upload(admin, products("DE"), "b.csv").status_code == 201                       # outros produtos: não repete
+    assert upload(admin, products("CDF", spend=20), "c.csv").get_json()["rows"] == 2       # só C e D
+    # com nome de campanha, o produto que só um dos arquivos informa não separa
+    assert upload(admin, products("XY", "Verão"), "d.csv").status_code == 201
+    no_product = "date,platform,campaign,ad_spend\n2025-03-01,Google,Verão,20\n".encode()
+    assert upload(admin, no_product, "e.csv").get_json()["rows"] == 2
+
+
+@pytest.mark.parametrize("campaign", [None, "Verão"])
+def test_overlap_check_does_not_multiply_products_of_the_day(monkeypatch, campaign):
+    """Cruzar só por dia e campanha dava 300 x 300 pares por dia e derrubava o servidor de 512 MB."""
+    import tracemalloc
+
+    from services import import_service
+    days, products = pd.date_range("2025-01-01", periods=10), [f"SKU {n}" for n in range(300)]
+    frame = pd.DataFrame([(d, "Google Ads", campaign, p) for d in days for p in products],
+                         columns=["date", "platform", "campaign_name", "product"])
+    frame[["campaign_type", "industry", "country"]] = "Não informado"
+    stored = frame.assign(date=frame["date"].dt.date, id=range(len(frame)), dataset_id=1)
+    monkeypatch.setattr(import_service.CampaignRepository, "stored_rows", staticmethod(lambda *a: stored))
+    tracemalloc.start()
+    found = import_service._overlap(1, frame, None)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert len(found) == 3000 and peak < 10 * 1024 * 1024, f"{peak / 1024 / 1024:.0f} MB"
 
 
 META_EXPORT = (b"Campaign name,Reporting starts,Reporting ends,Amount spent (USD),Impressions,Clicks (all),Results\n"
@@ -160,6 +207,18 @@ def test_file_without_platform_column_asks_which_one(admin):
     body = r.get_json()
     assert r.status_code == 201 and body["rows_imported"] == 2 and body["currency"] == "USD"
     assert body["report"]["platforms"] == {"Meta Ads": 2} and body["report"]["highlights"]   # sem receita: avisa
+
+
+@pytest.mark.parametrize("column,values", [("Network (with search partners)", ("Google search", "Search partners")),
+                                           ("Rede (com parceiros de pesquisa)", ("Pesquisa Google", "Parceiros de pesquisa"))])
+def test_google_network_column_is_not_the_platform(admin, column, values):
+    raw = (f"Day,Campaign,{column},Cost,Conversions\n" + "".join(
+        f"2025-03-0{d},Marca,{v},{d}0.5,{d}\n" for d, v in enumerate(values, 1))).encode()
+    body = upload(admin, raw).get_json()
+    assert body["code"] == "file_platform_required" and body["rows"] == 2                 # e não "Search partners"?
+    report = upload(admin, raw, platform="Google Ads").get_json()["report"]
+    assert report["platforms"] == {"Google Ads": 2} and report["columns_ignored"] == [column]
+    assert any(f'"{column}"' in w and "não foi usada" in w for w in report["warnings"])
 
 
 def test_file_platform_can_be_a_new_one(admin):
@@ -367,3 +426,30 @@ def test_filter_value_with_comma_in_the_name(client):
     assert "Busca, marca" in client.get("/api/filters/options").get_json()["campaign_type"]
     ov = client.get("/api/dashboard/overview", query_string={"campaign_type": "Busca, marca"}).get_json()
     assert ov["kpis"]["ad_spend"] == 100
+
+
+def test_same_file_twice_at_once_enters_only_once(tmp_path, monkeypatch):
+    """B-05: dois envios juntos passavam os dois pela checagem de repetido e dobravam os totais."""
+    import threading
+    import time
+    from services import import_service
+    from services.auth_service import create_user
+    from tests.conftest import PASSWORD
+    app = create_app("testing", {"UPLOAD_FOLDER": str(tmp_path / "up"), "SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 'b05.db'}"})
+    with app.app_context():
+        create_user("ana@orga.com", "Ana", PASSWORD)
+    read = import_service.process_file
+    monkeypatch.setattr(import_service, "process_file", lambda *a, **k: (time.sleep(0.3), read(*a, **k))[1])
+    clients = [app.test_client(), app.test_client()]
+    for c in clients:
+        login(c)
+    tokens = [api_token(c) for c in clients]
+    raw = b"data;plataforma;campanha;investimento;receita\n2026-01-01;Google;A;100;300\n"
+    codes = []
+    threads = [threading.Thread(target=lambda c=c, t=t: codes.append(upload(c, raw, token=t).status_code)) for c, t in zip(clients, tokens)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(codes) == [201, 409]
+    assert clients[0].get("/api/dashboard/overview").get_json()["kpis"]["ad_spend"] == 100

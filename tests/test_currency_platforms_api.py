@@ -103,8 +103,13 @@ def test_changing_base_currency_drops_old_rates(client):
 
 def test_rate_accepts_brazilian_format(client):
     login(client)
-    r = json_req(client, "POST", "/api/workspaces/current/rates", {"currency": "USD", "rate": "4.100,50", "valid_from": "2026-01-01"})
-    assert r.get_json()["rates"][0]["rate"] == 4100.5
+    # "5.432" é dólar a 5,432: lido como milhar, todo valor em USD ficaria mil vezes maior
+    for typed, saved in (("4.100,50", 4100.5), ("5.432", 5.432), ("5,432", 5.432), ("1.234.567", None)):
+        r = json_req(client, "POST", "/api/workspaces/current/rates", {"currency": "USD", "rate": typed, "valid_from": "2026-01-01"})
+        if saved is None:                                                # lido como 1234567, acima do limite da cotação
+            assert r.status_code == 400
+        else:
+            assert r.get_json()["rates"][0]["rate"] == saved
     for bad in ("1e999", "nan", ""):
         assert json_req(client, "POST", "/api/workspaces/current/rates",
                         {"currency": "USD", "rate": bad, "valid_from": "2026-01-01"}).status_code == 400

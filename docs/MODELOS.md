@@ -23,16 +23,23 @@ depois do início, e não diz desde quando a campanha piora. O modelo de desgast
 3. aplica Mann-Kendall em janelas de 10 semanas, com correção de Benjamini-Hochberg para múltiplos testes;
 4. só avisa se a piora passar de 30%.
 
-**Resultado em 100 lojas simuladas.** A alternativa simples é a regra "caiu 30% em relação às 4 semanas anteriores".
+**Resultado em 100 lojas simuladas.** A alternativa simples é a regra "caiu 30% em relação às 4 semanas anteriores". Ela
+aparece pura e com os mesmos dois filtros do modelo: ignorar campanhas com pouco volume e descontar o movimento das outras.
 
 | Cenário | Método | Desgastes achados em 16 semanas | Atraso mediano | Lojas com alarme falso no fim do ano | Lojas com alarme falso em algum mês |
 | --- | --- | --- | --- | --- | --- |
 | Ruído independente | Modelo | 99% | 8 semanas | 0% | 9% |
 | Ruído independente | Regra simples | 86% | 7 semanas | 23% | 90% |
+| Ruído independente | Regra simples com os filtros | 84% | 7 semanas | 4% | 25% |
 | Oscilação persistente (estresse) | Modelo | 94% | 7 semanas | 25% | 81% |
 | Oscilação persistente (estresse) | Regra simples | 91% | 6 semanas | 53% | 98% |
+| Oscilação persistente (estresse) | Regra simples com os filtros | 89% | 6 semanas | 21% | 84% |
 
 "Em algum mês" significa pelo menos um alarme falso nas 11 verificações feitas ao longo do ano.
+
+A comparação justa é com a regra filtrada. Em contas estáveis o modelo ganha: acha mais (99% contra 84%) com menos alarme
+falso (9% contra 25%). Em contas que oscilam muito os dois são parecidos, e a maior parte da vantagem sobre a regra pura
+vem dos filtros, não do teste estatístico.
 
 **Limites.** O teste supõe semanas independentes. Quando CTR e conversão oscilam por semanas seguidas, ele erra muito
 mais: 81% das lojas tiveram algum alarme falso no ano. O aviso chega cerca de dois meses depois do início. A data de
@@ -65,6 +72,10 @@ verba porque a campanha vai bem faz a elasticidade parecer maior do que é. O va
 margem em 28 dias) é uma estimativa do modelo. Um teste em uma loja pequena não enxergaria um ganho desse tamanho: em 25
 experimentos grandes de publicidade, o intervalo de confiança mediano do retorno passou de 100 pontos percentuais
 ([Lewis e Rao, 2015](https://ideas.repec.org/a/oup/qjecon/v130y2015i4p1941-1973.html)). Confirmar exige medir em muitas lojas.
+
+**A demonstração promete mais do que a simulação mediu.** R$ 23.750 são 10,2% da margem de 28 dias, acima dos 6,6% medidos
+nas lojas simuladas. E a base de demonstração foi gerada com retorno constante: cada real a mais rende o mesmo. Ela mostra
+como o plano funciona, não a vantagem dele sobre seguir o ROAS médio. Por isso a tela traz os 6,6% ao lado da estimativa.
 
 **O plano não mede a venda que só aconteceu por causa do anúncio.** Ele usa a venda que a plataforma atribui. Na
 demonstração, no ano, só 15% a 16% das vendas de busca da própria marca e de remarketing são de clientes novos, contra 59%

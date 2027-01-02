@@ -369,7 +369,7 @@ def evaluate(df: pd.DataFrame, cfg: dict, currency: str, extras: dict | None = N
                 out.append(Finding("future_risk", "account", "Conta inteira", "revenue", "Risco de queda de receita nos próximos 30 dias",
                                    rev["total"], rev["previous_period"], "Receita dos últimos 30 dias",
                                    "Risco projetado, não prejuízo confirmado. Revise orçamento e campanhas antes do período.",
-                                   f"A previsão do modelo {rev['model_label']} indica {_fmt(rev['change_pct'], digits=1)}% (faixa de 80%: "
+                                   f"A previsão diária (modelo {rev['model_label']}) indica {_fmt(rev['change_pct'], digits=1)}% (faixa de 80%: "
                                    f"{_fmt(rev['low'], currency, 0)} a {_fmt(rev['high'], currency, 0)}). Confiabilidade {rev.get('reliability')}.{context}",
                                    impact=rev["total"] - rev["previous_period"], impact_text="variação projetada da receita",
                                    priority="medium" if event else None, confidence=rev.get("reliability")))

@@ -3,7 +3,7 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
-import { date as fmtDate, money, num, pct, roas } from "../format.js";
+import { date as fmtDate, goalValue, money, num, pct, roas } from "../format.js";
 import { alertBox, icon } from "../ui.js";
 import { OTHER, paperColor } from "../charts.js";
 
@@ -16,9 +16,6 @@ const section = (title, ...children) => el("section", { class: "rp-section" }, e
 const table = (head, rows) => el("table", { class: "rp-table" },
   el("thead", {}, el("tr", {}, head.map((h, i) => el("th", { class: i ? "num" : "", text: h })))),
   el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c, i) => el("td", { class: i ? "num" : "" }, c))))));
-
-const goalFmt = (metric, v, cur) => (v == null ? "—" : metric === "roas_min" ? roas(v) : ["acos_max", "roi_min"].includes(metric) ? pct(v, 1)
-  : money(v, cur, ["cpa_max", "cac_max"].includes(metric) ? 2 : 0));
 
 function filterLabel(f) {
   const parts = [];
@@ -59,7 +56,7 @@ function render(ov, ins, goals) {
     ins?.anomalies?.length ? section("Anomalias", table(["Anomalia", "Período", "Variação vs. esperado"],
       ins.anomalies.map((a) => [`${a.metric_label} em ${a.kind} · ${a.scope}`, a.period.label, `${a.change_pct > 0 ? "+" : ""}${pct(a.change_pct, 0)}`]))) : null,
     goals?.items?.length ? section(`Metas (${goals.period?.label || "—"})`, table(["Meta", "Alvo", "Realizado", "Situação"],
-      goals.items.map((i) => [`${i.metric_label} · ${i.scope}`, goalFmt(i.metric, i.value, goals.base_currency), goalFmt(i.metric, i.actual, goals.currency || goals.base_currency),
+      goals.items.map((i) => [`${i.metric_label} · ${i.scope}`, goalValue(i.metric, i.value, goals.base_currency), goalValue(i.metric, i.actual, goals.currency || goals.base_currency),
         { ok: "Dentro da meta", breach: "Fora da meta", no_data: "Sem comparação" }[i.status]]))) : null,
     m.notes.length ? section("Observações", el("ul", { class: "rp-list" }, m.notes.map((n) => el("li", { text: n })))) : null,
     el("footer", { class: "rp-foot", text: "Métricas calculadas pelo AdHub a partir dos dados importados. Recomendações e alertas vêm dos modelos do AdHub e devem ser revisados antes de qualquer decisão." }));

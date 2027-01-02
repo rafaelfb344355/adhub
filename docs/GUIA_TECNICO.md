@@ -188,7 +188,7 @@ As conversas com o agente são pessoais mesmo em workspaces compartilhados.
 1. **Workspace atual decidido no servidor.** Fica na sessão; a participação é conferida no banco a cada
    requisição (`security/workspaces.py`). Quem é removido perde o acesso na requisição seguinte.
 2. **O frontend não escolhe o tenant.** Ele só envia `X-Workspace-Id` com o workspace que a tela mostra;
-   se divergir da sessão (troca em outra aba), a API responde 409 e a tela recarrega.
+   se divergir da sessão (troca em outra aba), a API responde 409, a tela recarrega e avisa que o envio não foi salvo.
 3. **Toda rota de dados exige workspace.** Um teste percorre todas as rotas e falha se alguma não exigir.
 4. **Toda consulta filtra por `workspace_id`**, em cada tabela do join (`database/repositories.py`).
 5. **Row-Level Security no PostgreSQL** (`database/rls.py`): mesmo uma consulta sem filtro só enxerga
@@ -274,7 +274,8 @@ Uma única camada (`services/metrics.py`) calcula tudo; dashboard e, depois, o a
 
 - Razões sobre somas: ROAS = Σ receita ÷ Σ investimento (não a média dos ROAS diários).
 - Cada razão usa só as linhas que têm numerador e denominador. Um registro sem receita não dilui o ROAS.
-- Com período explícito no filtro, cada KPI mostra a variação contra o período anterior de mesma duração.
+- Com período explícito no filtro, cada KPI mostra a variação contra o período anterior de mesma duração, se os dados cobrirem pelo menos 90% dele.
+  Se não cobrirem, compara o último mês completo com o mês anterior.
   Sem período, compara o último mês completo com o anterior (o card informa qual comparação usou).
 
 ## Limitações conhecidas

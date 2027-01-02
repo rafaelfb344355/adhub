@@ -127,6 +127,48 @@ not-a-date,Google Ads,1000,10,50,1,100
     assert any("Orkut Ads" in w for w in r.warnings)
 
 
+@pytest.mark.parametrize("column", ["Produto", "Moeda", "Novos clientes", "Grupo de anúncios"])
+def test_same_numbers_in_another_product_or_ad_group_are_not_a_duplicate(column):
+    a, b = {"Moeda": ("BRL", "USD"), "Novos clientes": (1, 2)}.get(column, ("Panela", "Frigideira"))
+    rows = [f"2025-01-01,Google,Marca,10,{v}" for v in (a, a, b)] + [f"2025-01-02,Google,Marca,5,{a}"]
+    df, r = process_file((f"Data,Plataforma,Campanha,Investimento,{column}\n" + "\n".join(rows)).encode(), "x.csv")
+    assert df["ad_spend"].sum() == 25 and r.rows_imported == 3
+    assert r.drop_reasons == [{"reason": "linha duplicada", "count": 1, "rows": [3]}]       # só a cópia exata
+
+
+@pytest.mark.parametrize("dates,kept,order", [
+    (["15/01/2025", "01/15/2025", "05/02/2025"], ["2025-01-15", "2025-02-05"], "dia/mês/ano"),
+    (["01/15/2025", "01/16/2025", "02/05/2025", "17/01/2025"], ["2025-01-15", "2025-01-16", "2025-02-05"], "mês/dia/ano"),
+])
+def test_date_in_the_other_order_is_not_swapped_silently(dates, kept, order):
+    csv = "Data,Plataforma,Custo\n" + "".join(f"{d},Google,1{i}\n" for i, d in enumerate(dates))
+    df, r = process_file(csv.encode(), "x.csv")
+    assert list(df["date"].dt.strftime("%Y-%m-%d")) == kept and r.date_order == order
+    assert r.drop_reasons[0]["reason"] == "data ausente ou inválida" and r.drop_reasons[0]["count"] == 1
+    assert any(f"lidas como {order}" in w for w in r.warnings)
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("2 de janeiro de 2025", "2025-01-02"), ("1 de fev. de 2025", "2025-02-01"), ("1º de Março de 2025", "2025-03-01"),
+    ("05/dez/2024", "2024-12-05"), ("3-set-24", "2024-09-03"), ("Jan 4, 2025", "2025-01-04"), ("5 May 2025", "2025-05-05"),
+    ("31 de fevereiro de 2025", None), ("3 июня 2025", None), ("1 de jan. de 2025 - 7 de jan. de 2025", None),      # não existe; período
+])
+def test_dates_spelled_out(text, expected):
+    df, r = process_file(f'Data,Plataforma,Custo\n"{text}",Google,10\n'.encode(), "x.csv")
+    assert list(df["date"].astype(str)) == ([expected] if expected else []) and r.date_order == "dia/mês/ano"
+
+
+def test_report_points_to_the_line_of_the_file():
+    csv = 'Relatório\n\nData,Plataforma,Campanha,Custo\n\n2025-01-01,Google,"Marca\nVerão",10\n  \nxx,Google,B,10\n'
+    df, r = process_file(csv.encode(), "x.csv")
+    assert list(df["source_row"]) == [5] and r.drop_reasons[0]["rows"] == [8]
+    sheet = io.BytesIO()
+    pd.DataFrame([["Data", "Plataforma", "Custo"], ["2025-01-01", "Google", 10], [None] * 3, ["xx", "Google", 10]]
+                 ).to_excel(sheet, index=False, header=False)
+    df, r = process_file(sheet.getvalue(), "x.xlsx")
+    assert list(df["source_row"]) == [2] and r.drop_reasons[0]["rows"] == [4] and r.rows_total == 2
+
+
 def test_missing_values_are_not_zero():
     csv = "date,platform,ad_spend,impressions,clicks,revenue\n2024-01-01,Google Ads,100,,,\n2024-01-02,Google Ads,0,1000,0,0\n"
     df, r = process_file(csv.encode(), "x.csv")
@@ -482,3 +524,13 @@ def test_sheet_that_was_read_is_reported():
     assert any('"Dados"' in w and '"Capa"' in w for w in r.warnings)
     _, r = process_file(workbook(Dados=jan), "x.xlsx")
     assert r.highlights == [] and not any("aba" in w for w in r.warnings)
+
+
+@pytest.mark.parametrize("cells,currency,assumed", [
+    (("US$ 10,00", "US$ 1.234,56"), "USD", False), (("R$ 10,00", "R$ 20,00"), "BRL", False), (("€ 10,00", "€ 20,00"), "EUR", False),
+    (("$ 10,00", "$ 20,00"), "BRL", True), (("AR$ 10,00", "AR$ 20,00"), "BRL", True), (("US$ 10,00", "R$ 20,00"), "BRL", True)])
+def test_currency_symbol_next_to_every_value(cells, currency, assumed):
+    """B-16: "Detectar no arquivo" ignorava o US$ escrito em todas as células e lia como real."""
+    raw = "data;plataforma;campanha;investimento;receita\n" + "".join(f"2026-01-0{i};Google;A;{v};{v}\n" for i, v in enumerate(cells, 1))
+    _, report = process_file(raw.encode(), "a.csv")
+    assert (report.currency, report.currency_assumed) == (currency, assumed)

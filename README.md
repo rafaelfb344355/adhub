@@ -47,7 +47,7 @@ alertas negativos por campanha só 8 são de problema plantado. Os outros 14 nã
 
 Os modelos também foram medidos em 100 lojas simuladas, sempre contra uma alternativa simples:
 
-- **Desgaste de campanha:** achou 99% das quedas graduais, com atraso mediano de 8 semanas. Num cenário com oscilação persistente ele dá muito mais alarme falso.
+- **Desgaste de campanha:** em contas estáveis, achou 99% das quedas graduais, contra 84% de uma regra simples com os mesmos filtros, com atraso mediano de 8 semanas. Em contas que oscilam muito, os dois empatam e dão muito alarme falso.
 - **Plano de verba:** com a mesma verba, 6,6% de margem a mais, contra 6,4% de quem só segue o ROAS médio. A vantagem é pequena.
 - **Confiança da classificação:** das campanhas com 90% ou mais, 97% mantiveram a classe em outros dados.
 

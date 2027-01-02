@@ -37,7 +37,7 @@ def save(workspace_id: int, user_id: int, platform: str | None, metric: str, val
     if platform and platform not in platform_service.known_names(workspace_id):
         raise Invalid("Plataforma desconhecida.")
     try:
-        value = parse_number(value)
+        value = parse_number(value, money=metric in MONEY)
     except (ValueError, OverflowError):
         raise Invalid("Valor inválido.")
     if metric == "roi_min":

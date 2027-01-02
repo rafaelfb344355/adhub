@@ -13,6 +13,12 @@
         "atraso_mediano_semanas": 7.0,
         "lojas_com_alarme_falso_no_fim_do_ano": 0.23,
         "lojas_com_alarme_falso_em_algum_mes": 0.9
+      },
+      "regra_com_filtros": {
+        "recall_16_semanas": 0.84,
+        "atraso_mediano_semanas": 7.0,
+        "lojas_com_alarme_falso_no_fim_do_ano": 0.04,
+        "lojas_com_alarme_falso_em_algum_mes": 0.25
       }
     },
     "oscilação persistente (estresse)": {
@@ -28,6 +34,12 @@
         "atraso_mediano_semanas": 6.0,
         "lojas_com_alarme_falso_no_fim_do_ano": 0.53,
         "lojas_com_alarme_falso_em_algum_mes": 0.98
+      },
+      "regra_com_filtros": {
+        "recall_16_semanas": 0.89,
+        "atraso_mediano_semanas": 6.0,
+        "lojas_com_alarme_falso_no_fim_do_ano": 0.21,
+        "lojas_com_alarme_falso_em_algum_mes": 0.84
       }
     }
   },
