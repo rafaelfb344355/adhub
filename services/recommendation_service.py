@@ -14,6 +14,7 @@ from datetime import date, timedelta
 from urllib.parse import quote
 
 from machine_learning import trend_detection
+from machine_learning.budget_optimizer import VALIDATION
 from machine_learning.classification import MIN_DAYS
 from machine_learning.common import plural, pt
 from services import metrics, ml_service
@@ -86,8 +87,7 @@ def _budget_plan(plan: dict, cur: str) -> dict | None:
         "impact": {"value": plan["gain"], "text": (f"cerca de {_money(plan['gain'], cur)} de {what} a mais em {plan['days']} dias "
                                                     f"(faixa de 80%: {_money(plan['gain_low'], cur)} a {_money(plan['gain_high'], cur)})")},
         "caveat": ("Estimativa a partir do histórico, não de um experimento: supõe que as condições recentes se mantêm e usa a "
-                   "atribuição de cada plataforma. Em 100 lojas simuladas, o ganho médio de margem foi de 6,6%; em conta real "
-                   "ainda não foi testado. Mude aos poucos."),
+                   f"atribuição de cada plataforma. {VALIDATION} Mude aos poucos."),
         "link": "/dashboard#plano",
     }
 

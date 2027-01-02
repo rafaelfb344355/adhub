@@ -105,6 +105,21 @@ def test_agent_chat_answers_in_browser(page, server):
     assert page.locator(".agent-panel").is_hidden() and page.errors == []
 
 
+def test_agent_names_the_ai_provider_and_says_what_it_receives(page, server):
+    page.errors.clear()
+    page.route("**/api/agent/status", lambda r: r.fulfill(json={"llm_enabled": True, "provider": "gemini", "suggestions": [],
+                                                                 "label": "IA generativa · Google Gemini"}))
+    try:
+        page.goto(server + "/dashboard")
+        page.evaluate("sessionStorage.removeItem('adhub:agent')")
+        page.reload()
+        page.click(".agent-fab")
+        page.wait_for_selector(".agent-welcome >> text=O arquivo importado não vai")
+        assert page.inner_text(".agent-status") == "IA generativa · Google Gemini" and page.errors == []
+    finally:
+        page.unroute("**/api/agent/status")
+
+
 def test_import_asks_platform_when_file_has_no_column(page, server):
     raw = b"Campaign name,Day,Amount spent (BRL),Impressions,Link clicks\nP,2024-06-01,10,100,5\nP,2024-06-02,20,200,9\n"
     page.errors.clear()
@@ -118,6 +133,18 @@ def test_import_asks_platform_when_file_has_no_column(page, server):
     page.wait_for_selector("text=Relatório de importação")
     assert "Meta Ads (2)" in page.inner_text("#report")
     assert "Importado sem receita." in page.inner_text("#report .alert-warning") and page.errors == []
+
+
+def test_invalid_platform_name_keeps_the_other_choices(page, server):
+    raw = b"date,platform,campaign,ad_spend\n2024-06-01,Zeta Midia,A,10\n2024-06-01,Outra Rede,B,10\n"
+    page.goto(server + "/importacao")
+    page.set_input_files("#file-input", {"name": "novas.csv", "mimeType": "text/csv", "buffer": raw})
+    page.wait_for_selector(".mapping-card .map-row")
+    page.select_option("#map-act-1", "ignore")
+    page.locator(".mapping-card .map-row").first.get_by_label("Nome da nova plataforma").fill("Z")
+    page.click("text=Importar com estas escolhas")
+    page.wait_for_selector("text=Informe o nome da plataforma")
+    assert page.locator("#map-act-1").input_value() == "ignore" and page.locator(".mapping-card .btn-primary").is_enabled()
 
 
 def test_import_history_has_pages(page, server):

@@ -208,7 +208,9 @@ def demo_ctx(client, app):
     ("Quais países apresentam maior potencial de crescimento?", ["um país só (Brasil)"], ["100,0%"]),
     ("Quais campanhas devo escalar?", ["investidos no período"], ["investidos hoje"]),   # V-63: era o total do ano
     # N6: o pixel quebrado e as outras quedas aparecem
-    ("Houve alguma anomalia?", ["são negativas", "Prospecção - Cozinha (Meta Ads)", "+481%"], ["Nenhuma anomalia"]),
+    ("Houve alguma anomalia?", ["são negativas", "pioraram:\n\n- **Prospecção - Cozinha (Meta Ads)**", "+481%"], ["Nenhuma anomalia"]),
+    # N18, N19: a estimativa vem com o que foi medido e com a ressalva de quem já é cliente
+    ("Como devo dividir a verba entre as campanhas?", ["ganho médio de margem foi de 6,6%", "Pesquisa - Marca", "clientes novos"], []),
     # N17
     ("Qual meu ACoS?", ["**19,3%**", "**Mercado Ads**: 12,6%", "**Shopee Ads**: 19,2%", "**Magalu Ads**: 14,5%"], []),
     ("Por que as vendas caíram?", ["**dez/25**", "a receita caiu de R$ 635.093 para **R$ 476.719**"], []),

@@ -16,6 +16,7 @@ import re
 
 import pandas as pd
 
+from machine_learning.budget_optimizer import VALIDATION
 from machine_learning.trend_detection import by_scope, describe
 from services import alert_service, dashboard_service, finance_service, goals_service, metrics, ml_service, recommendation_service
 from services.dashboard_service import load_context
@@ -34,7 +35,7 @@ _CTRL = re.compile(r"[\x00-\x1f\x7f<>`]")
 
 LONG_TEXT = 700          # frases montadas pelo próprio AdHub: cortar no meio tiraria a ação ou a ressalva
 LONG_KEYS = {"problem", "reason", "action", "caveat", "recommendation", "evidence", "descricao", "acao", "mensagem", "legenda",
-             "notas", "explicacao", "observacoes", "nota_lucro"}
+             "notas", "explicacao", "observacoes", "nota_lucro", "ressalva_clientes_novos", "validacao"}
 
 
 def sanitize(value, limit: int = MAX_TEXT):
@@ -191,6 +192,7 @@ def _budget(plan: dict) -> dict:
             "campanhas": [{"campanha": r["campaign"], "investimento_atual": r["spend"], "investimento_sugerido": r["suggested"],
                            "variacao_pct": r["change_pct"], "valor_do_proximo_real": r["marginal_return"]}
                           for r in plan["rows"] if abs(r["change_pct"]) >= 2],
+            "ressalva_clientes_novos": plan.get("new_customers_note"), "validacao": VALIDATION,
             "aviso": "A verba total não muda. Estimativa observacional; testar aos poucos."}
 
 

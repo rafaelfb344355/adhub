@@ -27,6 +27,8 @@ import pandas as pd
 from machine_learning.common import clean, plural, pt
 from services.metrics import MIN_COST_COVERAGE
 
+# Medido em docs/MODELOS.md: o que o plano rendeu quando a resposta certa era conhecida. Aparece junto de toda estimativa.
+VALIDATION = "Em 100 lojas simuladas, o ganho médio de margem foi de 6,6%; em conta real ainda não foi testado."
 PRIOR_MEAN, PRIOR_SD = 0.70, 0.20     # elasticidade média antes de ver os dados
 BETWEEN_SD = 0.15                     # quanto as campanhas podem diferir entre si
 BETA_MIN, BETA_MAX = 0.05, 0.95

@@ -54,7 +54,7 @@ function uploader() {
       el("p", { class: "muted" }, "Sem arquivo à mão? ", el("button", { class: "btn-link", type: "button", onclick: loadDemo }, "Carregar dados de demonstração"))));
 }
 
-// opts: { currency, replace, platform, platformMap, overlap }, acumuladas a cada resposta que o usuário dá.
+// opts: { currency, replace, platform, platformMap, overlap, panel }, acumuladas a cada resposta que o usuário dá.
 async function upload(file, opts, zone) {
   const ext = file.name.split(".").pop().toLowerCase();
   if (!ACCEPT.split(",").includes("." + ext)) { toast("Formato não suportado. Use CSV, TSV, TXT, XLSX ou JSON.", "error"); return; }
@@ -85,7 +85,8 @@ async function upload(file, opts, zone) {
           ` Em ${dateTime(prev.created_at)}, com ${count(prev.rows_imported, "linha", "linhas")}. `,
           el("button", { class: "btn-link", type: "button", onclick: () => again({ replace: true }) }, "Substituir a importação anterior"))));
     } else if (err.status === 422 && err.body.code === "platform_mapping_required") {
-      clear(reportHost).append(mappingPanel(err.body, (platformMap) => again({ platformMap })));
+      const panel = mappingPanel(err.body, (platformMap) => again({ platformMap, panel }));
+      clear(reportHost).append(panel);
     } else if (err.status === 422 && err.body.code === "file_platform_required") {
       clear(reportHost).append(filePlatformPanel(file, err.body, again));
       document.getElementById("file-platform").focus();
@@ -93,7 +94,7 @@ async function upload(file, opts, zone) {
       renderReport(err.body);
       toast("Nada foi importado. Veja o motivo no relatório.", "error");
     } else {
-      clear(reportHost).append(alertBox("error", "O envio não foi concluído.", err.message));
+      clear(reportHost).append(alertBox("error", "O envio não foi concluído.", err.message), opts.panel || "");       // as escolhas ficam
     }
   } finally { zone.classList.remove("is-busy"); historyPage = 1; loadHistory(); }
 }

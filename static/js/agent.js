@@ -119,6 +119,8 @@ function welcome() {
     el("span", { class: "ai-badge" }, icon("sparkles")),
     el("h3", { text: "Como posso ajudar?" }),
     el("p", { text: "Respondo com base nos seus dados, nos filtros ativos e nos modelos do AdHub." }),
+    status?.llm_enabled && status.provider !== "ollama"
+      ? el("p", { class: "dim small", text: "A pergunta e um resumo dos seus números vão para este provedor de IA. O arquivo importado não vai." }) : null,
     el("div", { class: "agent-suggestions" }, sugg.map((s) => el("button", { class: "chip-btn", type: "button", onclick: () => send(s) }, s))));
 }
 
@@ -243,8 +245,8 @@ window.addEventListener("agent:ask", (e) => { setOpen(true); send(e.detail?.ques
 (async () => {
   try {
     status = await api("/api/agent/status");
-    statusLine.textContent = status.llm_enabled ? "IA generativa · Azure OpenAI" : "Modo de regras";
-    statusLine.title = status.llm_enabled ? "" : "IA generativa não configurada. Preencha as variáveis AZURE_OPENAI_* no .env para ativá-la.";
+    statusLine.textContent = status.llm_enabled ? status.label : "Modo de regras";
+    statusLine.title = status.llm_enabled ? status.label : "IA generativa não configurada. Defina LLM_PROVIDER no .env para ativá-la.";
   } catch { statusLine.textContent = "Indisponível no momento"; }
   const st = load();
   sessionId = st.sessionId || null;

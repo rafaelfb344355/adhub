@@ -582,7 +582,9 @@ def budget(ctx, q, f: Fmt) -> str:
              f"{f.money(p['valor_ganho_maximo'])}).", "", "### Mudanças"]
     lines += [f"- **{c['campanha']}**: {f.money(c['investimento_atual'])} → {f.money(c['investimento_sugerido'])} "
               f"({'+' if c['variacao_pct'] > 0 else ''}{pt(c['variacao_pct'], 0)}%)" for c in p["campanhas"]]
-    lines += ["", "É uma estimativa a partir do histórico, não de um experimento. Mude aos poucos e reavalie em duas semanas."]
+    if p.get("ressalva_clientes_novos"):
+        lines += ["", p["ressalva_clientes_novos"]]
+    lines += ["", f"É uma estimativa a partir do histórico, não de um experimento. {p.get('validacao') or ''} Mude aos poucos e reavalie em duas semanas."]
     return "\n".join(lines)
 
 
@@ -666,6 +668,8 @@ def anomalies(ctx, q, f: Fmt) -> str:
     hit = lambda x: _about(ent, x["s"]) and (not months or any(
         int(x[k][5:7]) == m and y in (None, int(x[k][2:4])) for m, y in months for k in ("inicio", "fim")))
     items = [x for x in items if hit(x)]
+    broken = {x["s"] for x in items if x.get("acao")}              # rastreamento que pode ter falhado vem antes: muda o que fazer com o resto
+    items.sort(key=lambda x: x["s"] not in broken)
     if ent or months:
         where = (f" em {ent['nome']}" if ent else "") + (" nesse mês" if months else "")
         if not items:
