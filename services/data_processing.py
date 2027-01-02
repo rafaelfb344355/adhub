@@ -132,7 +132,8 @@ SUPPORTED_PLATFORMS = tuple(p.name for p in BUILTIN)
 MISSING_TOKENS = {"", "-", "--", "—", "na", "n/a", "nan", "null", "none", "nd", "n.d.", "#n/d", "#n/a"}
 
 CURRENCY_ALIASES = {"r$": "BRL", "brl": "BRL", "real": "BRL", "reais": "BRL",
-                    "us$": "USD", "usd": "USD", "$": "USD", "dolar": "USD", "dollar": "USD",
+                    "us$": "USD", "usd": "USD", "$": "USD", "dolar": "USD", "dolares": "USD", "dollar": "USD",
+                    "dollars": "USD", "euros": "EUR", "libra": "GBP", "libras": "GBP",
                     "eur": "EUR", "€": "EUR", "euro": "EUR", "gbp": "GBP", "£": "GBP"}
 KNOWN_CURRENCIES = ("BRL", "USD", "EUR", "GBP", "ARS", "CLP", "COP", "MXN", "CAD", "AUD", "INR", "AED")
 
@@ -629,7 +630,9 @@ def normalize_currency(value) -> str | None:
     if _is_missing(value):
         return None
     t = str(value).strip()
-    return CURRENCY_ALIASES.get(t.lower(), t.upper() if re.fullmatch(r"[A-Za-z]{3}", t) else None)
+    plain = unicodedata.normalize("NFD", t.lower())
+    plain = "".join(c for c in plain if not unicodedata.combining(c))     # "Dólar" é "dolar"
+    return CURRENCY_ALIASES.get(plain, t.upper() if re.fullmatch(r"[A-Za-z]{3}", t) else None)
 
 
 def _clean_text(v) -> str:
@@ -851,6 +854,15 @@ def _standardize(df_raw: pd.DataFrame, mapping: dict, report: ImportReport,
     if "currency" in src.columns and not currency_override:
         codes = src["currency"].map(normalize_currency)
         out["currency"] = codes.where(codes.notna(), report.currency)
+        unclear = codes.isna() & valid
+        if unclear.any() and codes[valid].notna().any():
+            read = src.loc[unclear, "currency"]
+            read = [f'"{v}"' for v in read[~read.map(_is_missing)].astype(str).str.strip().unique()[:5]]
+            report.highlights.append({
+                "title": "Há linhas sem moeda reconhecida.",
+                "text": (f"{int(unclear.sum())} de {int(valid.sum())} linhas têm a moeda vazia ou ilegível"
+                         f"{' (' + ', '.join(read) + ')' if read else ''} e foram tratadas como {report.currency}. "
+                         "Se for outra moeda, corrija no arquivo e envie de novo.")})
     else:
         out["currency"] = report.currency
 

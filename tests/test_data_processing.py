@@ -444,3 +444,11 @@ def test_total_row_with_date_and_platform_is_not_a_campaign():
     assert df["ad_spend"].sum() == 20 * 100 + 210 and set(df["campaign_name"]) == {"A", "B"}
     df, r = process_file((head + "2025-01-01,Google,A,100,1\n2025-01-01,Google,Total,70,2\n").encode(), "x.csv")
     assert len(df) == 2 and "Linha 3" in r.highlights[0]["text"]             # não é a soma: entra, mas avisa
+
+
+def test_currency_written_in_words_and_unreadable_currency():
+    values = ["BRL", "R$", "Dólar", "xx1", ""]
+    csv = "data;plataforma;investimento;receita;moeda\n" + "".join(f"0{i + 1}/01/2025;Google;100;1;{v}\n" for i, v in enumerate(values))
+    df, r = process_file(csv.encode(), "x.csv")
+    assert df["currency"].tolist() == ["BRL", "BRL", "USD", "BRL", "BRL"]
+    assert '2 de 5 linhas' in r.highlights[0]["text"] and '"xx1"' in r.highlights[0]["text"]
