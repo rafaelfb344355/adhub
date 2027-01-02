@@ -148,6 +148,16 @@ def test_date_in_the_other_order_is_not_swapped_silently(dates, kept, order):
     assert any(f"lidas como {order}" in w for w in r.warnings)
 
 
+@pytest.mark.parametrize("text,expected", [
+    ("2 de janeiro de 2025", "2025-01-02"), ("1 de fev. de 2025", "2025-02-01"), ("1º de Março de 2025", "2025-03-01"),
+    ("05/dez/2024", "2024-12-05"), ("3-set-24", "2024-09-03"), ("Jan 4, 2025", "2025-01-04"), ("5 May 2025", "2025-05-05"),
+    ("31 de fevereiro de 2025", None), ("3 июня 2025", None), ("1 de jan. de 2025 - 7 de jan. de 2025", None),      # não existe; período
+])
+def test_dates_spelled_out(text, expected):
+    df, r = process_file(f'Data,Plataforma,Custo\n"{text}",Google,10\n'.encode(), "x.csv")
+    assert list(df["date"].astype(str)) == ([expected] if expected else []) and r.date_order == "dia/mês/ano"
+
+
 def test_report_points_to_the_line_of_the_file():
     csv = 'Relatório\n\nData,Plataforma,Campanha,Custo\n\n2025-01-01,Google,"Marca\nVerão",10\n  \nxx,Google,B,10\n'
     df, r = process_file(csv.encode(), "x.csv")
