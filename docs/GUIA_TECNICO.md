@@ -85,7 +85,8 @@ Formatos: CSV, TSV, TXT, XLSX e JSON (lista, `{"data": [...]}` ou JSON Lines), a
 
 | Etapa | Comportamento |
 |---|---|
-| Colunas | Reconhece nomes em PT e EN (`Investimento`, `Gasto`, `Amount spent`, `ad_spend`…); associação aproximada é avisada no relatório |
+| Colunas | Reconhece nomes em PT e EN (`Investimento`, `Gasto`, `Amount spent (BRL)`, `ad_spend`…); o nome principal vence o sinônimo; associação aproximada é avisada no relatório. O cabeçalho é procurado nas primeiras 25 linhas; linhas de total e rodapé ficam de fora. Se a receita não for reconhecida, o aviso aparece em destaque |
+| Plataforma ausente | Sem a coluna, a API responde 422 `file_platform_required` e a tela pergunta de qual plataforma é o arquivo (campo `platform` do envio) |
 | Separador | Detecta vírgula, ponto e vírgula, tabulação e barra vertical; codificação UTF-8, UTF-16 ou Windows-1252 |
 | Números | Decide o separador decimal pelo arquivo inteiro: `1.234,56` e `1,234.56`; aceita `R$`, `US$`, `%` e negativos entre parênteses |
 | Datas | ISO, dia/mês/ano ou mês/dia/ano (detectado; ambiguidade é avisada) |
@@ -95,6 +96,7 @@ Formatos: CSV, TSV, TXT, XLSX e JSON (lista, `{"data": [...]}` ou JSON Lines), a
 | Derivadas | CTR (%), CPC, CPA e ROAS do arquivo são ignorados e recalculados |
 | Moeda | Coluna `moeda/currency`, ou escolha no envio; sem informação, a moeda principal do workspace (BRL por padrão), sinalizada como provisória. Um arquivo pode misturar moedas: cada linha guarda a sua e entra nos totais pela cotação do workspace (ver *Moedas*) |
 | Reenvio | O mesmo arquivo (hash SHA-256) não é importado duas vezes na mesma organização; a tela oferece substituir |
+| Período repetido | Se a mesma campanha já tem dados nas mesmas datas, a API responde 409 `period_overlap` e a tela mostra quanto dobraria, com as opções de substituir só o trecho, somar mesmo assim ou cancelar |
 
 Papéis: `admin` e `analyst` importam e excluem; `viewer` só consulta.
 

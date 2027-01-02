@@ -22,7 +22,7 @@ desse problema ainda é uma hipótese da equipe: as entrevistas do [plano de val
 
 ## O que o AdHub faz
 
-1. **Importa a planilha** que cada plataforma já exporta (CSV, XLSX ou JSON, em português ou inglês) e mostra o que foi descartado e por quê.
+1. **Importa relatórios** CSV, XLSX ou JSON, em português ou inglês, com data e investimento. Se o arquivo não disser a plataforma, o AdHub pergunta; se não achar a receita, avisa. Mostra o que foi descartado e por quê. Os nomes de coluna de cada plataforma ainda precisam ser conferidos com arquivos reais.
 2. **Calcula os indicadores** (ROAS, CPA, ACoS, lucro) como razão das somas, sem misturar moedas.
 3. **Avisa o que mudou**, com evidência, impacto estimado e ação sugerida. Se as conversões somem e os cliques continuam, avisa que pode ser falha na medição, e não manda cortar a verba.
 4. **Classifica as campanhas com volume suficiente** em Escalar, Manter, Otimizar ou Pausar, mostrando os fatores da decisão. É preciso ter ao menos 8 campanhas.

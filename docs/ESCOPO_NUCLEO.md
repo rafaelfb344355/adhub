@@ -12,7 +12,7 @@ relatórios, calcula os indicadores do mesmo jeito para todos e aponta o que mer
 
 | # | Etapa | Tela | Requisito funcional |
 | --- | --- | --- | --- |
-| 1 | Importar a planilha exportada de cada plataforma | Importar dados | RF01: aceitar CSV/XLSX em PT e EN, com relatório do que foi descartado |
+| 1 | Importar a planilha de cada plataforma | Importar dados | RF01: aceitar CSV/XLSX em PT e EN, com data e investimento, perguntar a plataforma quando ela não vem no arquivo e mostrar o que foi descartado |
 | 2 | Ver o desempenho consolidado | Visão geral, Detalhamento | RF02: KPIs (investimento, receita, ROAS, CPA, ACoS) como razão das somas |
 | 3 | Ver se a mídia dá lucro | Rentabilidade | RF03: resultado sobre mídia, lucro e margem quando há custo do produto |
 | 4 | Ser avisado do que mudou | Alertas | RF04: alertas com motivo, evidência e ação sugerida |
