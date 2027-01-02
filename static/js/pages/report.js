@@ -4,7 +4,7 @@ import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
 import { date as fmtDate, goalValue, money, num, pct, roas, signed } from "../format.js";
-import { alertBox, icon } from "../ui.js";
+import { alertBox, errorBox, icon, noData, noResults } from "../ui.js";
 import { OTHER, paperColor } from "../charts.js";
 
 const root = document.getElementById("page");
@@ -75,12 +75,12 @@ async function load() {
     const [ov, ins, goals] = await Promise.all([api(`/api/dashboard/overview${qs ? "?" + qs : ""}`),
       api(`/api/ml/insights${qs ? "?" + qs : ""}`).catch(() => null), api("/api/goals").catch(() => null)]);
     if (my !== seq) return;
-    if (ov.empty) { clear(root).append(alertBox("info", "Sem dados no recorte.", "Importe dados ou ajuste os filtros.")); return; }
+    if (ov.empty) { clear(root).append(filters.hasData() ? noResults(() => filters.reset()) : noData({ iconName: "file-text", text: "Importe seus dados para montar o relatório." })); return; }
     render(ov, ins, goals);
   } catch (err) {
-    if (my === seq) clear(root).append(alertBox("error", "Não foi possível montar o relatório.", err.message));
+    if (my === seq) clear(root).append(errorBox("Não foi possível montar o relatório.", err, load));
   }
 }
 
-filters.init().then(load, (err) => clear(root).append(alertBox("error", "Não foi possível carregar os filtros.", err.message)));
+filters.init().then(load, (err) => clear(root).append(errorBox("Não foi possível carregar os filtros.", err, () => location.reload())));
 window.addEventListener("filters:changed", load);

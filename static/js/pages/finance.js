@@ -3,7 +3,7 @@ import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
 import { date as fmtDate, money, moneyCompact, num, pct, roas, verdict } from "../format.js";
-import { alertBox, demoBanner, skeleton } from "../ui.js";
+import { demoBanner, errorBox, noData, noResults, skeleton } from "../ui.js";
 
 const root = document.getElementById("page");
 const filters = new GlobalFilters();
@@ -69,7 +69,11 @@ async function loadGroup() {
   try {
     const b = await api(`/api/finance/breakdown?group_by=${group}${qs ? "&" + qs : ""}`);
     host.replaceWith(groupTable(b, b.meta.currency));
-  } catch (err) { host.replaceWith(alertBox("error", "Não foi possível agrupar.", err.message)); }
+  } catch (err) {
+    const box = errorBox("Não foi possível agrupar.", err, loadGroup);
+    box.id = "fin-group";                           // a nova tentativa troca este aviso pela tabela
+    host.replaceWith(box);
+  }
 }
 
 async function load() {
@@ -81,7 +85,8 @@ async function load() {
       api(`/api/finance/breakdown?group_by=${group}${qs ? "&" + qs : ""}`)]);
     if (my !== seq) return;
     if (s.current.revenue == null && s.current.ad_spend == null) {
-      clear(root).append(alertBox("info", "Sem dados no recorte.", "Importe dados em Importar dados ou ajuste os filtros.")); return;
+      clear(root).append(filters.hasData() ? noResults(() => filters.reset())
+        : noData({ iconName: "wallet", text: "Importe seus dados para ver o resultado e o ROI de mídia, e a sobra depois do custo do produto." })); return;
     }
     const period = s.current.period ? `${s.current.period.label} (${fmtDate(s.current.period.start)} a ${fmtDate(s.current.period.end)})` : "período dos filtros";
     clear(root).append(...[
@@ -94,9 +99,9 @@ async function load() {
       ...s.notes.map((n) => el("p", { class: "method-note", text: n })),
     ].filter(Boolean));
   } catch (err) {
-    if (my === seq) clear(root).append(alertBox("error", "Não foi possível carregar a rentabilidade.", err.message));
+    if (my === seq) clear(root).append(errorBox("Não foi possível carregar a rentabilidade.", err, load));
   }
 }
 
-filters.init().then(load, (err) => clear(root).append(alertBox("error", "Não foi possível carregar os filtros.", err.message)));
+filters.init().then(load, (err) => clear(root).append(errorBox("Não foi possível carregar os filtros.", err, () => location.reload())));
 window.addEventListener("filters:changed", load);

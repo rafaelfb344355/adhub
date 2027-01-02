@@ -68,6 +68,18 @@ export function alertBox(kind, title, text, iconName) {
     icon(iconName || icons[kind] || "info"), el("div", {}, el("strong", { text: title }), text ? " " + text : null));
 }
 
+/** Erro ao carregar uma tela ou um bloco dela: diz o que houve e oferece nova tentativa. */
+export function errorBox(title, err, retry) {
+  const box = alertBox("error", title, err.message);
+  box.lastElementChild.append(el("button", { class: "btn btn-secondary btn-sm alert-retry", type: "button", onclick: (e) => {
+    document.getElementById("conteudo")?.focus({ preventScroll: true });   // o botão some com a tela nova; o foco fica no conteúdo
+    e.currentTarget.disabled = true;
+    retry();
+  } },
+    icon("refresh-cw", "icon-sm"), "Tentar de novo"));
+  return box;
+}
+
 /** Aviso único de base de demonstração, igual em todas as telas. */
 export function demoBanner() {
   return alertBox("demo", "Dados de demonstração.", "Conjunto sintético de exemplo; os números não representam uma conta real.");
@@ -78,6 +90,13 @@ export function emptyState({ iconName = "database", title, text, actions = [] })
     el("div", { class: "empty-icon" }, icon(iconName, "icon-lg")),
     el("h2", { text: title }), el("p", { text }),
     actions.length ? el("div", { class: "empty-actions" }, actions) : null);
+}
+
+/** O workspace ainda não tem nenhum dado: leva à importação quem pode importar. */
+export function noData({ iconName, title = "Ainda não há dados para mostrar", text, more = [] }) {
+  return emptyState({ iconName, title, text, actions: document.body.dataset.canImport === "true"
+    ? [el("a", { class: "btn btn-primary", href: "/importacao" }, icon("upload", "icon-sm"), "Importar dados"), ...more]
+    : [el("p", { class: "muted", text: "Peça a um administrador ou analista para importar os dados." })] });
 }
 
 /** A conta tem dados, mas os filtros não devolvem nada. */

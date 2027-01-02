@@ -406,6 +406,7 @@ a { color: var(--lilac); }
 .alert-success { background: var(--success-soft); border-color: rgba(34, 197, 94, .3); color: var(--alert-success-text); }
 .alert-demo { background: var(--purple-soft); border-color: var(--purple-line); color: var(--alert-demo-text); }
 .alert strong { color: var(--text); font-weight: 600; }
+.alert-retry { display: flex; margin-top: 10px; }
 
 /* Gráficos */
 .chart-host { position: relative; height: 260px; padding: 6px 18px 16px; }

@@ -2,7 +2,7 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { goalValue, num } from "../format.js";
-import { alertBox, demoBanner, fieldError, icon, toast } from "../ui.js";
+import { alertBox, demoBanner, errorBox, fieldError, icon, toast } from "../ui.js";
 
 const root = document.getElementById("page");
 const STATUS = { ok: ["badge-success", "circle-check", "Dentro da meta"], breach: ["badge-error", "triangle-alert", "Fora da meta"],
@@ -82,7 +82,7 @@ async function load() {
     const data = await api("/api/goals");
     render(data, { can_edit: data.can_edit, platforms: data.platforms, labels: data.labels });
   } catch (err) {
-    clear(root).append(alertBox("error", "Não foi possível carregar as metas.", err.message));
+    clear(root).append(errorBox("Não foi possível carregar as metas.", err, load));
   }
 }
 load();

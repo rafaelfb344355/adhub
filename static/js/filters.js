@@ -94,6 +94,9 @@ export class GlobalFilters {
 
   hasActive() { return this.query() !== ""; }
 
+  /** O workspace tem algum dado importado, mesmo que os filtros atuais não devolvam nada. */
+  hasData() { return !!this.options?.max_date; }
+
   /** keepFields: não refaz os campos, para não tirar o foco de quem está digitando uma data. */
   set(changes, { keepFields = false } = {}) {
     for (const [k, v] of Object.entries(changes)) {

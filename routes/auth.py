@@ -49,6 +49,8 @@ def login():
         AuditRepository.log("login_failed", detail=email[:100], ip=request.remote_addr)
         flash("E-mail ou senha incorretos.", "error")
         return render_template("login.html", email=email, allow_signup=current_app.config["ALLOW_SIGNUP"]), 401
+    if request.args.get("motivo") == "sessao":                # a tela estava aberta e a API respondeu 401
+        flash("Sua sessão terminou. Entre de novo para continuar.", "error")
     return render_template("login.html", email="", allow_signup=current_app.config["ALLOW_SIGNUP"])
 
 

@@ -3,7 +3,7 @@ import { chartCard, COMPARE, dataTable, lineChart, platformColor } from "../char
 import { clear, el } from "../dom.js";
 import { GlobalFilters, pageParam, setPageParams } from "../filters.js";
 import { KPI_DEFS, num, roas } from "../format.js";
-import { alertBox, demoBanner, emptyState, icon, noResults } from "../ui.js";
+import { alertBox, demoBanner, emptyState, errorBox, icon, noData, noResults } from "../ui.js";
 
 const root = document.getElementById("page");
 const DIMS = { platform: "Plataforma", campaign_type: "Tipo de campanha", country: "País", industry: "Setor", campaign: "Campanha" };
@@ -140,8 +140,8 @@ async function loadCompare() {
     const data = await api("/api/analytics/compare?" + q);
     if (my === seq) renderResult(data);
   } catch (err) {
-    if (my === seq) clear(result).append(alertBox(err.status === 404 ? "warning" : "error",
-      err.status === 404 ? "Sem dados para comparar:" : "Não foi possível comparar.", err.message));
+    if (my === seq) clear(result).append(err.status === 404 ? alertBox("warning", "Sem dados para comparar:", err.message)
+      : errorBox("Não foi possível comparar.", err, loadCompare));
   } finally { if (my === seq) result.classList.remove("is-loading"); }
 }
 
@@ -151,15 +151,14 @@ async function loadEntities() {
     const q = new URLSearchParams(filters.query());
     q.set("dimension", state.dim);
     entities = (await api("/api/analytics/entities?" + q)).values;
-  } catch (err) { clear(root).append(alertBox("error", "Não foi possível carregar as opções.", err.message)); return; }
+  } catch (err) { clear(root).append(errorBox("Não foi possível carregar as opções.", err, loadEntities)); return; }
   finally { root.classList.remove("is-loading"); }
   const values = entities.map((e) => e.value);
-  if (!values.length && filters.hasActive()) { clear(root).append(toolbar(), noResults(() => filters.reset())); return; }
+  if (!values.length && filters.hasData()) { clear(root).append(toolbar(), noResults(() => filters.reset())); return; }
   if (values.length < 2) {
-    clear(root).append(toolbar(), emptyState({ iconName: "git-compare-arrows",
-      title: values.length ? "Só há um elemento para comparar" : "Nada para comparar ainda",
-      text: values.length ? "Escolha outra dimensão ou amplie os filtros." : "Importe seus dados para comparar plataformas, campanhas, países ou setores.",
-      actions: values.length ? [] : [el("a", { class: "btn btn-primary", href: "/importacao" }, "Importar dados")] }));
+    clear(root).append(toolbar(), values.length
+      ? emptyState({ iconName: "git-compare-arrows", title: "Só há um elemento para comparar", text: "Escolha outra dimensão ou amplie os filtros." })
+      : noData({ iconName: "git-compare-arrows", text: "Importe seus dados para comparar plataformas, campanhas, países ou setores." }));
     return;
   }
   if (!values.includes(state.a)) state.a = values[0];
@@ -169,7 +168,7 @@ async function loadEntities() {
 
 (async () => {
   try { filters = await new GlobalFilters().init(); }
-  catch (err) { clear(root).append(alertBox("error", "Não foi possível carregar os filtros.", err.message)); return; }
+  catch (err) { clear(root).append(errorBox("Não foi possível carregar os filtros.", err, () => location.reload())); return; }
   window.addEventListener("filters:changed", loadEntities);
   loadEntities();
 })();

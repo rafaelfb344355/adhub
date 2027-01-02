@@ -4,7 +4,7 @@ import { downloadCsv } from "../csv.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters, pageParam, setPageParams } from "../filters.js";
 import { count, date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas } from "../format.js";
-import { alertBox, demoBanner, emptyState, icon, noResults, skeleton } from "../ui.js";
+import { alertBox, demoBanner, errorBox, icon, noData, noResults, skeleton } from "../ui.js";
 
 const root = document.getElementById("page");
 const DIMS = { platform: "Plataforma", campaign_type: "Tipo de campanha", country: "País", industry: "Setor", campaign: "Campanha" };
@@ -314,8 +314,7 @@ function render(data, overviewMonthly) {
   if (data.empty) {
     root.append(m.has_any_data
       ? noResults(() => filters.reset())
-      : emptyState({ iconName: "table-2", title: "Nenhum dado para detalhar", text: "Depois da primeira importação, você poderá agrupar por plataforma, tipo, país, setor e campanha.",
-          actions: [el("a", { class: "btn btn-primary", href: "/importacao" }, "Importar dados")] }));
+      : noData({ iconName: "table-2", text: "Depois da primeira importação, você poderá agrupar por plataforma, tipo, país, setor e campanha." }));
     return;
   }
   for (const n of m.notes) root.append(alertBox("warning", "Atenção:", n));
@@ -346,8 +345,7 @@ async function load() {
     if (my === seq && location.hash === "#segmentacao") segHost.scrollIntoView();
   } catch (err) {
     if (my !== seq) return;
-    clear(root).append(toolbar(), alertBox("error", "Não foi possível carregar o detalhamento.", err.message),
-      el("div", {}, el("button", { class: "btn btn-secondary", type: "button", onclick: load }, icon("refresh-cw", "icon-sm"), "Tentar de novo")));
+    clear(root).append(toolbar(), errorBox("Não foi possível carregar o detalhamento.", err, load));
   } finally {
     if (my === seq) { root.classList.remove("is-loading"); firstLoad = false; }
   }
@@ -355,7 +353,7 @@ async function load() {
 
 (async () => {
   try { filters = await new GlobalFilters().init(); }
-  catch (err) { clear(root).append(alertBox("error", "Não foi possível carregar os filtros.", err.message)); return; }
+  catch (err) { clear(root).append(errorBox("Não foi possível carregar os filtros.", err, () => location.reload())); return; }
   window.addEventListener("filters:changed", load);
   load();
 })();

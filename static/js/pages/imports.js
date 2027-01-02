@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { count, date as fmtDate, dateTime, money, num } from "../format.js";
-import { alertBox, announce, confirmDialog, icon, toast } from "../ui.js";
+import { alertBox, announce, confirmDialog, errorBox, icon, toast } from "../ui.js";
 
 const root = document.getElementById("page");
 const canImport = document.body.dataset.canImport === "true";
@@ -271,7 +271,7 @@ async function loadHistory() {
     ({ imports: items, pagination: paging } = await api(`/api/imports?page=${historyPage}`));
     if (!items.length && historyPage > 1) { historyPage = paging.pages; return loadHistory(); }   // a última da página foi excluída
   }
-  catch (err) { clear(historyHost).append(alertBox("error", "Não foi possível carregar o histórico.", err.message)); return; }
+  catch (err) { clear(historyHost).append(errorBox("Não foi possível carregar o histórico.", err, loadHistory)); return; }
   const card = el("section", { class: "card" }, el("header", { class: "card-head" }, el("div", {}, el("h2", { text: "Histórico de importações" }),
     el("p", { class: "card-sub", text: paging.total ? `${num(paging.total)} ${paging.total === 1 ? "arquivo" : "arquivos"}` : "Nenhum arquivo ainda" }))));
   clear(historyHost).append(card);

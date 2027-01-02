@@ -3,7 +3,7 @@ import { chartCard, dataTable, FORECAST_BAND, forecastChart, METRIC_COLORS, OTHE
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
 import { count, date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas, verdict } from "../format.js";
-import { alertBox, demoBanner, emptyState, icon, noResults, skeleton, toast } from "../ui.js";
+import { alertBox, demoBanner, errorBox, icon, noData, noResults, skeleton, toast } from "../ui.js";
 
 const root = document.getElementById("page");
 // Sem histórico o detector não roda: "nenhuma anomalia" seria um falso "está tudo bem".
@@ -12,7 +12,6 @@ const anomaliesNotChecked = (ins) => `Não foi possível verificar anomalias nes
 const noRecommendation = (ins) => `${ins.classification_message ? `Sem recomendação prioritária para este recorte. ${ins.classification_message}`
   : "Nenhuma recomendação prioritária para este recorte: nenhuma campanha está muito abaixo das demais."} ${
   ins.anomaly_status === "ok" ? "Não há anomalias negativas recentes." : anomaliesNotChecked(ins)}`;
-const canImport = document.body.dataset.canImport === "true";
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const monthLabel = (ym) => { const [y, m] = ym.split("-"); return `${MONTHS[Number(m) - 1]}/${y.slice(2)}`; };
 const KPI_ICONS = { ad_spend: "wallet", revenue: "banknote", roas: "gauge", cpa: "target", ctr: "mouse-pointer-click" };
@@ -222,11 +221,9 @@ const fmtMetric = (m, v, cur) => (m === "roas" ? roas(v) : m === "ctr" ? pct(v) 
 // --------------------------------------------------------------------------- //
 function renderEmpty(meta) {
   if (!meta.has_any_data) {
-    root.append(emptyState({ iconName: "cloud-upload", title: "Ainda não há dados para mostrar",
-      text: "Importe um arquivo de campanhas de Meta, Google, TikTok ou marketplaces para ver indicadores, previsões e recomendações.",
-      actions: canImport ? [el("a", { class: "btn btn-primary", href: "/importacao" }, icon("upload", "icon-sm"), "Importar arquivo"),
-        el("button", { class: "btn btn-secondary", type: "button", onclick: loadDemo }, "Usar dados de demonstração")]
-        : [el("p", { class: "muted", text: "Peça a um administrador ou analista para importar os dados." })] }));
+    root.append(noData({ iconName: "cloud-upload",
+      text: "Importe campanhas de Meta, Google, TikTok, Mercado Livre, Shopee ou outros marketplaces para ver indicadores, previsões e recomendações.",
+      more: [el("button", { class: "btn btn-secondary", type: "button", onclick: loadDemo }, "Usar dados de demonstração")] }));
   } else {
     root.append(noResults(() => filters.reset()));
   }
@@ -282,8 +279,7 @@ async function load() {
     if (my === seq) render(ov, ins, fc);
   } catch (err) {
     if (my !== seq) return;
-    clear(root).append(alertBox("error", "Não foi possível carregar o dashboard.", err.message),
-      el("div", {}, el("button", { class: "btn btn-secondary", type: "button", onclick: load }, icon("refresh-cw", "icon-sm"), "Tentar de novo")));
+    clear(root).append(errorBox("Não foi possível carregar o dashboard.", err, load));
   } finally {
     if (my === seq) { root.classList.remove("is-loading"); firstLoad = false; }
   }
@@ -291,7 +287,7 @@ async function load() {
 
 (async () => {
   try { filters = await new GlobalFilters().init(); }
-  catch (err) { clear(root).append(alertBox("error", "Não foi possível carregar os filtros.", err.message)); return; }
+  catch (err) { clear(root).append(errorBox("Não foi possível carregar os filtros.", err, () => location.reload())); return; }
   window.addEventListener("filters:changed", load);
   load();
 })();

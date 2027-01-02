@@ -4,7 +4,7 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { date as fmtDate, dateTime, num } from "../format.js";
-import { alertBox, confirmDialog, icon, toast } from "../ui.js";
+import { alertBox, confirmDialog, errorBox, icon, toast } from "../ui.js";
 
 const root = document.getElementById("page");
 const ROLE_OPTS = [["member", "Membro"], ["admin", "Administrador"]];
@@ -284,7 +284,7 @@ async function load() {
       platformsBlock(cat, ws.permissions.edit), allBlock(all.workspaces), dangerBlock(ws)].filter(Boolean));
     if (location.hash === "#novo") document.getElementById("new-name")?.focus();
   } catch (err) {
-    clear(root).append(alertBox("error", "Não foi possível carregar os workspaces.", err.message));
+    clear(root).append(errorBox("Não foi possível carregar os workspaces.", err, load));
   }
 }
 load();

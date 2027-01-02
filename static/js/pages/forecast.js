@@ -4,7 +4,7 @@ import { chartCard, dataTable, FORECAST_BAND, METRIC_COLORS, seriesForecastChart
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
 import { count, date as fmtDate, dateTime, money, moneyCompact, num, pct, roas } from "../format.js";
-import { alertBox, demoBanner, icon, skeleton } from "../ui.js";
+import { alertBox, demoBanner, errorBox, icon, noData, noResults, skeleton } from "../ui.js";
 
 const root = document.getElementById("page");
 const filters = new GlobalFilters();
@@ -121,14 +121,15 @@ async function load() {
     const data = await api(`/api/ml/forecast/daily?horizon=${horizon}${qs ? "&" + qs : ""}`);
     if (my !== seq) return;
     if (data.status === "empty") {
-      clear(root).append(alertBox("info", "Sem dados no recorte.", "Importe dados em Importar dados ou ajuste os filtros."));
+      clear(root).append(filters.hasData() ? noResults(() => filters.reset())
+        : noData({ iconName: "trending-up", text: "Importe seus dados para o AdHub projetar investimento, receita e conversões." }));
       return;
     }
     render(data);
   } catch (err) {
-    if (my === seq) clear(root).append(alertBox("error", "Não foi possível calcular a previsão.", err.message));
+    if (my === seq) clear(root).append(errorBox("Não foi possível calcular a previsão.", err, load));
   }
 }
 
-filters.init().then(load, (err) => clear(root).append(alertBox("error", "Não foi possível carregar os filtros.", err.message)));
+filters.init().then(load, (err) => clear(root).append(errorBox("Não foi possível carregar os filtros.", err, () => location.reload())));
 window.addEventListener("filters:changed", load);

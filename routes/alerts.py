@@ -1,7 +1,7 @@
 """Alertas do workspace atual: lista, reavaliação, resolução, histórico e configuração."""
 from flask import Blueprint, g, jsonify, render_template, request
 
-from database.repositories import AuditRepository
+from database.repositories import AuditRepository, CampaignRepository
 from extensions import limiter
 from routes.common import page_args, page_meta
 from security.workspaces import can_edit_workspace, workspace_required
@@ -33,7 +33,8 @@ def listing():
     run = alert_service.refresh(g.access.id)          # só reavalia se os dados mudaram ou passou o intervalo
     page, per_page = page_args(30)
     out = alert_service.listing(g.access.id, request.args.get("status", "open"), request.args.get("kind"), page, per_page)
-    return jsonify(**out, pagination=page_meta(page, per_page, out["total"]), last_run=run)
+    return jsonify(**out, pagination=page_meta(page, per_page, out["total"]), last_run=run,
+                   has_data=CampaignRepository.count(g.access.id) > 0)
 
 
 @bp.post("/api/alerts/refresh")

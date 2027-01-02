@@ -195,3 +195,20 @@ def test_skip_link_jumps_over_the_menu(page, server):
     page.focus(".dropzone button")
     page.keyboard.press("Tab")
     playwright.expect(page.locator("#currency")).to_be_focused()
+
+
+@pytest.mark.parametrize("path,call,ready", [
+    ("/comparativo", "**/api/analytics/entities*", ".metric-card"), ("/financeiro", "**/api/finance/summary*", "#fin-group"),
+    ("/alertas", "**/api/alerts?status*", ".method-note"), ("/metas", "**/api/goals", "form"), ("/importacao", "**/api/imports?page*", "td.strong"),
+])
+def test_failed_screen_offers_retry_and_recovers(page, server, path, call, ready):
+    """V-67: com 502 (servidor acordando) a tela explica e o botão carrega de novo, sem recarregar a página."""
+    page.route(call, lambda route: route.fulfill(status=502, content_type="text/html", body="<html></html>"))
+    try:
+        page.goto(server + path)
+        playwright.expect(page.locator("main .alert-error")).to_contain_text("O servidor está iniciando")
+    finally:
+        page.unroute(call)
+    page.click("main .alert-error button")
+    page.wait_for_selector(f"#page {ready}", timeout=20000)
+    assert not page.locator("main .alert-error").count()

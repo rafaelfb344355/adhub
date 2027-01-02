@@ -221,6 +221,13 @@ def test_expired_session_asks_for_login_instead_of_csrf_error(client):
     assert r.status_code == 302 and r.headers["Location"] == "/login?next=/metas"
 
 
+def test_login_explains_that_the_session_ended(client):
+    """V-78: a tela aberta recebe 401 da API e vai ao login com o motivo."""
+    notice = "Sua sessão terminou. Entre de novo para continuar."
+    assert notice in client.get("/login?motivo=sessao&next=/dashboard").get_data(as_text=True)
+    assert notice not in client.get("/login?next=/dashboard").get_data(as_text=True)
+
+
 def test_csrf_mismatch_with_valid_session_is_in_portuguese(client):
     login(client)
     r = client.post("/api/goals", json={}, headers={"X-CSRFToken": "velho"})

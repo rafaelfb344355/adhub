@@ -2,7 +2,7 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { count, dateTime, goalValue, money, num, pct } from "../format.js";
-import { alertBox, demoBanner, icon, skeleton, toast } from "../ui.js";
+import { alertBox, demoBanner, errorBox, icon, noData, skeleton, toast } from "../ui.js";
 
 const root = document.getElementById("page");
 const TABS = { problems: "Problemas e riscos", opportunities: "Oportunidades", history: "Histórico", settings: "Regras" };
@@ -131,6 +131,10 @@ async function load() {
     const r = await api(`/api/alerts?${q}&per_page=50`);
     if (my !== seq) return;
     counts = r.open_counts;
+    if (!r.has_data && !r.alerts.length) {          // "nenhum problema" sem dados daria uma tranquilidade falsa
+      clear(root).append(tabsBar(), noData({ iconName: "bell", text: "Importe dados para o AdHub começar a avaliar." }));
+      return;
+    }
     const empty = { problems: "Nenhum problema ou risco aberto nos dados atuais.", opportunities: "Nenhuma oportunidade identificada nos dados atuais.",
       history: "Nenhum alerta resolvido ainda." }[tab];
     const overlap = tab === "history" ? null : overlapNote(r.alerts);
@@ -138,7 +142,7 @@ async function load() {
       ...(r.alerts.length ? r.alerts.map((a) => alertCard(a, load)) : [alertBox("info", empty, tab === "history" ? "" : "O AdHub reavalia quando os dados mudam e a cada 15 minutos.")]),
       el("p", { class: "method-note", text: `Avaliado em ${dateTime(r.last_run.ran_at)}. Problemas são situações que já aconteceram nos dados; riscos são projeções da previsão diária e não representam prejuízo confirmado. Impactos são estimativas.` }));
   } catch (err) {
-    if (my === seq) clear(root).append(tabsBar(), alertBox("error", "Não foi possível carregar os alertas.", err.message));
+    if (my === seq) clear(root).append(tabsBar(), errorBox("Não foi possível carregar os alertas.", err, load));
   }
 }
 load();
