@@ -217,10 +217,11 @@ def delete_account(user: User, storage) -> None:
     - workspace pessoal e compartilhados só dele: apagados com todos os dados e arquivos;
     - workspaces de outros: o usuário sai; as bases que ele importou ficam (são do workspace),
       sem o nome de quem importou; as conversas dele com o agente saem junto;
-    - convites pendentes para o e-mail dele são apagados.
+    - convites para o e-mail dele e o registro de e-mails enviados a ele são apagados;
+    - a trilha de auditoria fica, sem o vínculo com ele e sem o e-mail.
     """
-    from sqlalchemy import delete as sa_delete, update as sa_update
-    from database.models import AuditLog, Dataset, WorkspaceInvitation, WorkspaceMember
+    from sqlalchemy import delete as sa_delete, func, or_, update as sa_update
+    from database.models import AuditLog, Dataset, EmailLog, WorkspaceInvitation, WorkspaceMember
 
     memberships = WorkspaceRepository.for_user(user.id)
     blocking = [w.name for w, role in memberships
@@ -238,9 +239,12 @@ def delete_account(user: User, storage) -> None:
             WorkspaceRepository.remove_member(w.id, user.id)
     s.execute(sa_update(WorkspaceMember).where(WorkspaceMember.invited_by == user.id).values(invited_by=None))
     s.execute(sa_update(WorkspaceInvitation).where(WorkspaceInvitation.invited_by == user.id).values(invited_by=None))
-    s.execute(sa_delete(WorkspaceInvitation).where(WorkspaceInvitation.email == user.email,
-                                                   WorkspaceInvitation.status == "pending"))
+    s.execute(sa_delete(WorkspaceInvitation).where(WorkspaceInvitation.email == user.email))
+    s.execute(sa_delete(EmailLog).where(or_(EmailLog.user_id == user.id, EmailLog.to_address == user.email)))
     s.execute(sa_update(AuditLog).where(AuditLog.user_id == user.id).values(user_id=None))
+    # Textos em que o e-mail entra: login com falha, convite cancelado ("email") e convite enviado ("email papel").
+    s.execute(sa_update(AuditLog).where(func.lower(AuditLog.detail).in_(
+        [user.email[:100], user.email, f"{user.email} admin", f"{user.email} member"])).values(detail="conta excluída"))
     uid = user.id
     s.delete(user)
     s.commit()

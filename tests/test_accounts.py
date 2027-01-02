@@ -229,3 +229,18 @@ def test_csrf_mismatch_with_valid_session_is_in_portuguese(client):
     assert r.status_code == 400 and "desatualizada" in r.get_data(as_text=True)
     r = client.post("/login", data={"email": "ana@orga.com"})      # segundo clique em Entrar
     assert r.status_code == 302 and r.headers["Location"] == "/dashboard"
+
+
+def test_deleted_account_leaves_no_email_behind(client, app):
+    """A-12: o e-mail ficava no registro de envios, no convite aceito e na auditoria."""
+    login(client, email="vera@orga.com", password="errada-errada")       # falha de login também guarda o e-mail
+    share_with(client, "ana@orga.com", "vera@orga.com")                   # convite enviado e aceito
+    logout(client)
+    login(client, email="vera@orga.com")
+    _delete_account(client)
+    with app.app_context():
+        from sqlalchemy import text
+        from database.connection import Base, get_session
+        for table in Base.metadata.sorted_tables:
+            rows = get_session().execute(text(f'SELECT * FROM "{table.name}"')).fetchall()
+            assert not [r for r in rows if "vera@orga.com" in str(r)], table.name
