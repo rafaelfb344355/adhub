@@ -197,3 +197,14 @@ def test_pages_render(loaded):
     for path in ("/detalhamento", "/comparativo"):
         html = loaded.get(path).get_data(as_text=True)
         assert 'id="header-filters"' in html and "chart.umd.min.js" in html
+
+
+def test_best_campaigns_are_above_the_average(client):
+    """C-16: a 3ª de 6 entrava entre as melhores mesmo abaixo da média da conta."""
+    login(client)
+    raw = "data;plataforma;campanha;investimento;receita\n" + "".join(
+        f"2026-01-01;Google;{name};{spend};{spend * roas_}\n"
+        for name, spend, roas_ in (("A", 500, 10), ("B", 400, 9), ("C", 100, 4), ("D", 100, 3), ("E", 100, 2), ("F", 100, 1)))
+    upload(client, raw.encode())
+    rk = client.get("/api/analytics/breakdown?group_by=campaign").get_json()["ranking"]
+    assert [c["campaign"] for c in rk["best"]] == ["A (Google Ads)", "B (Google Ads)"] and len(rk["worst"]) == 3

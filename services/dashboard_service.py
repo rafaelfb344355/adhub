@@ -3,6 +3,8 @@ from __future__ import annotations
 import calendar
 from datetime import timedelta
 
+import pandas as pd
+
 from database.repositories import CampaignRepository
 from services import metrics
 from services.filters import FilterSpec
@@ -32,6 +34,19 @@ def load_context(workspace_id: int, spec: FilterSpec) -> dict:
             "is_demo": bool(not df.empty and df["is_demo"].any()), "notes": notes, "attribution_note": attribution}
 
 
+def previous_frame(workspace_id: int, spec: FilterSpec, currency: str):
+    """Filtro e linhas do período anterior, de mesma duração. Sem linhas se os dados só começam depois do
+    início dele (tolera 10%): comparar dez meses com dois mostraria uma alta que não existe."""
+    from services import currency as fx
+    length = (spec.end - spec.start).days + 1
+    prev = spec.with_period(spec.start - timedelta(days=length), spec.start - timedelta(days=1))
+    past = CampaignRepository.load_frame(workspace_id, prev.with_period(None, prev.end))
+    if past.empty or (past["date"].min().date() - prev.start).days > length * 0.1:
+        return prev, past.iloc[:0]
+    df, *_ = fx.convert(past[past["date"] >= pd.Timestamp(prev.start)], workspace_id)
+    return prev, df[df["currency"] == currency]
+
+
 def overview(workspace_id: int, spec: FilterSpec) -> dict:
     has_any = CampaignRepository.count(workspace_id) > 0
     ctx = load_context(workspace_id, spec)
@@ -49,11 +64,7 @@ def overview(workspace_id: int, spec: FilterSpec) -> dict:
     kpis = metrics.aggregate(df)
     comparison = None
     if spec.start and spec.end:  # período explícito: compara com o período anterior de mesma duração
-        length = (spec.end - spec.start).days + 1
-        prev_spec = spec.with_period(spec.start - timedelta(days=length), spec.start - timedelta(days=1))
-        from services import currency as fx
-        prev_df, _, _, _, _ = fx.convert(CampaignRepository.load_frame(workspace_id, prev_spec), workspace_id)
-        prev_df = prev_df[prev_df["currency"] == ctx["currency"]] if not prev_df.empty else prev_df
+        prev_spec, prev_df = previous_frame(workspace_id, spec, ctx["currency"])
         if not prev_df.empty:
             prev = metrics.aggregate(prev_df)
             comparison = {

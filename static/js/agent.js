@@ -103,7 +103,7 @@ function setOpen(open) {
   fab.setAttribute("aria-expanded", String(open));
   document.body.classList.toggle("agent-open", open);
   save({ open });
-  if (open) { updateScope(); setTimeout(() => input.focus(), 50); } else fab.focus();
+  if (open) { updateScope(); setTimeout(() => { autosize(); input.focus(); }, 50); } else fab.focus();
 }
 
 function welcome() {

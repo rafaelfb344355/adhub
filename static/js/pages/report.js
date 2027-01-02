@@ -5,7 +5,7 @@ import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
 import { date as fmtDate, money, num, pct, roas } from "../format.js";
 import { alertBox, icon } from "../ui.js";
-import { OTHER, platformColor } from "../charts.js";
+import { OTHER, paperColor } from "../charts.js";
 
 const root = document.getElementById("page");
 const wsName = document.body.dataset.workspaceName || "";
@@ -46,8 +46,8 @@ function render(ov, ins, goals) {
       ov.comparison ? el("p", { class: "rp-note", text: `Comparação ${ov.comparison.label}: investimento ${pct(ov.comparison.change_pct.ad_spend, 1)}, receita ${pct(ov.comparison.change_pct.revenue, 1)}, ROAS ${pct(ov.comparison.change_pct.roas, 1)}.` }) : null),
     section("Por plataforma", table(["Plataforma", "Investimento", "Participação", "Receita", "ROAS", "CPA / ACoS"],
       ov.by_platform.map((r) => [
-        el("span", { class: "rp-plat" }, bar(100, r.is_other ? OTHER : platformColor(r.platform)), r.is_other ? `Outras (${r.members.join(", ")})` : r.platform),
-        money(r.ad_spend, cur), el("span", { class: "rp-share" }, bar(r.spend_share, r.is_other ? OTHER : platformColor(r.platform)), pct(r.spend_share, 1)),
+        el("span", { class: "rp-plat" }, bar(100, r.is_other ? OTHER : paperColor(r.platform)), r.is_other ? `Outras (${r.members.join(", ")})` : r.platform),
+        money(r.ad_spend, cur), el("span", { class: "rp-share" }, bar(r.spend_share, r.is_other ? OTHER : paperColor(r.platform)), pct(r.spend_share, 1)),
         money(r.revenue, cur), roas(r.roas), r.category === "retail" ? `${pct(r.acos, 1)} ACoS` : money(r.cpa, cur, 2)])),
       m.attribution_note ? el("p", { class: "rp-note", text: m.attribution_note }) : null),
     section("Evolução mensal", table(["Mês", "Investimento", "Receita", "ROAS", "Conversões"],

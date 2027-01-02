@@ -300,11 +300,12 @@ def test_filters_change_every_number(loaded):
     assert ov["kpis"]["revenue"] == pytest.approx(sub.revenue.sum())
     assert [p["platform"] for p in ov["by_platform"]] == ["Meta Ads"]
     assert [m["month"] for m in ov["monthly"]] == ["2024-03", "2024-04", "2024-05", "2024-06"]
-    # período explícito -> comparação com os 122 dias anteriores
+    # período explícito -> comparação com os 92 dias anteriores
+    q = "?platform=Meta Ads&country=Brazil&country=UK&start=2024-07-01&end=2024-09-30"
     prev = src[(src.platform == "Meta Ads") & src.country.isin(["UK"])
-               & (src.date >= "2023-10-31") & (src.date <= "2024-02-29")]
-    cmp_ = ov["comparison"]
-    assert cmp_["period"] == {"start": "2023-10-31", "end": "2024-02-29"}
+               & (src.date >= "2024-03-31") & (src.date <= "2024-06-30")]
+    cmp_ = loaded.get("/api/dashboard/overview" + q).get_json()["comparison"]
+    assert cmp_["period"] == {"start": "2024-03-31", "end": "2024-06-30"}
     assert cmp_["values"]["revenue"] == pytest.approx(prev.revenue.sum())
 
 

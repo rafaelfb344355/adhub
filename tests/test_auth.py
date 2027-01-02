@@ -1,3 +1,5 @@
+import re
+
 from sqlalchemy import select
 
 from app import create_app
@@ -153,3 +155,15 @@ def test_login_is_rate_limited():
     c = app.test_client()
     codes = [login(c, password="x" * 12).status_code for _ in range(5)]
     assert codes[:3] == [401, 401, 401] and 429 in codes[3:]
+
+
+def test_hourly_limit_says_how_long_to_wait():
+    """A-05: o limite de cadastro é por hora, e a tela mandava aguardar "um minuto"."""
+    app = create_app("testing", {"RATELIMIT_ENABLED": True, "LOGIN_RATE_LIMIT": "1 per minute"})
+    c = app.test_client()
+    for _ in range(6):
+        r = c.post("/cadastro", data={"csrf_token": csrf_token(c)})
+    wait = int(re.search(r"Aguarde (\d+) minutos", r.get_data(as_text=True)).group(1))
+    assert r.status_code == 429 and 50 <= wait <= 60
+    login(c, password="x" * 12)
+    assert "Aguarde um minuto" in login(c, password="x" * 12).get_data(as_text=True)

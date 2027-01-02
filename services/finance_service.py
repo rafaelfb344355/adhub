@@ -23,9 +23,7 @@ from datetime import timedelta
 
 import pandas as pd
 
-from database.repositories import CampaignRepository
-from services import currency as fx
-from services.dashboard_service import last_full_months, load_context, month_label
+from services.dashboard_service import last_full_months, load_context, month_label, previous_frame
 from services.filters import FilterSpec
 from services.metrics import clean, pct_change
 from services.segments import add_campaign_key
@@ -103,10 +101,9 @@ def summary(workspace_id: int, spec: FilterSpec, whole_period: bool = False) -> 
     cur = compute(df)
     comparison = None
     if spec.start and spec.end:
-        length = (spec.end - spec.start).days + 1
-        prev_spec = spec.with_period(spec.start - timedelta(days=length), spec.start - timedelta(days=1))
+        window = spec
     elif whole_period and not df.empty:
-        prev_spec = None
+        window = None
         cur["period"] = _span(df, "todo o período")
         months = last_full_months(df)
         if months:
@@ -117,14 +114,13 @@ def summary(workspace_id: int, spec: FilterSpec, whole_period: bool = False) -> 
         end = df["date"].max()
         start = end - timedelta(days=29)
         cur = compute(df[df["date"] >= start])
-        prev_spec = spec.with_period((start - timedelta(days=30)).date(), (start - timedelta(days=1)).date())
+        window = spec.with_period(start.date(), end.date())
         cur["period"] = {"start": start.date().isoformat(), "end": end.date().isoformat(), "label": "últimos 30 dias dos dados"}
     else:
-        prev_spec = None
-    if prev_spec is not None:
-        prev_df, _, _, _, _ = fx.convert(CampaignRepository.load_frame(workspace_id, prev_spec), workspace_id)
+        window = None
+    if window is not None:
+        prev_spec, prev_df = previous_frame(workspace_id, window, ctx["currency"])
         if not prev_df.empty:
-            prev_df = prev_df[prev_df["currency"] == ctx["currency"]]
             prev = compute(prev_df)
             comparison = {"period": {"start": prev_spec.start.isoformat(), "end": prev_spec.end.isoformat()},
                           "values": {k: prev[k] for k in KEYS},

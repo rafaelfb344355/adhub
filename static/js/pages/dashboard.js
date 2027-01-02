@@ -205,7 +205,7 @@ function alertsBlock(ins, cur) {
   const checked = ins.anomaly_status === "ok";
   const gran = checked ? `Detecção ${ins.anomaly_granularity}; ${num(ins.anomaly_total)} anomalias no total` : null;
   return el("section", { class: "grid-2", id: "alertas" },
-    listCard("Melhores campanhas", rule, best, "Poucas campanhas com investimento relevante para montar um ranking."),
+    listCard("Melhores campanhas", rule && `${rule} e ROAS acima da média`, best, "Poucas campanhas com investimento relevante para montar um ranking."),
     listCard("Campanhas com baixo desempenho", rule, worst, "Poucas campanhas com investimento relevante para montar um ranking."),
     listCard("Anomalias", gran, [...anomalies, ...peaks], checked ? "Nenhuma anomalia negativa no recorte." : anomaliesNotChecked(ins)),
     listCard("Oportunidades de otimização", "Ordenadas pelo impacto estimado", opps, "Nenhuma outra oportunidade identificada.", "oportunidades"));

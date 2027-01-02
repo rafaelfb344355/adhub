@@ -149,7 +149,7 @@ Limites honestos que aparecem na tela:
 - "Pausar" usa limites relativos; ROAS acima de 1x pode dar lucro conforme a margem.
 - Campanhas com pouca evidência ficam sem classe, com o motivo e os números que faltaram, em vez de receber rótulo.
 
-**Recomendações (AI Insights):** `recommendation_service.py` monta cada recomendação a partir dos
+**Recomendações (cartão "O que fazer agora"):** `recommendation_service.py` monta cada recomendação a partir dos
 modelos (problema, motivo com números, ação, indicador e impacto estimado com a premissa declarada)
 e ordena pelo impacto. É determinístico; com um provedor de IA configurado, o texto é redigido em linguagem natural a partir
 desses mesmos números.
@@ -203,7 +203,7 @@ No Azure Database for PostgreSQL, crie um papel equivalente para o app; não use
 ## Agente AdHub AI
 
 Botão flutuante em todas as telas; abre um painel de conversa com sugestões, histórico de conversas,
-os filtros ativos ("Considerando: …") e respostas em blocos. O card AI Insights tem "Perguntar ao AdHub AI".
+os filtros ativos ("Considerando: …") e respostas em blocos. O cartão "O que fazer agora" tem "Perguntar ao AdHub AI".
 
 **Como responde:** o agente recebe um contexto com os **mesmos números** do dashboard e dos modelos
 (KPIs, séries mensais, segmentos, previsão, classificação, agrupamentos, anomalias, recomendações),
