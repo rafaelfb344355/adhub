@@ -6,16 +6,16 @@ from flask import Blueprint, current_app, g, jsonify, request
 from database.repositories import DatasetRepository
 from extensions import limiter
 from security.workspaces import can_delete_dataset, can_import, workspace_required
-from services.data_processing import SUPPORTED_EXTENSIONS
+from services.data_processing import KNOWN_CURRENCIES, SUPPORTED_EXTENSIONS
 from routes.common import page_args, page_meta
 from services import platform_service
-from services.import_service import (DuplicateImport, NeedsPlatformMapping, dataset_to_dict, delete_import, import_demo,
-                                     import_file)
+from services.import_service import (DuplicateImport, NeedsFilePlatform, NeedsPlatformMapping, dataset_to_dict,
+                                     delete_import, import_demo, import_file)
 from services.platform_service import Invalid as PlatformInvalid
 from services.platforms import CATEGORIES
 
 bp = Blueprint("imports", __name__, url_prefix="/api/imports")
-CURRENCIES = {"", "BRL", "USD", "EUR", "GBP", "ARS", "CLP", "COP", "MXN", "CAD", "AUD", "INR", "AED"}
+CURRENCIES = {"", *KNOWN_CURRENCIES}
 
 
 def _storage():
@@ -75,7 +75,11 @@ def upload():
             return jsonify(error="Mapeamento de plataformas inválido."), 400
     try:
         d = import_file(workspace_id=g.access.id, user_id=g.user.id, raw=raw, filename=file.filename,
-                        storage=_storage(), currency=currency or None, replace=replace, platform_map=platform_map)
+                        storage=_storage(), currency=currency or None, replace=replace, platform_map=platform_map,
+                        file_platform=" ".join(request.form.get("platform", "").split())[:60] or None)
+    except NeedsFilePlatform as need:
+        return jsonify(code="file_platform_required", rows=need.rows, error=str(need),
+                       platforms=platform_service.known_names(g.access.id), categories=CATEGORIES), 422
     except NeedsPlatformMapping as need:
         return jsonify(code="platform_mapping_required", unknown=need.unknown,
                        error="O arquivo tem plataformas que este workspace ainda não conhece.",

@@ -24,6 +24,13 @@ class NeedsPlatformMapping(Exception):
         super().__init__("Há plataformas não reconhecidas no arquivo.")
 
 
+class NeedsFilePlatform(Exception):
+    """Relatório de uma plataforma só, sem a coluna de plataforma: falta o usuário dizer qual é."""
+    def __init__(self, report):
+        self.rows = report.rows_total
+        super().__init__(report.errors[0])
+
+
 class DuplicateImport(Exception):
     def __init__(self, existing: Dataset):
         self.existing = existing
@@ -51,7 +58,7 @@ batch_to_dict = dataset_to_dict   # nome antigo, mantido para compatibilidade
 
 def import_file(*, workspace_id: int, user_id: int | None, raw: bytes, filename: str, storage,
                 currency: str | None = None, replace: bool = False, is_demo: bool = False,
-                platform_map: dict | None = None) -> Dataset:
+                platform_map: dict | None = None, file_platform: str | None = None) -> Dataset:
     sha = hashlib.sha256(raw).hexdigest()
     existing = DatasetRepository.find_active_by_hash(workspace_id, sha)
     if existing and not replace:
@@ -65,7 +72,9 @@ def import_file(*, workspace_id: int, user_id: int | None, raw: bytes, filename:
         session.flush()
         frame, report = process_file(raw, filename, currency_override=currency,
                                      resolver=platform_service.resolver_for(workspace_id), ignore_platforms=ignored,
-                                     default_currency=base_currency(workspace_id))
+                                     default_currency=base_currency(workspace_id), file_platform=file_platform)
+        if report.missing_required == ["platform"]:
+            raise NeedsFilePlatform(report)
         if report.unknown_platforms:
             raise NeedsPlatformMapping(report.unknown_platforms)
     except Exception:
