@@ -277,8 +277,8 @@ def answer(workspace_id: int, spec: FilterSpec, question: str, history: list[dic
     provider = get_provider()
 
     if built["empty"] or provider is None:
-        return {**base, "content": fallback.answer(ctx, question), "provider": "regras",
-                "verification": {"status": "rules", "unsupported": []}}
+        text, state = fallback.respond(ctx, question)
+        return {**base, "content": text, "provider": "regras", "verification": {"status": state, "unsupported": []}}
 
     ctx = ctx_builder.fit(ctx, getattr(provider, "max_context", None))   # cabe no limite do plano gratuito
     index = guardrails.build_index(ctx)

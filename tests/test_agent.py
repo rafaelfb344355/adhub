@@ -13,6 +13,7 @@ from tests.conftest import api_token, csrf_token, login
 from tests.test_imports_api import upload
 
 SAMPLE = Path("sample_data/global_ads_performance_dataset.csv")
+DEMO = Path("sample_data/demo_loja_brasil_2025.csv")
 
 
 class FakeLLM:
@@ -149,6 +150,92 @@ def test_fallback_answers_suggested_questions_with_verified_numbers(loaded, app)
         assert chk["ok"] and (chk["cited"] > 0 or a.startswith(("Nenhuma meta", "Nenhuma campanha mostra piora"))), (q, chk["unsupported"])
     assert "dez/24" in fallback.answer(ctx, "Por que o ROAS caiu em dezembro?")
     assert fallback.answer(ctx, "Qual plataforma apresenta o melhor retorno?").startswith("**TikTok Ads**")
+
+
+# --------------------------------------------------------------------------- #
+# Modo de regras com a base de demonstração: as perguntas que a banca vai fazer
+# --------------------------------------------------------------------------- #
+
+_demo = {}
+
+
+@pytest.fixture()
+def demo_ctx(client, app):
+    """Contexto da loja de demonstração (montado uma vez só) e a resposta do agente a uma pergunta."""
+    if not _demo:
+        login(client)
+        assert upload(client, DEMO.read_bytes(), DEMO.name).status_code == 201
+        with app.app_context():
+            from tests.conftest import personal_ws
+            _demo["ctx"] = build(personal_ws("ana@orga.com"), FilterSpec())["context"]
+    return _demo["ctx"]
+
+
+@pytest.mark.parametrize("question,expected,forbidden", [
+    # N3/V-11: dois meses na pergunta
+    ("Como foi o ROAS em agosto em relação a julho?", ["ago/25", "jul/25", "subiu de 5,16x para **5,44x**"], ["Principal recomendação"]),
+    ("Qual foi o ROAS em agosto?", ["ago/25", "**5,44x**"], ["Principal recomendação"]),
+    ("Como foi o ROAS em agosto de 2024?", ["Não há dados de ago/24"], ["5,44x"]),
+    # N1/V-12: há custo dos produtos, só faltam os outros custos
+    ("Estou tendo lucro?", ["R$ 147.146", "R$ 250.909 menos R$ 103.763"], ["não traz custo dos produtos"]),
+    ("Qual foi meu lucro nos últimos 30 dias?", ["De 02/12 a 31/12/2025 sobraram **R$ 147.146**", "1,82x"], ["não traz custo dos produtos"]),
+    # N5: plataforma não é meta nem mercado
+    ("Como está a Meta Ads?", ["**Meta Ads**", "R$ 67.605", "R$ 12.649", "Prospecção - Cozinha"], ["Nenhuma meta"]),
+    ("Por que a receita caiu em agosto na Meta?", ["não caiu: subiu de R$ 50.966 para **R$ 54.926**", "R$ 27.547 para R$ 24.003", "+481%"], ["Nenhuma meta"]),
+    ("O Mercado Ads está valendo a pena?", ["Sim. **Mercado Ads**", "R$ 59.374", "7,96x"], ["Brasil"]),
+    ("O TikTok está dando lucro?", ["Não. **TikTok Ads**", "R$ 5.519", "1,61x"], []),
+    ("Como está o YouTube?", ["YouTube - Institucional", "R$ 1.729"], []),
+    ("Como está o LinkedIn?", ["Não há dados de **LinkedIn Ads**"], []),
+    ("Como estão minhas metas?", ["Nenhuma meta cadastrada"], ["Meta Ads"]),
+    ("Estou dentro da meta de ROAS?", ["Nenhuma meta cadastrada"], ["Meta Ads"]),
+    ("Quais países apresentam maior potencial de crescimento?", ["um país só (Brasil)"], ["100,0%"]),
+    # N6: o pixel quebrado e as outras quedas aparecem
+    ("Houve alguma anomalia?", ["são negativas", "Prospecção - Cozinha (Meta Ads)", "+481%"], ["Nenhuma anomalia"]),
+    # N17
+    ("Qual meu ACoS?", ["**19,3%**", "**Mercado Ads**: 12,6%", "**Shopee Ads**: 19,2%", "**Magalu Ads**: 14,5%"], []),
+    ("Qual a pior campanha?", ["YouTube - Institucional (Google Ads)**: perdeu R$ 7.725", "Vídeo - Organizadores (TikTok Ads)**: perdeu R$ 5.519"], []),
+])
+def test_rules_mode_answers_demo_questions(demo_ctx, question, expected, forbidden):
+    text, state = fallback.respond(demo_ctx, question)
+    assert state == "rules"
+    assert all(x in text for x in expected) and not any(x in text for x in forbidden), text
+    chk = guardrails.check(text, demo_ctx)                       # nenhum número fora do contexto
+    assert chk["ok"], chk["unsupported"]
+
+
+def test_demo_margins_match_profitability_screen(demo_ctx, app):
+    """A sobra do agente, somada por mês, por plataforma e por campanha, é a mesma conta da Rentabilidade."""
+    total = sum(p["sobra"] for p in demo_ctx["por_plataforma"])
+    assert total == pytest.approx(sum(m["sobra"] for m in demo_ctx["mensal"]), rel=1e-6)
+    assert total == pytest.approx(sum(c["sobra"] for c in demo_ctx["campanhas"]), rel=1e-6)
+    v = demo_ctx["rentabilidade_30_dias"]["valores"]
+    assert v["after_media"] == pytest.approx(sum(p["ultimos_30_dias"]["sobra"] for p in demo_ctx["por_plataforma"]), abs=0.1)
+
+
+def test_budget_plan_in_context_is_complete(demo_ctx):
+    """N16: o que aumenta e o que diminui precisam fechar; o corte em 10 escondia as maiores reduções."""
+    plan = demo_ctx["plano_de_verba"]
+    moves = [c["investimento_sugerido"] - c["investimento_atual"] for c in plan["campanhas"]]
+    assert sum(moves) == pytest.approx(0, abs=1) and sum(m for m in moves if m > 0) == pytest.approx(plan["valor_movido"], abs=1)
+
+
+def test_context_brings_negative_anomalies_first(demo_ctx):
+    a = demo_ctx["anomalias"]
+    assert a["negativas"] > 0 and a["total"] > a["negativas"]
+    assert a["principais"] and all(x["is_negative"] for x in a["principais"])
+
+
+def test_anomalies_not_evaluated_is_not_all_clear(demo_ctx):
+    ctx = {**demo_ctx, "anomalias": {"status": "insufficient", "mensagem": "São necessárias pelo menos 12 semanas."}}
+    text = fallback.answer(ctx, "Houve alguma anomalia?")
+    assert text.startswith("Não foi possível procurar anomalias") and "12 semanas" in text
+
+
+def test_unknown_question_says_so_and_has_no_seal(loaded):
+    for question, state in (("asdf", "not_understood"), ("Qual o ROAS?", "rules")):
+        msg = ask(loaded, question).get_json()["message"]
+        assert msg["verification"]["status"] == state
+        assert msg["content"].startswith(fallback.UNKNOWN) is (state == "not_understood")
 
 
 # --------------------------------------------------------------------------- #
