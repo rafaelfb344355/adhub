@@ -76,6 +76,14 @@ def test_logout_clears_session(client):
     assert client.get("/dashboard").status_code == 302
 
 
+def test_reading_data_does_not_rewrite_the_session_cookie(client):
+    # Se regravasse, um pedido em andamento na hora do "Sair" devolveria a sessão.
+    login(client)
+    client.get("/dashboard")
+    assert "Set-Cookie" not in client.get("/api/filters/options").headers
+    assert "Set-Cookie" not in client.get("/api/dashboard/overview").headers
+
+
 def test_logout_requires_post(client):
     assert client.get("/logout").status_code == 405
 

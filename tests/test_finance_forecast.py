@@ -27,6 +27,8 @@ def test_finance_formulas_exact():
     assert r["media_roi_pct"] == 400                      # 1200 / 300
     assert r["roas"] == 5 and r["cpa"] == 20 and r["avg_ticket"] == 100 and r["cac"] == 50
     assert r["gross_profit"] == 900 and r["gross_margin_pct"] == 60
+    assert r["after_media"] == 600                        # 900 − 300
+    assert abs(r["breakeven_roas"] - 1.6667) < 0.001      # 1500 / 900: com ROAS menor, a margem não paga o anúncio
     assert r["net_profit"] == 500 and abs(r["net_margin_pct"] - 33.333) < 0.01   # 1500 − 600 − 100 − 300
 
 
@@ -34,11 +36,18 @@ def test_finance_never_invents_profit():
     r = compute(_frame(revenue=[1000], ad_spend=[200], conversions=[10]))
     assert r["media_result"] == 800
     assert r["gross_profit"] is None and r["net_profit"] is None and r["cac"] is None
+    assert r["after_media"] is None and r["breakeven_roas"] is None
 
 
 def test_finance_partial_cost_coverage():
     r = compute(_frame(revenue=[1000, 1000], ad_spend=[100, 100], conversions=[1, 1], cogs=[300, np.nan]))
     assert r["gross_profit"] == 700 and r["coverage"]["gross_revenue_pct"] == 50
+    assert r["after_media"] == 600                        # só a mídia das linhas que trazem custo
+
+
+def test_breakeven_needs_a_positive_margin():
+    r = compute(_frame(revenue=[100], ad_spend=[50], conversions=[1], cogs=[120]))
+    assert r["breakeven_roas"] is None and r["after_media"] == -70
 
 
 def test_finance_api_and_breakdown(client):

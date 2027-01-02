@@ -13,6 +13,8 @@ class BaseConfig:
     SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")   # Lax | Strict | None (None exige HTTPS)
     SESSION_COOKIE_SECURE = False
     PERMANENT_SESSION_LIFETIME = timedelta(hours=8)
+    # Regravar o cookie a cada resposta fazia um pedido ainda em andamento devolver a sessão depois do "Sair".
+    SESSION_REFRESH_EACH_REQUEST = False
     MAX_CONTENT_LENGTH = 25 * 1024 * 1024  # limite de upload (usado na Fase 2)
     RATELIMIT_ENABLED = True
     ALLOW_SIGNUP = os.getenv("ALLOW_SIGNUP", "true").lower() in ("1", "true", "sim", "yes")

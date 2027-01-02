@@ -142,11 +142,11 @@ def test_seed_demo_warms_alerts_and_model_cache(app, monkeypatch):
 
 
 def test_agent_and_platform_filter_reuse_the_warm_cache(app, monkeypatch):
-    # Roteiro da defesa: filtrar Meta Ads e perguntar ao agente, sem rodar os modelos de novo.
+    # Roteiro da defesa: filtrar Meta Ads e perguntar ao agente com o filtro ligado, sem rodar os modelos de novo.
     from ai import context as agent_context
     from database.models import User, Workspace
     from database.connection import get_session
-    from services import ml_service, recommendation_service
+    from services import ml_service, variance
     from services.filters import FilterSpec
     monkeypatch.setenv("DEMO_EMAIL", "demo-rapida@adhub.app")
     monkeypatch.setenv("DEMO_PASSWORD", "senha-de-teste-123")
@@ -159,10 +159,40 @@ def test_agent_and_platform_filter_reuse_the_warm_cache(app, monkeypatch):
         def recalculou(*args, **kwargs):
             raise AssertionError("modelo recalculado em vez de vir do cache")
         monkeypatch.setattr(ml_service, "load_context", recalculou)
-        assert recommendation_service.insights(ws, FilterSpec(platform=("Meta Ads",)))["status"] == "ok"
-        built = agent_context.build(ws, FilterSpec())["context"]
-        assert len(built["variacao_mensal_do_roas"]["meses"]) == 11
-        assert built["previsao_diaria_30_dias"].get("status") != "indisponivel"
+        monkeypatch.setattr(variance, "monthly_drivers", recalculou)
+        for spec in (FilterSpec(), FilterSpec(platform=("Meta Ads",))):
+            built = agent_context.build(ws, spec)["context"]
+            assert len(built["variacao_mensal_do_roas"]["meses"]) == 11
+            assert built["previsao_diaria_30_dias"].get("status") != "indisponivel"
+
+
+def test_reimporting_a_corrected_file_does_not_return_old_results(app):
+    # O SQLite reaproveita o id da base apagada: com o mesmo número de linhas, o cache devolvia os números antigos.
+    from database.connection import get_session
+    from database.models import User, Workspace
+    from services import ml_service
+    from services.filters import FilterSpec
+    from services.import_service import delete_import, import_file
+
+    def planilha(receita_fev):
+        linhas = ["data;plataforma;campanha;tipo;investimento;receita;cliques;impressoes;conversoes"]
+        for mes, receita in (("01", 500), ("02", receita_fev)):
+            for dia in range(1, 29):
+                for plataforma in ("Meta Ads", "Google Ads"):
+                    linhas.append(f"{dia:02d}/{mes}/2025;{plataforma};C1;Busca;100;{receita};50;1000;5")
+        return "\n".join(linhas).encode()
+
+    with app.app_context():
+        s = get_session()
+        user = s.query(User).filter_by(email="ana@orga.com").one()
+        ws = s.query(Workspace).filter_by(owner_id=user.id, kind="personal").one().id
+        roas = []
+        for receita in (500, 900):
+            ds = import_file(workspace_id=ws, user_id=user.id, raw=planilha(receita), filename="loja.csv",
+                             storage=app.extensions["adhub_storage"])
+            roas.append(ml_service.roas_drivers(ws, FilterSpec())["months"][0]["roas_cur"])
+            delete_import(workspace_id=ws, user_id=user.id, dataset_id=ds.id, storage=app.extensions["adhub_storage"])
+        assert roas == [5.0, 9.0]
 
 
 def test_render_start_uses_the_database_prepared_at_build(tmp_path):

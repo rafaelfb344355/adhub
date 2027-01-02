@@ -308,8 +308,10 @@ class CampaignRepository:
 class ModelResultRepository:
     @staticmethod
     def fingerprint(workspace_id: int) -> str:
-        rows = get_session().execute(select(Dataset.id, Dataset.rows_imported).where(Dataset.workspace_id == workspace_id)
-                                     .order_by(Dataset.id)).all()
+        # O SQLite reaproveita o id de uma base apagada: sem a data de criação, reimportar a planilha corrigida com o
+        # mesmo número de linhas devolveria os resultados antigos.
+        rows = get_session().execute(select(Dataset.id, Dataset.rows_imported, Dataset.created_at)
+                                     .where(Dataset.workspace_id == workspace_id).order_by(Dataset.id)).all()
         from services.currency import rates_signature   # cotação/moeda mudam o resultado dos modelos
         return hashlib.sha256(f"{workspace_id}:{rows!r}:{rates_signature(workspace_id)}".encode()).hexdigest()
 

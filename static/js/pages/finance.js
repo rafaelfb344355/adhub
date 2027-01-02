@@ -23,6 +23,8 @@ const CARDS = [
   ["avg_ticket", "Ticket médio", (v, c) => money(v, c, 2), true, "Receita ÷ conversões."],
   ["gross_profit", "Lucro bruto", (v, c) => moneyCompact(v, c), true, "Receita − custo dos produtos."],
   ["gross_margin_pct", "Margem bruta", (v) => pct(v, 1), true],
+  ["after_media", "Sobra depois da mídia", (v, c) => moneyCompact(v, c), true, "Receita − custo dos produtos − anúncios. Antes de taxas, frete e impostos."],
+  ["breakeven_roas", "ROAS de equilíbrio", (v) => roas(v), false, "ROAS mínimo para a margem dos produtos pagar o anúncio."],
   ["net_profit", "Lucro líquido estimado", (v, c) => moneyCompact(v, c), true, "Receita − custos dos produtos − outros custos − mídia."],
   ["net_margin_pct", "Margem líquida", (v) => pct(v, 1), true],
 ];
@@ -43,16 +45,18 @@ function groupTable(b, cur) {
   const tabs = el("div", { class: "tabs", role: "group", "aria-label": "Agrupar por" }, Object.entries(GROUPS).map(([k, l]) =>
     el("button", { type: "button", class: "tab", "aria-pressed": String(k === group),
       onclick: () => { group = k; sessionStorage.setItem("adhub:fin-group", k); loadGroup(); } }, l)));
-  const head = ["", "Investimento", "Receita", "Resultado mídia", "ROI mídia", "ROAS", "CPA", "Ticket", "Margem bruta"];
+  const head = ["", "Investimento", "Receita", "Resultado mídia", "ROI mídia", "ROAS", "ROAS de equilíbrio", "Sobra depois da mídia", "CPA", "Ticket", "Margem bruta"];
   const body = b.rows.map((r) => el("tr", {}, el("td", { class: "seg-cell", text: r.key }),
     el("td", { class: "num", text: money(r.ad_spend, cur) }), el("td", { class: "num", text: money(r.revenue, cur) }),
     el("td", { class: `num ${r.media_result < 0 ? "neg" : ""}`, text: money(r.media_result, cur) }),
     el("td", { class: "num", text: pct(r.media_roi_pct, 1) }), el("td", { class: "num", text: roas(r.roas) }),
+    el("td", { class: "num", text: r.breakeven_roas == null ? "n/d" : roas(r.breakeven_roas) }),
+    el("td", { class: `num ${r.after_media < 0 ? "neg" : ""}`, text: r.after_media == null ? "n/d" : money(r.after_media, cur) }),
     el("td", { class: "num", text: money(r.cpa, cur, 2) }), el("td", { class: "num", text: money(r.avg_ticket, cur, 2) }),
     el("td", { class: "num", text: r.gross_margin_pct == null ? "n/d" : pct(r.gross_margin_pct, 1) })));
   return el("section", { class: "card", id: "fin-group" },
     el("header", { class: "card-head" }, el("div", {}, el("h2", { text: `Rentabilidade por ${GROUPS[group].toLowerCase()}` }),
-      el("p", { class: "card-sub", text: `${b.period ? `${b.period.label} (${fmtDate(b.period.start)} a ${fmtDate(b.period.end)}). ` : ""}Ordenado por investimento. Valores negativos em vermelho indicam receita menor que o investimento em mídia.` })), tabs),
+      el("p", { class: "card-sub", text: `${b.period ? `${b.period.label} (${fmtDate(b.period.start)} a ${fmtDate(b.period.end)}). ` : ""}Ordenado por investimento. Em vermelho: a receita não cobriu o anúncio (resultado de mídia) ou a margem dos produtos não cobriu o anúncio (sobra).` })), tabs),
     b.message ? el("p", { class: "card-pad muted", text: b.message })
       : el("div", { class: "table-scroll" }, el("table", { class: "table" },
         el("thead", {}, el("tr", {}, head.map((h, i) => el("th", { class: i ? "num" : "", text: h })))), el("tbody", {}, body))));

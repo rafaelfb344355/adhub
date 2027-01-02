@@ -21,10 +21,13 @@ relatórios, calcula os indicadores do mesmo jeito para todos e aponta o que mer
 Requisitos não funcionais do núcleo: senha com hash e sessão segura (RNF01), dados isolados por
 workspace (RNF02), funcionar sem chave de IA paga (RNF03) e responder em até 3 s com a base de demonstração (RNF04).
 
-RNF04 foi medido numa simulação com 0,1 CPU, a capacidade do plano grátis do Render: as telas e o filtro por
-plataforma levaram até 1 s, porque os modelos são calculados no build, e o agente levou de 3,0 a 3,5 s, no limite do
-requisito. Um filtro que ainda não foi calculado (período ou país, por exemplo) leva cerca de 7 s na primeira vez. Não foi medido
-no Render.
+RNF04 foi medido numa simulação com 0,1 CPU, a capacidade do plano grátis do Render, e não no próprio Render:
+
+- telas e filtro por plataforma: até 1 s, porque os modelos são calculados no build;
+- agente: de 3,0 a 3,5 s, ou seja, até 0,5 s **acima** do requisito;
+- filtro ainda não calculado (período ou país, por exemplo), só na primeira vez: de 7 a 12 s na tela e perto de 30 s no agente.
+
+No computador de desenvolvimento, as telas e o agente responderam em até 0,5 s, e um filtro novo levou de 1 a 3 s.
 
 ## Recursos adicionais (existem, mas não são o foco da defesa)
 

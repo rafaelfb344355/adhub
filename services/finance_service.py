@@ -9,6 +9,9 @@ Definições (todas verificáveis nos testes):
 - CAC = investimento ÷ novos clientes (só com a coluna de novos clientes; senão, indisponível).
 - Ticket médio = receita ÷ conversões.
 - Lucro bruto = receita − custo dos produtos, nas linhas que trazem o custo dos produtos.
+- Sobra depois da mídia = lucro bruto − investimento, nas mesmas linhas. Ainda não desconta taxas do
+  marketplace, frete e impostos.
+- ROAS de equilíbrio = receita ÷ lucro bruto: abaixo dele, a margem do produto não paga o anúncio.
 - Lucro líquido (estimado) = receita − custo dos produtos − outros custos − investimento, nas
   linhas que trazem os dois custos. A cobertura (quanto da receita tem custos informados) é
   sempre devolvida: lucro calculado sobre 30% da receita não representa o negócio inteiro.
@@ -30,7 +33,7 @@ from services.segments import add_campaign_key
 GROUPS = {"platform": "Plataforma", "campaign": "Campanha", "product": "Produto", "country": "País",
           "industry": "Setor", "campaign_type": "Tipo de campanha"}
 KEYS = ("revenue", "ad_spend", "media_result", "media_roi_pct", "roas", "cpa", "cac", "avg_ticket", "conversions",
-        "gross_profit", "gross_margin_pct", "net_profit", "net_margin_pct")
+        "gross_profit", "gross_margin_pct", "after_media", "breakeven_roas", "net_profit", "net_margin_pct")
 
 
 def _div(a, b, scale=1.0):
@@ -56,10 +59,13 @@ def compute(df: pd.DataFrame) -> dict:
     g = df[df["cogs"].notna() & df["revenue"].notna()] if "cogs" in df else df.iloc[0:0]
     if len(g):
         g_rev = g["revenue"].sum()
-        out["gross_profit"] = clean(g_rev - g["cogs"].sum())
-        out["gross_margin_pct"] = _div(g_rev - g["cogs"].sum(), g_rev, 100)
+        gross = g_rev - g["cogs"].sum()
+        out["gross_profit"] = clean(gross)
+        out["gross_margin_pct"] = _div(gross, g_rev, 100)
+        out["after_media"] = clean(gross - g["ad_spend"].sum())
+        out["breakeven_roas"] = _div(g_rev, gross) if gross > 0 else None
     else:
-        out["gross_profit"] = out["gross_margin_pct"] = None
+        out["gross_profit"] = out["gross_margin_pct"] = out["after_media"] = out["breakeven_roas"] = None
     cov["gross_revenue_pct"] = _div(g["revenue"].sum(), rev, 100) if len(g) else 0.0
     n = g[g["other_costs"].notna()] if len(g) and "other_costs" in g else g.iloc[0:0]
     if len(n):
@@ -83,7 +89,8 @@ def _notes(cur: dict) -> list[str]:
     elif cov["gross_revenue_pct"] < 99.5:
         notes.append(f"Lucro bruto calculado sobre {cov['gross_revenue_pct']:.0f}% da receita (linhas com custo dos produtos).")
     if cov.get("gross_revenue_pct") and not cov.get("net_revenue_pct"):
-        notes.append("Lucro líquido indisponível: falta a coluna de outros custos.")
+        notes.append("Sobra depois da mídia = receita − custo dos produtos − anúncios. Ainda faltam taxas do marketplace, frete e "
+                     "impostos: importe a coluna 'outros_custos' para ver o lucro líquido.")
     if not cov.get("cac_spend_pct"):
         notes.append("CAC indisponível: os dados não trazem novos clientes (coluna 'novos_clientes').")
     return notes

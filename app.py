@@ -284,9 +284,9 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
                  ("anomalias", lambda: ml_service.anomalies(ws_id, FilterSpec())),
                  ("recomendações", lambda: recommendation_service.insights(ws_id, FilterSpec())),
                  ("agente", lambda: agent_context.build(ws_id, FilterSpec()))]
-        # O roteiro da demonstração filtra por plataforma, e cada filtro roda os modelos de novo.
+        # Cada filtro roda os modelos de novo, e o agente recebe o filtro da tela: o contexto dele já inclui as recomendações.
         for name in CampaignRepository.filter_options(ws_id)["platform"]:
-            steps.append((f"filtro {name}", lambda spec=FilterSpec(platform=(name,)): recommendation_service.insights(ws_id, spec)))
+            steps.append((f"filtro {name}", lambda spec=FilterSpec(platform=(name,)): agent_context.build(ws_id, spec)))
         for name, run in steps:
             started = time.monotonic()
             try:
