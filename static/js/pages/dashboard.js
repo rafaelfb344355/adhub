@@ -6,6 +6,8 @@ import { date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas } from "
 import { alertBox, emptyState, icon, skeleton, toast } from "../ui.js";
 
 const root = document.getElementById("page");
+// Sem histórico o detector não roda: "nenhuma anomalia" seria um falso "está tudo bem".
+const anomaliesNotChecked = (ins) => `Não foi possível verificar anomalias neste período. ${ins.anomaly_message || ""} Amplie o período.`;
 const canImport = document.body.dataset.canImport === "true";
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const monthLabel = (ym) => { const [y, m] = ym.split("-"); return `${MONTHS[Number(m) - 1]}/${y.slice(2)}`; };
@@ -25,7 +27,8 @@ function aiCard(ins) {
   if (!ins || ins.status !== "ok" || !ins.top) {
     return el("section", { class: "ai-card" }, head,
       el("p", { class: "ai-text", text: ins?.status === "ok"
-        ? "Nenhuma recomendação prioritária para este recorte: nenhuma campanha está muito abaixo das demais e não há anomalias negativas recentes."
+        ? `Nenhuma recomendação prioritária para este recorte: nenhuma campanha está muito abaixo das demais${ins.anomaly_status === "ok"
+          ? " e não há anomalias negativas recentes." : `. ${anomaliesNotChecked(ins)}`}`
         : "Não foi possível gerar recomendações para este recorte." }));
   }
   const t = ins.top;
@@ -176,7 +179,9 @@ function budgetPlan(ins, cur) {
   return el("section", { class: "card", id: "plano" },
     head(`Mesmo total de ${money(p.total_spend, cur)}: ganho estimado de ${money(p.gain, cur)} de ${p.basis} em ${p.days} dias (faixa de 80%: ${money(p.gain_low, cur)} a ${money(p.gain_high, cur)})`),
     host,
-    el("p", { class: "card-pad method-note", text: `${p.method} Cada campanha muda no máximo ${num(p.max_change_pct, 0)}% por vez.`
+    p.new_customers_note ? el("p", { class: "card-pad", text: p.new_customers_note }) : null,
+    el("p", { class: "card-pad method-note", text: `${p.method} Cada campanha muda no máximo ${num(p.max_change_pct, 0)}% por vez. Para quem está na classe Pausar, pausar é o destino e este plano é o primeiro passo.`
+      + (p.history_end ? ` Calculado com o histórico até ${fmtDate(p.history_end)}.` : "")
       + (p.left_out ? ` ${p.left_out === 1 ? "1 campanha com poucas conversões ficou" : `${num(p.left_out)} campanhas com poucas conversões ficaram`} fora.` : "")
       + " É uma estimativa a partir do histórico, não de um experimento." }));
 }
@@ -191,11 +196,17 @@ function alertsBlock(ins, cur) {
   const opps = ins.recommendations.slice(1).map((r) => item(r.kind === "alerta" ? "triangle-alert" : "zap", r.kind === "alerta" ? "warning" : "purple",
     r.title, r.action, r.impact.value == null ? null : r.kind === "alerta" ? `−${moneyCompact(r.impact.value, cur)}` : `+${moneyCompact(r.impact.value, cur)}`,
     r.kind === "alerta" ? "text-error" : "text-success"));
-  const gran = ins.anomaly_granularity ? `Detecção ${ins.anomaly_granularity}; ${ins.anomaly_total} alertas no total` : null;
+  const peaks = (ins.anomaly_seasonal || []).slice(0, 2).map((e) => el("li", { class: "list-item" },
+    el("span", { class: "list-icon tone-success" }, icon("trending-up")),
+    el("div", { class: "list-main" }, el("p", { class: "list-title" }, e.count === 1 ? "1 alta esperada nesta época" : `${num(e.count)} altas esperadas nesta época`),
+      el("p", { class: "list-sub", text: `Receita ou investimento acima do normal, a última na ${e.label}` })),
+    el("span", { class: "badge badge-muted" }, `Data forte: ${e.event}`)));
+  const checked = ins.anomaly_status === "ok";
+  const gran = checked ? `Detecção ${ins.anomaly_granularity}; ${num(ins.anomaly_total)} anomalias no total` : null;
   return el("section", { class: "grid-2", id: "alertas" },
     listCard("Melhores campanhas", rule, best, "Poucas campanhas com investimento relevante para montar um ranking."),
     listCard("Campanhas com baixo desempenho", rule, worst, "Poucas campanhas com investimento relevante para montar um ranking."),
-    listCard("Anomalias", gran, anomalies, "Nenhuma anomalia negativa no recorte."),
+    listCard("Anomalias", gran, [...anomalies, ...peaks], checked ? "Nenhuma anomalia negativa no recorte." : anomaliesNotChecked(ins)),
     listCard("Oportunidades de otimização", "Ordenadas pelo impacto estimado", opps, "Nenhuma outra oportunidade identificada."));
 }
 
