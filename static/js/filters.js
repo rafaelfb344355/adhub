@@ -25,9 +25,9 @@ const PRESETS = [
   ["custom", "Personalizado"],
 ];
 
-// No celular o seletor tem cerca de 90 px de texto: rótulos curtos, sem cortar palavra.
-const narrow = window.matchMedia("(max-width: 760px)");
-const short = (label) => (narrow.matches ? label.replace("Últimos ", "").replace("Todo o período", "Período todo").replace("Todas as plataformas", "Plataformas") : label);
+// Em tela estreita o seletor tem cerca de 90 px de texto: rótulos curtos, sem cortar palavra.
+const narrow = window.matchMedia("(max-width: 900px)");
+const short = (label) => (narrow.matches ? label.replace("Últimos ", "").replace("Todo o período", "Período todo").replace("Todas as plataformas", "Plataformas").replace("Personalizado", "Por datas") : label);
 
 const iso = (d) => d.toISOString().slice(0, 10);
 function presetRange(key, maxDate) {
@@ -77,7 +77,7 @@ export class GlobalFilters {
   async init() {
     this.options = await api("/api/filters/options");
     setPlatformColors(this.options.platform_colors);
-    this.moreOpen = this.params.get("p") === "custom";
+    this.moreOpen = this.params.get("p") === "custom" && !narrow.matches;   // no celular não reabre sozinho em cada tela
     this.render();
     return this;
   }
@@ -139,13 +139,14 @@ export class GlobalFilters {
     const moreBtn = el("button", { class: `btn btn-secondary btn-sm filter-btn ${extraActive ? "has-active" : ""}`, type: "button", id: "f-more",
       "aria-label": extraActive ? `Filtros, ${extraActive} ${extraActive === 1 ? "ativo" : "ativos"}` : "Filtros",
       "aria-expanded": String(this.moreOpen), "aria-controls": "more-filters",
-      onclick: () => { this.moreOpen = !this.moreOpen; this.render(); } },
+      onclick: () => { this.moreOpen = !this.moreOpen; this.render(); if (this.moreOpen) this.more.scrollIntoView({ block: "nearest" }); } },
       icon("sliders-horizontal", "icon-sm"), el("span", { class: "filter-label", text: "Filtros" }),
       extraActive ? el("span", { class: "filter-count", text: String(extraActive) }) : null);
     this.root.append(period, platform, moreBtn);
 
     // Painel "mais filtros"
     this.more.hidden = !this.moreOpen;
+    this.more.closest(".header").classList.toggle("has-panel", this.moreOpen);
     const fields = [];
     if (preset === "custom") {
       for (const [key, label] of [["start", "De"], ["end", "Até"]]) {
