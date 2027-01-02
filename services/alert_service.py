@@ -6,7 +6,7 @@ resolução (manual e automática) e histórico.
 - Resolvido manualmente: a mesma condição só gera alerta novo depois do cooldown da categoria.
 - Se a condição deixa de existir na reavaliação, o alerta é resolvido automaticamente
   ("resolution = auto"), e o histórico mostra isso.
-- A avaliação roda quando os dados mudam ou a cada 15 minutos ao consultar a lista, ao
+- A avaliação roda quando os dados, as regras ou as metas mudam, ou a cada 15 minutos ao consultar a lista, ao
   forçar ("Reavaliar agora") e pelo comando `flask alerts-run` (agendável).
 """
 from __future__ import annotations
