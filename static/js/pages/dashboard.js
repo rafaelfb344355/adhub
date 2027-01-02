@@ -114,11 +114,12 @@ function mainChart(ov, fc) {
   ], rows);
 
   let note;
-  if (!fc) note = "Calculando a previsão…";
+  if (fc === undefined) note = "Calculando a previsão…";
+  else if (!fc) note = "Não foi possível calcular a previsão agora. O histórico acima continua válido.";
   else if (fc.status === "insufficient") note = fc.message;
   else if (fc.status === "empty") note = null;
   else note = [...(fc.explanation || []).slice(0, 1), ...(fc.notes || []),
-    document.body.dataset.core === "true" ? "" : "Este gráfico usa o modelo mensal. A tela Previsões usa outro modelo, dia a dia, por isso os valores do mesmo mês podem ser diferentes: compare as faixas de 80%."].join(" ").trim();
+    `Este gráfico usa o modelo mensal. ${document.body.dataset.core === "true" ? "Os alertas usam" : "A tela Previsões e os alertas usam"} outro modelo, dia a dia, por isso os valores do mesmo mês podem ser diferentes: compare as faixas de 80%.`].join(" ").trim();
   if (note) card.card.append(el("div", { class: "forecast-note" }, icon("chart-line", "icon-sm"), el("p", { text: note })));
   return card.card;
 }
