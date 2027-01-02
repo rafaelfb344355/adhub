@@ -709,7 +709,9 @@ def profit(ctx, q, f: Fmt) -> str:
         lines.append(cac)
     ch = fin.get("variacao_pct_vs_anterior") or {}
     if ch.get("revenue_pct") is not None:
-        lines.append(f"Em relação aos {'30 dias anteriores' if fin.get('periodo') else 'dias anteriores, em período igual'}: receita {pt(ch['revenue_pct'], 1)}%"
+        before = fin.get("periodo_anterior")                 # texto ("dez/25 vs. nov/25") quando a comparação é entre meses
+        lines.append((f"Comparando {before}" if isinstance(before, str) else
+                      f"Em relação aos {'30 dias anteriores' if fin.get('periodo') else 'dias anteriores, em período igual'}") + f": receita {pt(ch['revenue_pct'], 1)}%"
                      + (f", investimento {pt(ch['ad_spend_pct'], 1)}%." if ch.get("ad_spend_pct") is not None else "."))
     if v.get("net_profit") is None:
         lines += ["", "Para ver o lucro líquido, importe uma coluna de outros custos (taxas, frete e impostos)." if v.get("after_media") is not None

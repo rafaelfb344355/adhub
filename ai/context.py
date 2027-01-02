@@ -229,7 +229,7 @@ def _finance(fin: dict) -> dict:
     partial = {"roas_com_custo": cov.get("gross_roas")} if 0 < (cov.get("gross_revenue_pct") or 0) < 99.5 else {}
     return {"periodo": cur.get("period"), "valores": {k: cur.get(k) for k in keys} | partial,
             "cobertura_pct": {k: v for k, v in cov.items() if k.endswith("_pct")},
-            "periodo_anterior": comp and comp.get("period"),
+            "periodo_anterior": comp and (comp.get("period") or comp.get("label")),
             "variacao_pct_vs_anterior": comp and {f"{k}_pct": v for k, v in comp["change_pct"].items() if v is not None},
             "notas": fin.get("notes", [])[:4],
             "legenda": "media_result=receita−investimento (NÃO é lucro); media_roi_pct=ROI de mídia em %; "
@@ -284,7 +284,7 @@ def build(workspace_id: int, spec: FilterSpec) -> dict:
 
     df, _ = add_campaign_key(load_context(workspace_id, spec)["frame"])
     # Sem período no filtro, as fichas também mostram os últimos 30 dias dos dados, o recorte do resumo financeiro.
-    recent = None if spec.start and spec.end else df[df["date"] > df["date"].max() - pd.Timedelta(days=30)]
+    recent = None if spec.start or spec.end else df[df["date"] > df["date"].max() - pd.Timedelta(days=30)]
     cls = ml_service.classify(workspace_id, spec)
     ins = recommendation_service.insights(workspace_id, spec)
     clusters = ml_service.clusters(workspace_id, spec)

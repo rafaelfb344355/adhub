@@ -242,6 +242,20 @@ def test_anomalies_of_a_week_say_the_list_is_wider(demo_ctx):
     assert fallback.answer(demo_ctx, "Teve algo estranho na semana passada?").startswith("Não separo por dia ou semana aqui")
 
 
+def test_open_ended_filter_does_not_mix_dates(client, app):
+    """Só com a data de início, a ficha vale para o recorte inteiro: as datas da Rentabilidade não são as dos últimos 30 dias."""
+    login(client)
+    assert upload(client, DEMO.read_bytes(), DEMO.name).status_code == 201
+    with app.app_context():
+        from tests.conftest import personal_ws
+        ctx = build(personal_ws("ana@orga.com"), FilterSpec(start=pd.Timestamp("2025-06-01").date()))["context"]
+    assert "ultimos_30_dias" not in ctx["por_plataforma"][0]
+    text = fallback.answer(ctx, "Como está a Meta Ads?")
+    assert "de 01/06 a 31/12/2025" in text and "30 dias" not in text
+    fin = {**ctx["rentabilidade_30_dias"], "periodo_anterior": "dez/25 vs. nov/25"}
+    assert "Comparando dez/25 vs. nov/25: receita" in fallback.answer({**ctx, "rentabilidade_30_dias": fin}, "Estou tendo lucro?")
+
+
 def test_demo_margins_match_profitability_screen(demo_ctx, app):
     """A sobra do agente, somada por mês, por plataforma e por campanha, é a mesma conta da Rentabilidade."""
     total = sum(p["sobra"] for p in demo_ctx["por_plataforma"])
