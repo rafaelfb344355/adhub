@@ -118,3 +118,25 @@ def test_import_asks_platform_when_file_has_no_column(page, server):
     page.wait_for_selector("text=Relatório de importação")
     assert "Meta Ads (2)" in page.inner_text("#report")
     assert "Importado sem receita." in page.inner_text("#report .alert-warning") and page.errors == []
+
+
+def test_import_history_has_pages(page, server):
+    page.errors.clear()
+    page.goto(server + "/importacao")
+    page.wait_for_selector(".dropzone")
+    page.evaluate("""async () => {
+        const token = document.querySelector('meta[name="csrf-token"]').content;
+        for (let i = 0; i < 52; i++) {
+            const fd = new FormData();
+            fd.append("file", new File([`date,platform,campaign,ad_spend\\n2023-01-01,Google,H${i},1\\n`], `h${i}.csv`));
+            await fetch("/api/imports", { method: "POST", body: fd, headers: { "X-CSRFToken": token } });
+        }
+    }""")
+    page.reload()
+    total = page.locator("h2:has-text('Histórico de importações') + .card-sub")
+    total.wait_for()
+    assert int(total.inner_text().split()[0]) >= 53
+    assert page.locator("tr:has-text('h0.csv')").count() == 0
+    page.click("text=Mais antigas")
+    page.wait_for_selector("text=Página 2 de 2")
+    assert page.locator("tr:has-text('h0.csv')").count() == 1 and page.errors == []
