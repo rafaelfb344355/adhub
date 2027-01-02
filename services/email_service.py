@@ -64,6 +64,11 @@ def base_url() -> str:
     return request.url_root.rstrip("/") if has_request_context() else ""
 
 
+def delivers() -> bool:
+    """Falso no modo console: o e-mail só vai para o log e não chega a ninguém. A tela não pode dizer que enviou."""
+    return current_app.config.get("MAIL_BACKEND", "console") != "console"
+
+
 def provider_status() -> dict:
     """Situação da configuração, sem expor segredos (para a tela de notificações)."""
     backend = current_app.config.get("MAIL_BACKEND", "console")

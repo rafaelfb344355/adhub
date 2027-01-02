@@ -2,7 +2,7 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { dateTime, money, num, pct } from "../format.js";
-import { alertBox, icon, skeleton, toast } from "../ui.js";
+import { alertBox, demoBanner, icon, skeleton, toast } from "../ui.js";
 
 const root = document.getElementById("page");
 const TABS = { problems: "Problemas e riscos", opportunities: "Oportunidades", history: "Histórico", settings: "Regras" };
@@ -128,7 +128,7 @@ async function load() {
     const empty = { problems: "Nenhum problema ou risco aberto nos dados atuais.", opportunities: "Nenhuma oportunidade identificada nos dados atuais.",
       history: "Nenhum alerta resolvido ainda." }[tab];
     const overlap = tab === "history" ? null : overlapNote(r.alerts);
-    clear(root).append(tabsBar(), ...(overlap ? [overlap] : []),
+    clear(root).append(tabsBar(), ...(document.body.dataset.demo === "true" ? [demoBanner()] : []), ...(overlap ? [overlap] : []),
       ...(r.alerts.length ? r.alerts.map((a) => alertCard(a, load)) : [alertBox("info", empty, tab === "history" ? "" : "O AdHub reavalia quando os dados mudam e a cada 15 minutos.")]),
       el("p", { class: "method-note", text: `Avaliado em ${dateTime(r.last_run.ran_at)}. Problemas são situações que já aconteceram nos dados; riscos são projeções da previsão diária e não representam prejuízo confirmado. Impactos são estimativas.` }));
   } catch (err) {

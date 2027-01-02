@@ -3,7 +3,7 @@ import { chartCard, dataTable, FORECAST_BAND, forecastChart, METRIC_COLORS, OTHE
 import { clear, el } from "../dom.js";
 import { GlobalFilters } from "../filters.js";
 import { date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas } from "../format.js";
-import { alertBox, emptyState, icon, skeleton, toast } from "../ui.js";
+import { alertBox, demoBanner, emptyState, icon, skeleton, toast } from "../ui.js";
 
 const root = document.getElementById("page");
 // Sem histórico o detector não roda: "nenhuma anomalia" seria um falso "está tudo bem".
@@ -51,7 +51,7 @@ function aiCard(ins) {
           el("button", { class: "btn btn-secondary btn-sm", type: "button",
             onclick: () => window.dispatchEvent(new CustomEvent("agent:ask", { detail: { question: "Onde devo investir mais verba?" } })) },
             icon("message-square-text", "icon-sm"), "Perguntar ao AdHub AI"),
-          more > 0 ? el("a", { class: "btn btn-link", href: "#alertas" }, `Ver mais ${more} ${more === 1 ? "recomendação" : "recomendações"}`) : null)),
+          more > 0 ? el("a", { class: "btn btn-link", href: "#oportunidades" }, `Ver mais ${more} ${more === 1 ? "recomendação" : "recomendações"}`) : null)),
       facts));
 }
 
@@ -115,7 +115,8 @@ function mainChart(ov, fc) {
   if (!fc) note = "Calculando a previsão…";
   else if (fc.status === "insufficient") note = fc.message;
   else if (fc.status === "empty") note = null;
-  else note = [...(fc.explanation || []).slice(0, 1), ...(fc.notes || [])].join(" ");
+  else note = [...(fc.explanation || []).slice(0, 1), ...(fc.notes || []),
+    document.body.dataset.core === "true" ? "" : "Este gráfico usa o modelo mensal. A tela Previsões usa outro modelo, dia a dia, por isso os valores do mesmo mês podem ser diferentes: compare as faixas de 80%."].join(" ").trim();
   if (note) card.card.append(el("div", { class: "forecast-note" }, icon("chart-line", "icon-sm"), el("p", { text: note })));
   return card.card;
 }
@@ -131,7 +132,7 @@ function platformCards(rows, cur) {
     const sw = el("span", { class: "swatch" }); sw.style.backgroundColor = color;
     const fill = el("div", { class: "share-fill" }); fill.style.width = `${r.spend_share || 0}%`; fill.style.backgroundColor = color;
     const retail = r.category === "retail";
-    // Marketplaces leem ACoS (investimento ÷ vendas); as demais, CPA.
+    // Marketplaces leem ACoS (investimento ÷ vendas, o inverso do ROAS); as demais, CPA.
     const third = retail ? ["ACoS", r.acos == null ? "n/d" : pct(r.acos, 1)]
       : ["CPA", r.unavailable?.includes("conversions") ? "n/d" : money(r.cpa, cur, 2)];
     return el("article", { class: "card platform-card" },
@@ -151,8 +152,8 @@ function platformCards(rows, cur) {
 // --------------------------------------------------------------------------- //
 // Bloco 5: alertas e oportunidades
 // --------------------------------------------------------------------------- //
-function listCard(title, sub, items, emptyText) {
-  return el("section", { class: "card" },
+function listCard(title, sub, items, emptyText, id) {
+  return el("section", { class: "card", id },
     el("header", { class: "card-head" }, el("div", {}, el("h2", { text: title }), sub ? el("p", { class: "card-sub", text: sub }) : null)),
     items.length ? el("ul", { class: "list" }, items) : el("p", { class: "card-pad muted", text: emptyText }));
 }
@@ -207,7 +208,7 @@ function alertsBlock(ins, cur) {
     listCard("Melhores campanhas", rule, best, "Poucas campanhas com investimento relevante para montar um ranking."),
     listCard("Campanhas com baixo desempenho", rule, worst, "Poucas campanhas com investimento relevante para montar um ranking."),
     listCard("Anomalias", gran, [...anomalies, ...peaks], checked ? "Nenhuma anomalia negativa no recorte." : anomaliesNotChecked(ins)),
-    listCard("Oportunidades de otimização", "Ordenadas pelo impacto estimado", opps, "Nenhuma outra oportunidade identificada."));
+    listCard("Oportunidades de otimização", "Ordenadas pelo impacto estimado", opps, "Nenhuma outra oportunidade identificada.", "oportunidades"));
 }
 
 const fmtMetric = (m, v, cur) => (m === "roas" ? roas(v) : m === "ctr" ? pct(v) : m === "cpa" ? money(v, cur, 2) : money(v, cur));
@@ -238,7 +239,7 @@ async function loadDemo(e) {
 function render(ov, ins, fc) {
   clear(root);
   const m = ov.meta;
-  if (m.is_demo) root.append(alertBox("demo", "Dados de demonstração.", "Conjunto sintético de exemplo; os números não representam uma conta real."));
+  if (m.is_demo) root.append(demoBanner());
   if (ov.empty) { renderEmpty(m); return; }
   for (const n of m.notes) root.append(alertBox("warning", "Atenção:", n));
   const cur = m.currency;

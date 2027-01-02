@@ -4,7 +4,7 @@ import { downloadCsv } from "../csv.js";
 import { clear, el } from "../dom.js";
 import { GlobalFilters, pageParam, setPageParams } from "../filters.js";
 import { date as fmtDate, KPI_DEFS, money, moneyCompact, num, pct, roas } from "../format.js";
-import { alertBox, emptyState, icon, skeleton } from "../ui.js";
+import { alertBox, demoBanner, emptyState, icon, skeleton } from "../ui.js";
 
 const root = document.getElementById("page");
 const DIMS = { platform: "Plataforma", campaign_type: "Tipo de campanha", country: "País", industry: "Setor", campaign: "Campanha" };
@@ -276,17 +276,15 @@ function renderClasses(body, r) {
     "aria-selected": String(state.classTab === s.class), onclick: () => { state.classTab = s.class; state.classShown = 10; renderClasses(clear(body), r); } },
     s.class, el("span", { class: "count", text: num(s.count) }))));
   const rows = r.rows.filter((x) => x.class === state.classTab);
-  const hasConf = r.rows.some((x) => x.class_confidence != null);
   body.append(...[el("div", { class: "card-pad" }, tabs),
     el("div", { class: "table-scroll" }, el("table", { class: "table" },
-      el("thead", {}, el("tr", {}, ["Campanha", "Investimento", "ROAS", "CPA", "Por quê", ...(hasConf ? ["Confiança"] : []), ...(ml.status === "ok" ? ["Modelo"] : [])].map((h, i) => el("th", { class: [1, 2, 3].includes(i) ? "num" : null, text: h })))),
+      el("thead", {}, el("tr", {}, ["Campanha", "Por quê", "Investimento", "ROAS", "CPA", ...(ml.status === "ok" ? ["Modelo"] : [])].map((h, i) => el("th", { class: [2, 3, 4].includes(i) ? "num" : null, text: h })))),
       el("tbody", {}, rows.slice(0, state.classShown).map((x) => el("tr", {},
-        el("td", { class: "seg-cell strong", text: x.campaign }),
+        el("td", { class: "seg-cell strong" }, x.campaign, x.class_confidence == null ? null : el("div", {}, el("span", { class: `badge class-conf ${x.borderline ? "badge-warning" : "badge-muted"}` },
+          `Confiança ${pct(x.class_confidence * 100, 0)}${x.borderline ? " · caso de borda" : ""}`))),
+        el("td", { class: "seg-cell" }, el("ul", { class: "factor-list" }, x.factors.map((f) => el("li", { text: f })))),
         el("td", { class: "num", text: money(x.ad_spend, cur) }), el("td", { class: "num", text: roas(x.roas) }),
         el("td", { class: "num", text: money(x.cpa, cur, 2) }),
-        el("td", {}, el("ul", { class: "factor-list" }, x.factors.map((f) => el("li", { text: f })))),
-        hasConf ? el("td", {}, x.class_confidence == null ? "—" : el("span", { class: `badge ${x.borderline ? "badge-warning" : "badge-muted"}` },
-          `${pct(x.class_confidence * 100, 0)}${x.borderline ? " · caso de borda" : ""}`)) : null,
         ml.status !== "ok" ? null : el("td", {}, x.ml_class == null ? "—" : x.agrees ? el("span", { class: "badge badge-muted" }, icon("circle-check"), `concorda (${pct(x.ml_confidence * 100, 0)})`)
           : el("span", { class: "badge badge-warning" }, icon("triangle-alert"), `sugere ${x.ml_class}`))))))),
     rows.length > state.classShown ? el("div", { class: "more" }, el("button", { class: "btn btn-secondary btn-sm", type: "button",
@@ -301,7 +299,7 @@ function renderClasses(body, r) {
 function render(data, overviewMonthly) {
   clear(root).append(toolbar());
   const m = data.meta;
-  if (m.is_demo) root.append(alertBox("demo", "Dados de demonstração.", "Conjunto sintético de exemplo; os números não representam uma conta real."));
+  if (m.is_demo) root.append(demoBanner());
   if (data.empty) {
     root.append(m.has_any_data
       ? emptyState({ iconName: "search", title: "Nenhum dado para estes filtros", text: "Amplie o período ou remova algum filtro.",

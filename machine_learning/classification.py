@@ -34,6 +34,7 @@ from sklearn.metrics import accuracy_score, f1_score
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
 from machine_learning.common import clean, entity_features, pt
+from services.metrics import symbol
 
 CLASSES = ["Escalar", "Manter", "Otimizar", "Pausar"]
 NOT_ENOUGH = "Sem dados suficientes"
@@ -57,17 +58,17 @@ def thresholds(feats: pd.DataFrame) -> dict:
     }
 
 
-def rule_label(r: pd.Series, t: dict) -> tuple[str, list[str]]:
+def rule_label(r: pd.Series, t: dict, cur: str = "") -> tuple[str, list[str]]:
     """Devolve (classe, fatores). Fatores explicam a decisão em linguagem simples."""
     f = []
     if r.roas < 1:
         return "Pausar", [f"ROAS de {pt(r.roas, 2)}x: a receita não cobre o investimento"]
     if r.roas <= t["roas_p20"] and r.cpa >= t["cpa_p80"]:
         return "Pausar", [f"ROAS de {pt(r.roas, 2)}x, entre os 20% menores da conta",
-                          f"CPA de {pt(r.cpa, 2)}, entre os 20% maiores"]
+                          f"CPA de {cur}{pt(r.cpa, 2)}, entre os 20% maiores"]
     if r.roas >= t["roas_p75"] and r.cpa <= t["cpa_p50"] and r.conversions >= t["conv_p25"]:
         return "Escalar", [f"ROAS de {pt(r.roas, 2)}x, entre os 25% maiores da conta",
-                           f"CPA de {pt(r.cpa, 2)}, abaixo da mediana ({pt(t['cpa_p50'], 2)})",
+                           f"CPA de {cur}{pt(r.cpa, 2)}, abaixo da mediana ({cur}{pt(t['cpa_p50'], 2)})",
                            f"{pt(r.conversions, 0)} conversões: volume suficiente para confiar no resultado"]
     if r.roas <= t["roas_p40"]:
         f.append(f"ROAS de {pt(r.roas, 2)}x, abaixo do percentil 40 da conta ({pt(t['roas_p40'], 2)}x)")
@@ -75,7 +76,7 @@ def rule_label(r: pd.Series, t: dict) -> tuple[str, list[str]]:
         f.append(f"CTR de {pt(r.ctr, 2)}%, entre os 25% menores: anúncio atrai poucos cliques")
     if f:
         return "Otimizar", f
-    return "Manter", [f"ROAS de {pt(r.roas, 2)}x e CPA de {pt(r.cpa, 2)} dentro da faixa normal da conta"]
+    return "Manter", [f"ROAS de {pt(r.roas, 2)}x e CPA de {cur}{pt(r.cpa, 2)} dentro da faixa normal da conta"]
 
 
 def _labels(roas, cpa, ctr, conversions) -> np.ndarray:
@@ -171,7 +172,8 @@ def classify(df: pd.DataFrame, key: str = "campaign") -> dict:
                            "para classificar (mínimo 8)."}
 
     t = thresholds(enough)
-    decided = enough.apply(lambda r: rule_label(r, t), axis=1)
+    cur = f"{symbol(df['currency'].iloc[0])} " if "currency" in df else ""
+    decided = enough.apply(lambda r: rule_label(r, t, cur), axis=1)
     labels = decided.map(lambda x: x[0])
     factors = decided.map(lambda x: x[1])
     ml = _ml(enough, labels)
@@ -224,7 +226,7 @@ def classify(df: pd.DataFrame, key: str = "campaign") -> dict:
         "not_classified": int(len(insufficient)),
         "not_classified_rows": [{"campaign": str(name), "reason": _why_not(feats.loc[name], spend_p10)}
                                 for name in feats.loc[insufficient].sort_values("ad_spend", ascending=False).index],
-        "not_classified_reason": (f"Investimento abaixo de {pt(spend_p10, 2)} (percentil 10) ou menos de "
+        "not_classified_reason": (f"Investimento abaixo de {cur}{pt(spend_p10, 2)} (percentil 10) ou menos de "
                                   f"{MIN_CONVERSIONS} conversões, ou sem receita, cliques ou impressões."),
         "ml": ml_public,
     }

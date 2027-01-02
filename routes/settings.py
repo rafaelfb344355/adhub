@@ -22,7 +22,7 @@ def index():
 def update_profile():
     name = request.form.get("name", "").strip()
     if not name:
-        flash("Informe o nome.", "error")
+        flash("Informe o nome.", "error:name")
     else:
         g.user.name = name[:120]
         g.user.company = request.form.get("company", "").strip()[:120] or None
@@ -37,13 +37,13 @@ def update_profile():
 def change_password():
     current, new, confirm = (request.form.get(k, "") for k in ("current", "new", "confirm"))
     if not check_password_hash(g.user.password_hash or "", current):
-        flash("A senha atual está incorreta.", "error")
+        flash("A senha atual está incorreta.", "error:current")
     elif len(new) < MIN_PASSWORD_LEN:
-        flash(f"A nova senha precisa ter pelo menos {MIN_PASSWORD_LEN} caracteres.", "error")
+        flash(f"A nova senha precisa ter pelo menos {MIN_PASSWORD_LEN} caracteres.", "error:new")
     elif new != confirm:
-        flash("A confirmação não confere com a nova senha.", "error")
+        flash("A confirmação não confere com a nova senha.", "error:confirm")
     elif new == current:
-        flash("A nova senha precisa ser diferente da atual.", "error")
+        flash("A nova senha precisa ser diferente da atual.", "error:new")
     else:
         g.user.password_hash = hash_password(new)
         g.user.session_version = (g.user.session_version or 0) + 1   # encerra as outras sessões
@@ -60,10 +60,10 @@ def change_password():
 def delete_account():
     from services.workspace_service import Invalid, delete_account as do_delete
     if not check_password_hash(g.user.password_hash or "", request.form.get("password", "")):
-        flash("Senha incorreta. A conta não foi excluída.", "error")
+        flash("Senha incorreta. A conta não foi excluída.", "error:del-password")
         return redirect(url_for("settings.index") + "#excluir")
     if request.form.get("confirm", "").strip().upper() != "EXCLUIR":
-        flash("Digite EXCLUIR para confirmar.", "error")
+        flash("Digite EXCLUIR para confirmar.", "error:del-confirm")
         return redirect(url_for("settings.index") + "#excluir")
     try:
         do_delete(g.user, current_app.extensions["adhub_storage"])

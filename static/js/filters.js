@@ -25,6 +25,10 @@ const PRESETS = [
   ["custom", "Personalizado"],
 ];
 
+// No celular o seletor tem cerca de 90 px de texto: rótulos curtos, sem cortar palavra.
+const narrow = window.matchMedia("(max-width: 760px)");
+const short = (label) => (narrow.matches ? label.replace("Últimos ", "").replace("Todo o período", "Período todo").replace("Todas as plataformas", "Plataformas") : label);
+
 const iso = (d) => d.toISOString().slice(0, 10);
 function presetRange(key, maxDate) {
   const end = new Date(maxDate + "T00:00:00Z");
@@ -119,12 +123,12 @@ export class GlobalFilters {
           const r = presetRange(key, o.max_date);
           this.set({ p: key === "all" ? null : key, start: r.start, end: r.end });
         }
-      } }, PRESETS.map(([k, label]) => el("option", { value: k, selected: k === preset }, label)));
+      } }, PRESETS.map(([k, label]) => el("option", { value: k, selected: k === preset }, short(label))));
 
     const [pKey, , pAll] = DIMENSIONS[0];
     const platform = el("select", { class: "select select-sm", id: `f-${pKey}`, "aria-label": "Plataforma",
       onchange: (e) => this.set({ [pKey]: e.target.value }) },
-      el("option", { value: "" }, pAll),
+      el("option", { value: "" }, short(pAll)),
       (o[pKey] || []).map((v) => el("option", { value: v, selected: v === (this.params.get(pKey) || "") }, v)));
 
     const extraActive = DIMENSIONS.slice(1).filter(([k]) => this.params.get(k)).length;

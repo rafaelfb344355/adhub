@@ -137,6 +137,14 @@ def _span(df: pd.DataFrame, label: str) -> dict:
     return {"start": df["date"].min().date().isoformat(), "end": df["date"].max().date().isoformat(), "label": label}
 
 
+def _default_window(spec: FilterSpec, df: pd.DataFrame):
+    """Recorte do agente sem período nos filtros: últimos 30 dias dos dados, como em summary()."""
+    if spec.start and spec.end or df.empty:
+        return df, None
+    recent = df[df["date"] >= df["date"].max() - timedelta(days=29)]
+    return recent, _span(recent, "últimos 30 dias dos dados")
+
+
 def breakdown(workspace_id: int, spec: FilterSpec, group_by: str) -> dict:
     if group_by not in GROUPS:
         raise ValueError("Agrupamento inválido.")

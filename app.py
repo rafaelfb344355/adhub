@@ -140,12 +140,13 @@ def create_app(config_name: str | None = None, overrides: dict | None = None) ->
         access = getattr(g, "access", None)
         if access is None or getattr(g, "user", None) is None:
             return {}
-        from database.repositories import InvitationRepository, WorkspaceRepository
+        from database.repositories import DatasetRepository, InvitationRepository, WorkspaceRepository
         from security.workspaces import ROLE_LABELS, permissions
-        return {"access": access, "ws_perms": permissions(access), "role_labels": ROLE_LABELS,
+        from services import email_service
+        return {"access": access, "ws_perms": permissions(access), "has_demo": DatasetRepository.has_demo(access.id), "role_labels": ROLE_LABELS,
                 "user_workspaces": WorkspaceRepository.for_user(g.user.id),
                 "pending_invites": len(InvitationRepository.for_email(g.user.email)) if g.user.email_verified_at else 0,
-                "email_unverified": g.user.email_verified_at is None}
+                "email_unverified": g.user.email_verified_at is None, "email_delivers": email_service.delivers()}
 
     @app.after_request
     def security_headers(resp):

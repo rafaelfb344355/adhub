@@ -12,6 +12,7 @@ from database.models import User
 from database.repositories import AuditRepository, InvitationRepository, UserRepository, WorkspaceRepository
 from security.workspaces import (ROLE_LABELS, Access, can_delete_workspace, can_edit_workspace, can_manage_members,
                                  can_remove, can_set_role, ensure_personal, permissions)
+from services import email_service
 from services.auth_service import validate_email
 from services.times import iso_utc
 
@@ -105,13 +106,12 @@ def invite(a: Access, user: User, email: str, role: str):
     inv = InvitationRepository.create(a.id, email, role, user.id)
     get_session().commit()
     AuditRepository.log("invite_sent", a.id, user.id, detail=f"{email} {role}")
-    inv.email_sent = _send_invite_email(inv, user, a.workspace.name, target is not None)
+    inv.email_sent = _send_invite_email(inv, user, a.workspace.name, target is not None) and email_service.delivers()
     return inv
 
 
 def _send_invite_email(inv, inviter: User, workspace_name: str, has_account: bool) -> bool:
     from flask import current_app, url_for
-    from services import email_service
     if has_account or not current_app.config["ALLOW_SIGNUP"]:
         path = url_for("workspaces.page")      # sem cadastro aberto, o administrador cria a conta
     else:

@@ -189,8 +189,8 @@ export function lineChart(host, { labels, series, yFormat, tooltipFormat, ariaLa
     type: "line", ariaLabel,
     data: { labels, datasets: series.map((s) => ({
       label: s.label, data: s.values, borderColor: s.color, backgroundColor: s.color, borderWidth: 2,
-      borderDash: s.dashed ? [6, 5] : [], pointRadius: labels.length === 1 ? 4 : 0, pointHoverRadius: 5,
-      pointHoverBorderWidth: 2, pointHoverBorderColor: INK.surface, tension: 0.3, pointStyle: "line",
+      borderDash: s.dashed ? [6, 5] : [], pointRadius: labels.length === 1 ? 5 : 0, pointHoverRadius: 5,
+      pointHoverBorderWidth: 2, pointHoverBorderColor: INK.surface, tension: 0.3, pointStyle: labels.length === 1 ? "circle" : "line",
     })) },
     options: o, plugins: [crosshair],
   });
@@ -222,7 +222,8 @@ export function forecastChart(host, { history, forecast, yFormat, tooltipFormat 
         backgroundColor: METRIC_COLORS.ad_spend, borderDash: [6, 5] },
     );
   }
-  const DEFAULTS = { borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, tension: 0.3, pointStyle: "line",
+  // Um mês só não forma linha: mostra o ponto.
+  const DEFAULTS = { borderWidth: 2, pointRadius: n === 1 ? 5 : 0, pointHoverRadius: 5, tension: 0.3, pointStyle: n === 1 ? "circle" : "line",
     pointHoverBorderColor: INK.surface, pointHoverBorderWidth: 2 };
   const datasets = ds.map((d) => ({ ...DEFAULTS, ...d }));
   const o = base();

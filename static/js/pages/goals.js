@@ -2,7 +2,7 @@
 import { api } from "../api.js";
 import { clear, el } from "../dom.js";
 import { money, num, pct, roas } from "../format.js";
-import { alertBox, icon, toast } from "../ui.js";
+import { alertBox, demoBanner, fieldError, icon, toast } from "../ui.js";
 
 const root = document.getElementById("page");
 const STATUS = { ok: ["badge-success", "circle-check", "Dentro da meta"], breach: ["badge-error", "triangle-alert", "Fora da meta"],
@@ -66,7 +66,7 @@ function form(data, extra) {
         const r = await api("/api/goals", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ metric: metric.value, platform: platform.value || null, value: value.value }) });
         value.value = ""; render(r, extra); toast("Meta salva.");
-      } catch (err) { toast(err.message, "error"); }
+      } catch (err) { if (err.status === 400) fieldError(value, err.message); else toast(err.message, "error"); }
     } }, el("div", { class: "field" }, el("label", { for: "goal-metric", text: "Tipo" }), metric),
       el("div", { class: "field" }, el("label", { for: "goal-platform", text: "Plataforma" }), platform),
       el("div", { class: "field" }, el("label", { for: "goal-value", text: "Valor" }), value),
@@ -77,6 +77,7 @@ function form(data, extra) {
 function render(data, extra) {
   const info = { ...extra, ...data, can_edit: extra.can_edit, platforms: extra.platforms, labels: extra.labels };
   clear(root).append(...[
+    document.body.dataset.demo === "true" ? demoBanner() : null,
     !data.goals.length ? alertBox("info", "Nenhuma meta definida.", "Defina ROAS mínimo, CPA ou ACoS máximo e orçamento mensal, no geral ou por plataforma. O sino do topo avisa quando uma meta sair da faixa.") : null,
     statusTable(info), form(info, extra),
     el("p", { class: "method-note", text: "As metas são avaliadas no último mês completo dos dados importados, na moeda principal do workspace." }),

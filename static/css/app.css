@@ -160,7 +160,7 @@
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 96px; }   /* altura do cabeçalho fixo */
 body { margin: 0; font: 14px/1.55 var(--font); color: var(--text); background: var(--bg); font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; }
 h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.01em; }
 h1 { font-size: 1.375rem; font-weight: 650; }
@@ -412,7 +412,12 @@ a { color: var(--lilac); }
 .forecast-note .icon { color: var(--lilac); margin-top: 1px; }
 
 /* Tabelas */
-.table-scroll { overflow-x: auto; }
+/* A faixa roxa na borda só aparece quando há colunas escondidas daquele lado. */
+.table-scroll { overflow-x: auto; background:
+  linear-gradient(to right, var(--card) 40%, transparent) 0 0 / 36px 100% no-repeat local,
+  linear-gradient(to left, var(--card) 40%, transparent) 100% 0 / 36px 100% no-repeat local,
+  linear-gradient(to right, var(--purple-line), transparent) 0 0 / 12px 100% no-repeat scroll,
+  linear-gradient(to left, var(--purple-line), transparent) 100% 0 / 12px 100% no-repeat scroll; }
 .table { width: 100%; border-collapse: collapse; font-size: .84rem; }
 .table th { text-align: left; font-weight: 550; color: var(--text-3); font-size: .76rem; padding: 10px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .table td { padding: 11px 14px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; }
@@ -463,6 +468,8 @@ a { color: var(--lilac); }
 /* Toasts */
 .toasts { position: fixed; right: 24px; bottom: 24px; display: grid; gap: 10px; z-index: 60; }
 .toast { display: flex; align-items: flex-start; gap: 10px; min-width: 280px; max-width: 420px; padding: 12px 14px; background: var(--card-2); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg); font-size: .86rem; animation: toast-in .22s var(--ease); }
+.toast-close { margin-left: auto; width: 24px; height: 24px; flex: none; display: grid; place-items: center; background: none; border: 0; padding: 0; color: var(--text-2); cursor: pointer; }
+.toast-close .icon { color: inherit; width: 15px; height: 15px; }
 .toast.is-leaving { animation: toast-out .2s var(--ease) forwards; }
 .toast-success .icon { color: var(--success); }
 .toast-error .icon { color: var(--error); }
@@ -538,6 +545,7 @@ a { color: var(--lilac); }
 .imp-row { display: grid; grid-template-columns: 120px 1fr 48px; gap: 10px; align-items: center; font-size: .8rem; margin-top: 6px; }
 .imp-track { height: 6px; background: var(--card-2); border-radius: 3px; overflow: hidden; }
 .imp-bar { height: 100%; background: var(--purple); border-radius: 3px; }
+.class-conf { margin-top: 6px; white-space: normal; }
 .factor-list { margin: 0; padding-left: 16px; color: var(--text-2); font-size: .78rem; display: grid; gap: 2px; }
 .method-note { padding: 4px 22px 18px; font-size: .78rem; color: var(--text-3); }
 
@@ -613,6 +621,8 @@ a { color: var(--lilac); }
   .more-filters .meta { margin-left: 0; width: 100%; }
   .content { padding: 18px 16px 88px; }
   .guest-bar { padding: 7px 16px; }
+  html { scroll-padding-top: 156px; }
+  .header-filters .select { padding-left: 8px; padding-right: 24px; background-position: right 6px center; text-overflow: ellipsis; }
   .kpis { grid-template-columns: 1fr 1fr; gap: 12px; }
   .kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .kpi-value { font-size: 1.3rem; }
@@ -630,6 +640,14 @@ a { color: var(--lilac); }
   .toasts { left: 16px; right: 16px; bottom: 16px; }
   .toast { min-width: 0; max-width: none; }
   .ai-card { padding: 18px; }
+}
+@media (max-width: 760px) {   /* caminho curto: só o workspace, sem passar por baixo dos botões */
+  .crumbs > :not(.crumb-ws) { display: none; }
+  .crumb-ws, .header-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 380px) {
+  .filter-label, .header-tools > .avatar { display: none; }   /* o nome do botão continua no aria-label; a conta abre pelo menu */
+  .header-title h1 { font-size: 1.15rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
@@ -776,6 +794,8 @@ a.avatar { text-decoration: none; }
 .danger-row p { font-size: .84rem; margin: 2px 0 8px; }
 .auth-alt { font-size: .86rem; text-align: center; }
 .field-hint { font-size: .74rem; }
+.field-error { font-size: .8rem; color: var(--error); }
+@media (min-width: 761px) { .ws-form .field { position: relative; } .ws-form .field-error { position: absolute; top: 100%; margin-top: 4px; white-space: nowrap; } }
 
 /* ---------- contas: aviso de e-mail, recuperação de senha ---------- */
 .verify-banner { align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
