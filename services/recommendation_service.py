@@ -125,7 +125,7 @@ def _platform_shift(by_platform: list, cur: str) -> dict | None:
                    f"{best['platform']} como teste e compare o resultado depois de duas semanas."),
         "indicator": {"label": "ROAS por plataforma", "value": f"{pt(worst['roas'], 2)}x → {pt(best['roas'], 2)}x"},
         "impact": {"value": impact, "text": f"até {_money(impact, cur)} de receita adicional"},
-        "caveat": "Cada plataforma atribui conversões pelo próprio modelo; parte da diferença de ROAS pode ser atribuição.",
+        "caveat": "Cada plataforma conta vendas por um modelo e um prazo próprios; parte da diferença de ROAS pode vir daí.",
         "link": f"/comparativo?a={quote(best['platform'])}&b={quote(worst['platform'])}",
     }
 

@@ -25,7 +25,9 @@ def load_context(workspace_id: int, spec: FilterSpec) -> dict:
     n_platforms = int(df["platform"].nunique()) if not df.empty else 0
     if n_platforms > 1 and df["conversions"].notna().any():
         attribution = (f"As conversões somam {n_platforms} plataformas. Cada uma atribui vendas pelo próprio modelo, "
-                       "então a mesma venda pode ser contada mais de uma vez no total.")
+                       "então a mesma venda pode ser contada mais de uma vez no total. O prazo também muda: no padrão, o "
+                       "Google Ads conta até 30 dias após o clique, o Mercado Ads, 14, e Meta e Shopee, 7. Prazo maior "
+                       "aumenta o ROAS. Confira a configuração da sua conta antes de mover verba de uma plataforma para outra.")
     return {"frame": df, "currency": currency, "currency_assumed": assumed,
             "is_demo": bool(not df.empty and df["is_demo"].any()), "notes": notes, "attribution_note": attribution}
 
