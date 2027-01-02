@@ -145,7 +145,7 @@ def test_date_in_the_other_order_is_not_swapped_silently(dates, kept, order):
     df, r = process_file(csv.encode(), "x.csv")
     assert list(df["date"].dt.strftime("%Y-%m-%d")) == kept and r.date_order == order
     assert r.drop_reasons[0]["reason"] == "data ausente ou inválida" and r.drop_reasons[0]["count"] == 1
-    assert any(f"lidas como {order}" in w for w in r.warnings)
+    assert any(f"lidas como {order}" in w and "1 linha tem um mês" in w for w in r.warnings)
 
 
 @pytest.mark.parametrize("text,expected", [
