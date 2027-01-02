@@ -67,8 +67,8 @@ experimentos grandes de publicidade, o intervalo de confiança mediano do retorn
 ([Lewis e Rao, 2015](https://ideas.repec.org/a/oup/qjecon/v130y2015i4p1941-1973.html)). Confirmar exige medir em muitas lojas.
 
 **O plano não mede a venda que só aconteceu por causa do anúncio.** Ele usa a venda que a plataforma atribui. Na
-demonstração, só 15% a 16% das vendas de busca da própria marca e de remarketing são de clientes novos, contra 59% a 62%
-nas outras campanhas. Sem mexer nessas duas, o ganho estimado cai de R$ 23.750 para R$ 16.113 (faixa de 80%: R$ 13.785 a
+demonstração, no ano, só 15% a 16% das vendas de busca da própria marca e de remarketing são de clientes novos, contra 59%
+a 62% nas outras campanhas (a tela do plano mostra só os últimos 28 dias, e por isso os percentuais mudam um pouco). Sem mexer nessas duas, o ganho estimado cai de R$ 23.750 para R$ 16.113 (faixa de 80%: R$ 13.785 a
 R$ 18.330). A tela avisa quando uma campanha que recebe aumento tem menos de 30% de clientes novos; esse corte é escolha
 da equipe.
 

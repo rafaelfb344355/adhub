@@ -202,7 +202,7 @@ Cada indicador informa a cobertura: quantas linhas tinham o dado necessário.
 
 | Regra | Tipo | O que verifica | Limiar padrão | Prioridade | Cooldown |
 |---|---|---|---|---|---|
-| `media_loss` | problema | Receita abaixo do investimento (ROI de mídia abaixo do limiar) | 0% | alta | 72 h |
+| `media_loss` | problema | Receita abaixo do investimento (ROI de mídia abaixo do limiar); com custo dos produtos no arquivo, também margem que não paga os anúncios (desde jan/2027) | 0% | alta | 72 h |
 | `spend_up_no_revenue` | problema | Investimento sobe e a receita não acompanha | +20% | média | 72 h |
 | `goal_breach` | problema | Meta cadastrada (ROAS, ROI, CPA, CAC...) fora da faixa | metas | alta | 24 h |
 | `cac_rising` | problema | CAC em alta | +25% | média | 72 h |

@@ -147,7 +147,7 @@ Limites honestos que aparecem na tela:
 - Sem base rotulada por especialistas, o Random Forest aproxima as regras; a concordância alta mede consistência, não acerto independente.
 - Com 12 meses não há como estimar sazonalidade anual.
 - "Pausar" usa limites relativos; ROAS acima de 1x pode dar lucro conforme a margem.
-- Campanhas com pouca evidência ficam como "sem dados suficientes" em vez de receber rótulo.
+- Campanhas com pouca evidência ficam sem classe, com o motivo e os números que faltaram, em vez de receber rótulo.
 
 **Recomendações (AI Insights):** `recommendation_service.py` monta cada recomendação a partir dos
 modelos (problema, motivo com números, ação, indicador e impacto estimado com a premissa declarada)
